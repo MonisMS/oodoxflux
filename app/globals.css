@@ -337,7 +337,7 @@ dialog::backdrop {
   .workspace > .rail {
     display: none;
   }
-  .workspace .screen {
+  .workspace:not(.operator) .screen {
     padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
   }
   html {

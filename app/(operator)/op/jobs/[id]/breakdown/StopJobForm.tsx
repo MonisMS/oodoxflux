@@ -42,7 +42,7 @@ export function StopJobForm({ job }: { job: StopTarget }) {
 
   if (result === "on phone")
     return (
-      <section className="mx-auto grid w-full max-w-xl gap-4 text-[1.0625rem]" role="status">
+      <section className="mx-auto grid w-full max-w-xl lg:mx-0 gap-4 text-[1.0625rem]" role="status">
         <h1>{t("offline.stopSaved")}</h1>
         <Note tone="warn">{t("offline.stopNext")}</Note>
         <Link href="/op" className={`${next} mt-2`}>{t("stop.back")}</Link>
@@ -50,7 +50,7 @@ export function StopJobForm({ job }: { job: StopTarget }) {
     );
   if (result)
     return (
-      <section className="mx-auto grid w-full max-w-xl gap-4 text-[1.0625rem]" role="status">
+      <section className="mx-auto grid w-full max-w-xl lg:mx-0 gap-4 text-[1.0625rem]" role="status">
         <div>
           <h1>{result.acresDone > 0 ? t("stop.saved", { done: result.acresDone }) : t("stop.none")}</h1>
           <p className="mt-1 text-lg">{t("stop.left", { left: result.acresLeft })}</p>
@@ -68,7 +68,7 @@ export function StopJobForm({ job }: { job: StopTarget }) {
 
   const field = (name: string) => ({ name, error: wrong.includes(name) ? t(`stop.err.${name}`) : undefined });
   return (
-    <section className="mx-auto w-full max-w-xl text-[1.0625rem]">
+    <section className="mx-auto w-full max-w-xl lg:mx-0 text-[1.0625rem]">
       <h1>{t("stop.title")}</h1>
       <p className="mt-1 text-muted">{t("stop.intro")}</p>
       <p className="mt-3 font-semibold">{`${job.farmerName}, ${job.field}`}</p>

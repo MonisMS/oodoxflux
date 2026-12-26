@@ -74,12 +74,14 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
     )}</Paged>
   );
   return (
-    <>
-      <div>
-        <p className="text-muted">{t("farmers.balance")}</p>
-        <p className="text-4xl font-semibold tracking-tight">{formatMoney(data.summary.balanceDue)}</p>
+    <div className="grid min-w-0 gap-6">
+      <div className="lg:flex lg:items-center lg:justify-between lg:gap-6 lg:rounded-xl lg:border lg:border-line lg:bg-surface lg:p-6">
+        <div>
+          <p className="text-muted">{t("farmers.balance")}</p>
+          <p className="text-4xl font-semibold tracking-tight">{formatMoney(data.summary.balanceDue)}</p>
+        </div>
         {view === "jobs" && (
-          <button type="button" onClick={() => setView("bills")} className={`${owes ? ui.primary : ui.secondary} mt-4 min-h-13! w-full text-[1.0625rem]! sm:w-auto`}>
+          <button type="button" onClick={() => setView("bills")} className={`${owes ? ui.primary : ui.secondary} mt-4 min-h-13! w-full text-[1.0625rem]! sm:w-auto lg:mt-0`}>
             {t(owes ? "portal.payNow" : "portal.billsTitle")}
           </button>
         )}
@@ -191,6 +193,6 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
           )}
         </Tabs.Content>
       </Tabs.Root>
-    </>
+    </div>
   );
 }

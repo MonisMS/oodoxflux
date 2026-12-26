@@ -34,7 +34,7 @@ export function JobScreen({ id }: { id: number }) {
   const [stopping, setStopping] = useState<StopTarget | null>(null);
   if (stopping)
     return (
-      <div className="mx-auto grid max-w-xl gap-3">
+      <div className="mx-auto grid max-w-xl gap-3 lg:mx-0">
         <button type="button" onClick={() => setStopping(null)} className={back}>
           <ArrowLeft aria-hidden className="size-5" /> {t("jobs.farmer.cancel")}
         </button>
@@ -42,7 +42,7 @@ export function JobScreen({ id }: { id: number }) {
       </div>
     );
   return (
-    <div className="mx-auto grid max-w-xl gap-6">
+    <div className="mx-auto grid max-w-xl gap-6 lg:max-w-none">
       <Link href="/op" className={`${back} -mb-4`}>
         <ArrowLeft aria-hidden className="size-5" /> {t("jobs.back")}
       </Link>
@@ -57,28 +57,32 @@ export function JobScreen({ id }: { id: number }) {
         </>
       )}
       {job && (
-        <>
-          <section className="grid gap-4 [section+&]:border-t [section+&]:border-line [section+&]:pt-6">
-            <JobFacts job={job} as="h1" />
-            <a href={`tel:${job.farmerPhone}`} className={other}>
-              <Phone aria-hidden className="size-5" /> {t("jobs.call")}
-            </a>
-            {job.stage === "scheduled" && <TellFarmer job={job} what="coming" />}
-          </section>
-          <Steps stage={job.stage} />
-          {job.stage === "scheduled" && <StartForm job={job} />}
-          {(job.stage === "started" || (job.stage === "finished" && job.photos.length === 0)) && <Photos job={job} />}
-          {job.stage === "started" && <FinishForm job={job} />}
-          {job.stage === "started" && entries.length === 0 && <FixStart job={job} />}
-          {job.stage !== "scheduled" && job.stage !== "started" && <FarmerPanel job={job} />}
-          {job.stage !== "scheduled" && job.stage !== "started" && <CashPanel job={job} />}
-          {job.stage !== "scheduled" && <Fuel job={job} />}
-          {job.stage === "started" && job.stop && (
-            <button type="button" onClick={() => setStopping({ ...job.stop!, bookingId: job.id, farmerName: job.farmerName, field: job.fieldLabel ?? "", meterStart: Number(job.hourMeterStart) })} className={`${other} text-danger!`}>
-              {t("stop.broke")}
-            </button>
-          )}
-        </>
+        <div className="grid gap-6 xl:grid-cols-[24rem_minmax(0,1fr)] xl:items-start xl:gap-10 [section+&]:border-t [section+&]:border-line [section+&]:pt-6">
+          <div className="grid gap-6 xl:sticky xl:top-8 xl:rounded-xl xl:border xl:border-line xl:bg-surface xl:p-5">
+            <section className="grid gap-4">
+              <JobFacts job={job} as="h1" />
+              <a href={`tel:${job.farmerPhone}`} className={other}>
+                <Phone aria-hidden className="size-5" /> {t("jobs.call")}
+              </a>
+              {job.stage === "scheduled" && <TellFarmer job={job} what="coming" />}
+            </section>
+            <Steps stage={job.stage} />
+          </div>
+          <div className="grid max-w-3xl gap-6">
+            {job.stage === "scheduled" && <StartForm job={job} />}
+            {(job.stage === "started" || (job.stage === "finished" && job.photos.length === 0)) && <Photos job={job} />}
+            {job.stage === "started" && <FinishForm job={job} />}
+            {job.stage === "started" && entries.length === 0 && <FixStart job={job} />}
+            {job.stage !== "scheduled" && job.stage !== "started" && <FarmerPanel job={job} />}
+            {job.stage !== "scheduled" && job.stage !== "started" && <CashPanel job={job} />}
+            {job.stage !== "scheduled" && <Fuel job={job} />}
+            {job.stage === "started" && job.stop && (
+              <button type="button" onClick={() => setStopping({ ...job.stop!, bookingId: job.id, farmerName: job.farmerName, field: job.fieldLabel ?? "", meterStart: Number(job.hourMeterStart) })} className={`${other} text-danger!`}>
+                {t("stop.broke")}
+              </button>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
