@@ -15,6 +15,7 @@ import { canListen } from "@/server/requests/listen";
 import { demoLoginOn } from "@/server/auth/demo";
 import { askOptions } from "@/server/requests/from-link";
 import { newTimesFor } from "@/server/scheduling/replan";
+import { indiaDay } from "@/shared/dates";
 import { AskForMachine } from "./AskForMachine";
 import { CheckJobs } from "./CheckJobs";
 import { FarmerPortalContent } from "./FarmerPortalContent";
@@ -39,6 +40,7 @@ export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">
     jobsToAnswer(db, farmer.id, token),
     askOptions(db, farmer.id),
   ]);
+  const today = indiaDay(new Date());
   return (
     <div className="overflow-x-clip">
       <header className="bar py-2.5">
@@ -56,7 +58,7 @@ export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">
         <NewTimes token={token} times={times} />
         <CheckJobs token={token} jobs={jobs} />
         <AskForMachine token={token} options={options} listens={canListen()} waiting={portalData.asks.length > 0} />
-        <FarmerPortalContent data={portalData} token={token} farmerId={farmer.id} upi={upiAccount()} online={onlinePay()} />
+        <FarmerPortalContent data={portalData} token={token} farmerId={farmer.id} today={today} upi={upiAccount()} online={onlinePay()} />
       </main>
     </div>
   );
