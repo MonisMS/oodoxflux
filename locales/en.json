@@ -2066,7 +2066,23 @@
       "role": "Choose the work",
       "pin": "Enter 6 to 12 digits",
       "wage": "Enter the pay for an hour"
-    }
+    },
+    "locked": "One-tap demo logins are on, so nobody can be added or changed here. Turn them off to use this page.",
+    "all": "All",
+    "closedTab": "Closed",
+    "many": {
+      "owner": "Owners",
+      "staff": "Office",
+      "operator": "Operators"
+    },
+    "nobody": "Nobody here.",
+    "saveDetails": "Save",
+    "saved": "Saved.",
+    "added": "{{name}} can now sign in with {{phone}} and the PIN you chose. Tell them both.",
+    "wageNow": "A new wage also counts for hours that are not paid yet.",
+    "details": "Name, number and pay",
+    "pinHelp": "They are signed out everywhere and use the new PIN from then on.",
+    "loginTitle": "Login"
   },
   "fieldErrors": {
     "machines": "Choose a number we have, up to 3",
