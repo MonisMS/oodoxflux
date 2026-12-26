@@ -90,3 +90,13 @@ export type Invoice = {
 export type KhataPayment = { id: number; amount: string; method: PaymentMethod; reference: string | null; receivedAt: string; receivedBy: string; cancelReason: string | null };
 export type FarmerKhata = { farmer: KhataFarmer; jobs: BillJob[]; invoices: Invoice[]; payments: KhataPayment[] };
 export type FieldCash = { id: number; amount: string; collectedAt: string; handedOver: boolean };
+
+/** What Razorpay's window needs to open. The amount is in paise. */
+export type OnlineOrder = { key: string; orderId: string; amount: number; name: string; phone: string };
+/** What Razorpay's window gives back after a payment. */
+export const onlinePaidSchema = z.object({
+  orderId: z.string().regex(/^order_\w{6,40}$/),
+  paymentId: z.string().regex(/^pay_\w{6,31}$/),
+  signature: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type OnlinePaid = z.infer<typeof onlinePaidSchema>;

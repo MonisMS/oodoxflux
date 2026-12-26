@@ -182,6 +182,9 @@
     "PRICE_NOT_RUNNING": "Only a group price that is running now can be stopped.",
     "EMI_PAID": "This EMI is already saved as paid.",
     "CLAIM_MOVED": "This claim is not at that step. Refresh and check.",
+    "ONLINE_PAY_DOWN": "Online payment is not working right now. Pay by UPI or cash instead.",
+    "PAYMENT_NOT_FOUND": "This payment could not be confirmed. If money was taken, call the office.",
+    "NOTHING_DUE": "There is nothing to pay.",
     "DAYS_PAID": "Some of these days are already in a payout.",
     "STILL_WORKING": "A job from these days is not finished yet.",
     "NOTHING_TO_PAY": "There are no hours to pay for these days.",
@@ -1143,6 +1146,15 @@
     "speedNote_one": "From {{count}} booking approved in the last 7 days",
     "speedNote_other": "Middle of {{count}} bookings approved in the last 7 days",
     "speedNone": "Shows after the first approval"
+  },
+  "online": {
+    "pay": "Pay {{amount}} online",
+    "help": "Card, net banking or wallet. Your account changes at once.",
+    "test": "This is a test payment: no real money is taken.",
+    "paid": "{{amount}} received.",
+    "paidHelp": "Your account is up to date.",
+    "checkAgain": "Check my payment again",
+    "unsaved": "You have paid, but it is not in your account yet. Do not pay again."
   },
   "upi": {
     "scan": "Scan to pay {{amount}}",
