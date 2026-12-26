@@ -29,6 +29,7 @@
     "test:online": "node --env-file=.env.local scripts/test-online.mjs",
     "test:reminders": "node --env-file=.env.local scripts/test-reminders.mjs",
     "test:spec": "node --env-file=.env.local scripts/test-spec.mjs",
+    "test:year": "node --env-file=.env.local scripts/test-year.mjs",
     "test:corrections": "node --env-file=.env.local scripts/test-corrections.mjs",
     "test:offline": "node --experimental-transform-types --no-warnings scripts/test-offline.mjs",
     "test:locales": "node scripts/test-locales.mjs",
