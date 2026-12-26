@@ -181,6 +181,45 @@
     "noLogs": "No rainfall recorded yet.",
     "edit": "Edit"
   },
+  "groups": {
+    "intro": "Book one service and date for several families together. Each family gets their own booking and bill, and the group's price applies automatically.",
+    "newGroup": "New group",
+    "createTitle": "Create a farmer group",
+    "name": "Group name",
+    "nameHint": "e.g. Sanwer Sarpanch Group",
+    "leader": "Contact person",
+    "optional": "Optional",
+    "saveGroup": "Save group",
+    "created": "Group created.",
+    "chooseGroup": "Choose a group first.",
+    "summary": "{{members}} members · {{rates}} group rates",
+    "bookTitle": "Book for the whole group",
+    "selectGroup": "Group",
+    "families": "Families",
+    "addFamily": "Add family",
+    "rowLabel": "Family {{num}}",
+    "farmer": "Farmer",
+    "remove": "Remove",
+    "allOrNothing": "All families are saved together. If any row has a mistake, nothing is saved and the wrong row is highlighted.",
+    "bookAll": "Book all {{count}} families",
+    "booked": "Saved {{count}} bookings in the queue."
+  },
+  "publicQueue": {
+    "title": "Public Queue",
+    "subtitle": "Live queue position by village and service",
+    "filterLabel": "Filter by service",
+    "privacyNote": "For privacy, names, phone numbers, field area and amounts are never shown here.",
+    "empty": "No active bookings in this list.",
+    "movedUp": "Moved up in queue",
+    "reasons": {
+      "waiting_for_machine": "Waiting for a machine",
+      "waiting_for_rain": "Waiting for rain ({{mm}} of 100 mm)",
+      "booked_for_date": "Booked for date",
+      "moved_by_rain": "Moved by rain",
+      "moved_by_breakdown": "Moved by breakdown",
+      "moved_by_leave": "Moved by operator leave"
+    }
+  },
   "soon": "This screen is being built.",
   "link": {
     "title": "Your bookings and bills",
@@ -196,6 +235,27 @@
     "other": "Another time",
     "saidOk": "You said OK. We will come at this time.",
     "saidOther": "You asked for another time. You keep your old place in the queue. We will tell you soon."
+  },
+  "portal": {
+    "bookingsTitle": "Your bookings",
+    "noBookings": "No active bookings right now.",
+    "time": "Scheduled time",
+    "preferredDate": "Preferred date",
+    "queuePos": "Number {{pos}} in queue",
+    "waitingForRain": "Waiting for rain ({{mm}} of 100 mm)",
+    "operator": "Operator",
+    "statuses": {
+      "queued": "In queue",
+      "scheduled": "Scheduled",
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    },
+    "billsTitle": "Your bills",
+    "noBills": "No bills issued yet.",
+    "issued": "Issued",
+    "due": "Due",
+    "paymentsTitle": "Payments received"
   },
   "replan": {
     "title": "Re-plan",
