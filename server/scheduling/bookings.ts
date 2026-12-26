@@ -40,6 +40,13 @@ export async function placeInSlot(
   if (start.getTime() < Date.now()) throw new AppError(400, "PAST_TIME", "Choose a time that has not passed.", { startsAt: "Choose a later time" });
   if (indiaHour(start) < WORK_DAY.start || indiaHour(start) + slot.hours > WORK_DAY.end)
     throw new AppError(400, "OUTSIDE_WORK_DAY", "Work must start after 6 am and finish by 8 pm.", { startsAt: "Between 6 am and 8 pm" });
+  const [wet] = await rows(
+    tx,
+    sql`SELECT 1 FROM replan r JOIN replan_village rv ON rv.replan_id = r.id
+        WHERE r.cause = 'rain' AND rv.village_id = ${job.villageId} AND coalesce(r.ended_at, r.ends_at) > r.starts_at
+          AND r.starts_at < ${end.toISOString()}::timestamptz AND coalesce(r.ended_at, r.ends_at) > ${start.toISOString()}::timestamptz`,
+  );
+  if (wet) throw new AppError(409, "TOO_WET", "This village is marked too wet then. Choose a later time, or open it again on the Re-plan screen.");
   if (job.serviceCode === "seed_drill" && job.crop === "soybean") {
     const mm = await rainTotal(tx, job.villageId, indiaDay(start));
     if (mm < SOWING_RAIN_MM)

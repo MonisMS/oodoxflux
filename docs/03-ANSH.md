@@ -46,7 +46,7 @@ The page and its security check are ready. Fill in the content.
 - **Only show rows where the farmer is `farmer.id`** from `readFarmerLink`. The same goes for every API the page calls: it sends the token, and you check it again.
 - Each booking: service, field, date, time, operator's name and phone, place in the queue.
 - Bills: each job, acre and hour, what is paid and what is owed. Ujjwal gives you the bill.
-- **New time:** show the old time, the new time and why, with two large buttons, **ठीक है** (OK) and **दूसरा समय** (Another time). Call `answerNewTime`. If it was already answered, show the answer.
+- **New time is ready:** Monis built it in `NewTimes.tsx`, with the **ठीक है** (OK) and **दूसरा समय** (Another time) buttons. Keep it at the top of the page and add bookings and bills below.
 - Hindi first, with a switch to English.
 
 ### Public queue: `/queue`

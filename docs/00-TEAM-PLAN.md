@@ -3,7 +3,7 @@
 Read this first. Then open your own file: `01-MONIS.md`, `02-UJJWAL.md`, `03-ANSH.md` or `04-NEO.md`.
 
 **Problem statement:** `Agri_Equipment_Rental_Management_System.pdf`. If this plan and the PDF disagree, the PDF wins.
-**Built so far:** the database, three logins, private farmer links and the booking rules. Every menu page exists as a placeholder with its builder's name. See `README.md` to run it.
+**Built so far:** the database, three logins, private farmer links, the booking rules and the re-plan screen. Every menu page exists as a placeholder with its builder's name. See `README.md` to run it.
 
 ## 1. What we are building
 
@@ -127,7 +127,9 @@ Hiding a menu item is not security.
 | `rescheduleBooking(tx, id, slot, actor)` | Monis ✅ | Gives a waiting booking a time, or moves it |
 | `cancelBooking`, `updateBooking`, `jumpQueue`, `addLeave` | Monis ✅ | Other changes to a booking or an operator |
 | `readFarmerLink(db, token)` | Monis ✅ | The farmer a private link belongs to |
-| `answerNewTime(tx, itemId, answer, farmerId)` | Monis | Farmer says OK or asks for another time |
+| `previewReplan`, `applyReplan`, `endReplan` | Monis ✅ | Rain, breakdown and leave |
+| `queueMessageToPhone(tx, input)` | Monis ✅ | A message to someone who isn't a farmer, like the mechanic |
+| `answerNewTime(tx, itemId, answer, farmerId)` | Monis ✅ | Farmer says OK or asks for another time |
 | `createInvoice(tx, farmerId, jobCardIds, actor)` | Ujjwal | One bill for one or more agreed jobs |
 | `recordPayment(tx, input, actor)` | Ujjwal | Cash or UPI against the farmer's account |
 | `queueMessage(tx, input)` | Neo ✅ | Saves a Hindi or English message with the private link |
