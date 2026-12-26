@@ -32,21 +32,21 @@ export async function askOptions(db: Db, farmerId: number): Promise<AskOptions> 
 export async function askFromLink(tx: Tx, farmerId: number, input: LinkRequest): Promise<{ id: number; again: boolean }> {
   const today = indiaDay(new Date());
   if (input.preferredDate < today || input.preferredDate > indiaDay(Date.now() + MOST_DAYS * 86_400_000))
-    throw new AppError(400, "PAST_DATE", "Choose today or a later day.", { preferredDate: "Choose today or a later day" });
+    throw new AppError(400, "PAST_DATE", "Choose today or a later day.", { preferredDate: "fieldErrors.today" });
   // Two taps wait for each other, and so does a call being logged for the same phone.
   const [farmer] = await rows<{ phone: string }>(tx, sql`SELECT phone FROM farmer WHERE id = ${farmerId}`);
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`booking_request:${farmer!.phone}`}))`);
   const [service] = await rows<{ home: boolean }>(tx, sql`SELECT is_take_home AS home FROM rental_service WHERE id = ${input.serviceId}`);
-  if (!service) throw new AppError(400, "BAD_SERVICE", "Choose a service from the list.", { serviceId: "Choose a service" });
+  if (!service) throw new AppError(400, "BAD_SERVICE", "Choose a service from the list.", { serviceId: "fieldErrors.choose" });
   // Only what fits the chosen work is kept.
   const asked: LinkRequest = service.home
     ? { serviceId: input.serviceId, toolKind: input.toolKind, preferredDate: input.preferredDate }
     : { serviceId: input.serviceId, fieldId: input.fieldId, crop: input.crop, preferredDate: input.preferredDate };
-  if (service.home && !asked.toolKind) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { toolKind: "Choose the tool" });
-  if (!service.home && !asked.crop) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { crop: "Choose the crop" });
+  if (service.home && !asked.toolKind) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { toolKind: "fieldErrors.tool" });
+  if (!service.home && !asked.crop) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { crop: "fieldErrors.crop" });
   if (asked.fieldId) {
     const [field] = await rows(tx, sql`SELECT 1 FROM field WHERE id = ${asked.fieldId} AND farmer_id = ${farmerId}`);
-    if (!field) throw new AppError(400, "WRONG_FIELD", "That field does not belong to this farmer.", { fieldId: "Choose this farmer's field" });
+    if (!field) throw new AppError(400, "WRONG_FIELD", "That field does not belong to this farmer.", { fieldId: "fieldErrors.field" });
   }
   const [booked] = await rows(
     tx,

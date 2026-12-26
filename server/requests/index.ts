@@ -35,13 +35,13 @@ function resolveCallTime(calledAt: string | undefined): Date {
   if (!calledAt) return now;
   const parsed = new Date(calledAt);
   if (Number.isNaN(parsed.getTime())) {
-    throw new AppError(400, "BAD_CALL_TIME", "Enter a valid call time.", { calledAt: "Enter a valid date and time" });
+    throw new AppError(400, "BAD_CALL_TIME", "Enter a valid call time.", { calledAt: "fieldErrors.dateTime" });
   }
   if (parsed.getTime() > now.getTime() + 5 * 60_000) {
-    throw new AppError(400, "BAD_CALL_TIME", "The call time cannot be in the future.", { calledAt: "Cannot be in the future" });
+    throw new AppError(400, "BAD_CALL_TIME", "The call time cannot be in the future.", { calledAt: "fieldErrors.future" });
   }
   if (parsed.getTime() < now.getTime() - MAX_BACKDATE_MS) {
-    throw new AppError(400, "BAD_CALL_TIME", "A missed call must be from the last 7 days.", { calledAt: "Within the last 7 days" });
+    throw new AppError(400, "BAD_CALL_TIME", "A missed call must be from the last 7 days.", { calledAt: "fieldErrors.week" });
   }
   return parsed;
 }
@@ -110,7 +110,8 @@ const requestSelectSql = sql`
          br.rental_service_id AS "rentalServiceId",
          rs.name AS "serviceName", rs.name_hi AS "serviceNameHi",
          br.note,
-         (br.voice_note_path IS NOT NULL) AS "hasVoiceNote",
+         -- The demo data names sound files that were never made.
+         coalesce(br.voice_note_path LIKE 'local:%' OR br.voice_note_path LIKE 'https://%', false) AS "hasVoiceNote",
          to_char(br.received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "receivedAt",
          br.status,
          to_char(br.handled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "handledAt",
@@ -161,11 +162,11 @@ export async function logRequest(
 
   if (input.rentalServiceId) {
     const [svc] = await rows<{ id: number }>(tx, sql`SELECT id FROM rental_service WHERE id = ${input.rentalServiceId}`);
-    if (!svc) throw new AppError(400, "BAD_SERVICE", "Choose a service from the list.", { rentalServiceId: "Choose a service" });
+    if (!svc) throw new AppError(400, "BAD_SERVICE", "Choose a service from the list.", { rentalServiceId: "fieldErrors.choose" });
   }
   if (input.farmerGroupId) {
     const [grp] = await rows<{ id: number }>(tx, sql`SELECT id FROM farmer_group WHERE id = ${input.farmerGroupId}`);
-    if (!grp) throw new AppError(400, "BAD_GROUP", "Choose a group from the list.", { farmerGroupId: "Choose a group" });
+    if (!grp) throw new AppError(400, "BAD_GROUP", "Choose a group from the list.", { farmerGroupId: "fieldErrors.choose" });
   }
 
   // Serialise concurrent calls from the same phone number.
@@ -241,8 +242,8 @@ export async function markCalledBack(tx: Tx, id: number, input: CallBackInput, a
   if (farmerId === null) {
     if (!input.fullName || !input.villageId) {
       throw new AppError(400, "FARMER_NEEDED", "This number is not saved yet. Enter the farmer's name and village.", {
-        fullName: "Enter the farmer's name",
-        villageId: "Choose the village",
+        fullName: "fieldErrors.farmerName",
+        villageId: "fieldErrors.choose",
       });
     }
     const created = await createFarmer(

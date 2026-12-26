@@ -63,7 +63,7 @@ function LoanLine({ loan }: { loan: Loan }) {
             {loan.dueOn && <span className={`block text-sm ${loan.late ? "font-semibold text-danger" : "text-muted"}`}>{t(loan.late ? "rates.late" : "rates.due")} <FullDay day={loan.dueOn} /></span>}
           </span>
           {loan.dueOn ? (
-            <button type="button" className={ui.primary} disabled={busy} onClick={() => void run(() => call(`/api/loans/${loan.id}/pay`, { body: { dueOn: loan.dueOn } }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>
+            <button type="button" className={ui.primary} disabled={busy} onClick={() => window.confirm(t("rates.sure", { amount: rupees(loan.emi), name: loan.lender })) && void run(() => call(`/api/loans/${loan.id}/pay`, { body: { dueOn: loan.dueOn } }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>
           ) : <span className="text-sm text-muted">{t("rates.allPaid")}</span>}
         </span>
       </div>

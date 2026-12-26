@@ -6,6 +6,7 @@ import { queueMessage } from "../messages";
 import { rainTotal, SOWING_RAIN_MM } from "../rain";
 import { dateText, indiaDay, indiaHour, timeText } from "@/shared/dates";
 import type { BookingCreate, BookingUpdate, Slot } from "@/shared/schemas/bookings";
+import { createStrawReaperRequest } from "../requests/straw-reaper";
 import { checkSlot, loadCalendar, loadServiceNeeds, lockSchedule, villagePlace, type SlotCheck } from "./calendar";
 
 // Every function here takes `tx`: call it inside withTransaction, so a half-saved booking can never exist.
@@ -41,9 +42,9 @@ export async function placeInSlot(
 ): Promise<Placed> {
   const start = new Date(slot.startsAt);
   const end = new Date(start.getTime() + slot.hours * 3_600_000);
-  if (start.getTime() < Date.now()) throw new AppError(400, "PAST_TIME", "Choose a time that has not passed.", { startsAt: "Choose a later time" });
+  if (start.getTime() < Date.now()) throw new AppError(400, "PAST_TIME", "Choose a time that has not passed.", { startsAt: "fieldErrors.laterTime" });
   if (indiaHour(start) < WORK_DAY.start || indiaHour(start) + slot.hours > WORK_DAY.end)
-    throw new AppError(400, "OUTSIDE_WORK_DAY", "Work must start after 6 am and finish by 8 pm.", { startsAt: "Between 6 am and 8 pm" });
+    throw new AppError(400, "OUTSIDE_WORK_DAY", "Work must start after 6 am and finish by 8 pm.", { startsAt: "fieldErrors.workHours" });
   const [wet] = await rows(
     tx,
     sql`SELECT 1 FROM replan r JOIN replan_village rv ON rv.replan_id = r.id
@@ -146,13 +147,29 @@ async function rateFor(tx: Tx, serviceId: number, groupId: number | null, day: s
           AND valid_from <= ${day}::date AND (valid_to IS NULL OR valid_to >= ${day}::date)
         ORDER BY farmer_group_id NULLS LAST LIMIT 1`,
   );
-  if (!rate) throw new AppError(400, "NO_RATE", "No price is set for that service on that date.", { preferredDate: "No price for this date" });
+  if (!rate) throw new AppError(400, "NO_RATE", "No price is set for that service on that date.", { preferredDate: "fieldErrors.noPrice" });
   return rate.rate;
 }
 
+/** ASSUMPTION: Kharif is June to October, Rabi November to April, and May is Zaid, the short summer season. */
+function usualSeason(day: string) {
+  const [year, month] = day.split("-").map(Number) as [number, number];
+  if (month === 5) return { name: `Zaid ${year}`, from: `${year}-05-01`, to: `${year}-05-31` };
+  if (month >= 6 && month <= 10) return { name: `Kharif ${year}`, from: `${year}-06-01`, to: `${year}-10-31` };
+  const first = month >= 11 ? year : year - 1;
+  return { name: `Rabi ${first}-${String(first + 1).slice(2)}`, from: `${first}-11-01`, to: `${first + 1}-04-30` };
+}
+
 async function seasonFor(tx: Tx, day: string): Promise<number> {
-  const [season] = await rows<{ id: number }>(tx, sql`SELECT id FROM season WHERE ${day}::date BETWEEN starts_on AND ends_on`);
-  if (!season) throw new AppError(400, "NO_SEASON", "That date is outside every season.", { preferredDate: "Choose a date inside a season" });
+  const find = () => rows<{ id: number }>(tx, sql`SELECT id FROM season WHERE ${day}::date BETWEEN starts_on AND ends_on`);
+  let [season] = await find();
+  // The next seasons make themselves, so bookings do not stop when the last one ends. Two years ahead is a typing slip.
+  if (!season && Date.parse(day) < Date.now() + 2 * 366 * 86_400_000) {
+    const { name, from, to } = usualSeason(day);
+    await tx.execute(sql`INSERT INTO season (name, starts_on, ends_on) VALUES (${name}, ${from}, ${to}) ON CONFLICT DO NOTHING`);
+    [season] = await find();
+  }
+  if (!season) throw new AppError(400, "NO_SEASON", "That date is outside every season.", { preferredDate: "fieldErrors.season" });
   return season.id;
 }
 
@@ -181,44 +198,44 @@ export interface BookingResult {
 }
 
 /** Adds a booking to the queue or, when a slot is given, books it. The farmer's message is saved with it. */
-export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor): Promise<BookingResult> {
+export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor, firstAsked: string | null = null): Promise<BookingResult> {
   await lockSchedule(tx);
   const [farmer] = await rows<{ village_id: number; farmer_group_id: number | null }>(
     tx,
     sql`SELECT village_id, farmer_group_id FROM farmer WHERE id = ${input.farmerId}`,
   );
-  if (!farmer) throw new AppError(404, "NOT_FOUND", "That farmer does not exist.", { farmerId: "Choose a farmer" });
+  if (!farmer) throw new AppError(404, "NOT_FOUND", "That farmer does not exist.", { farmerId: "fieldErrors.choose" });
   const [service] = await rows<{ code: string; billing_unit: string; is_take_home: boolean }>(
     tx,
     sql`SELECT code, billing_unit, is_take_home FROM rental_service WHERE id = ${input.serviceId}`,
   );
-  if (!service) throw new AppError(404, "NOT_FOUND", "That service does not exist.", { serviceId: "Choose a service" });
+  if (!service) throw new AppError(404, "NOT_FOUND", "That service does not exist.", { serviceId: "fieldErrors.choose" });
   if (input.preferredDate < indiaDay(new Date()))
-    throw new AppError(400, "PAST_DATE", "Choose today or a later day.", { preferredDate: "Choose today or a later day" });
+    throw new AppError(400, "PAST_DATE", "Choose today or a later day.", { preferredDate: "fieldErrors.today" });
 
   let villageId = farmer.village_id;
   let quantity = input.estimatedQuantity;
   const missing: Record<string, string> = {};
   if (service.is_take_home) {
-    if (!input.toolKind) missing.toolKind = "Choose the tool";
+    if (!input.toolKind) missing.toolKind = "fieldErrors.tool";
     if (input.slot) throw new AppError(400, "TOOLS_ARE_LENT", "Tools are handed out from the Tools screen, not scheduled.");
     if (quantity !== undefined && (!Number.isInteger(quantity) || quantity < 1 || quantity > 30))
-      missing.estimatedQuantity = "Enter 1 to 30 days";
+      missing.estimatedQuantity = "fieldErrors.days30";
   } else {
-    if (!input.fieldId) missing.fieldId = "Choose the field";
-    if (!input.crop) missing.crop = "Choose the crop";
+    if (!input.fieldId) missing.fieldId = "fieldErrors.field";
+    if (!input.crop) missing.crop = "fieldErrors.crop";
     if (input.fieldId) {
       const [field] = await rows<{ village_id: number; acres: number }>(
         tx,
         sql`SELECT village_id, area_acres::float8 AS acres FROM field WHERE id = ${input.fieldId} AND farmer_id = ${input.farmerId}`,
       );
-      if (!field) throw new AppError(400, "WRONG_FIELD", "That field does not belong to this farmer.", { fieldId: "Choose this farmer's field" });
+      if (!field) throw new AppError(400, "WRONG_FIELD", "That field does not belong to this farmer.", { fieldId: "fieldErrors.field" });
       // The drive is to the field, which can be in another village than the farmer's home.
       villageId = field.village_id;
       if (service.billing_unit === "acre") quantity ??= field.acres;
     }
   }
-  if (quantity === undefined) missing.estimatedQuantity = `Enter the ${service.billing_unit}s`;
+  if (quantity === undefined) missing.estimatedQuantity = "fieldErrors.quantity";
   if (Object.keys(missing).length > 0) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", missing);
 
   // A second tap on the button, or two staff answering the same farmer.
@@ -234,7 +251,7 @@ export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor):
 
   const rate = await rateFor(tx, input.serviceId, farmer.farmer_group_id, input.preferredDate);
   const seasonId = await seasonFor(tx, input.preferredDate);
-  const askedAt = input.requestId ? await takeRequest(tx, input.requestId, input.farmerId, actor) : null;
+  const askedAt = input.requestId ? await takeRequest(tx, input.requestId, input.farmerId, actor) : firstAsked;
   const [created] = await rows<{ id: number }>(
     tx,
     sql`INSERT INTO booking (booking_request_id, farmer_id, field_id, rental_service_id, season_id, crop, tool_kind,
@@ -302,6 +319,8 @@ export async function cancelBooking(tx: Tx, bookingId: number, reason: string, a
   const booking = await lockOpenBooking(tx, bookingId);
   await tx.execute(sql`UPDATE booking SET status = 'cancelled', cancel_reason = ${reason} WHERE id = ${bookingId}`);
   await audit(tx, actor, "booking.cancelled", "booking", bookingId, { reason, from: booking.status });
+  // The rest of a harvest that a breakdown split: the part already done still gets its straw reaper.
+  await createStrawReaperRequest(tx, bookingId, actor);
 }
 
 /** Corrects the day, crop or size before the job starts. The agreed price and the queue place stay. */
@@ -311,7 +330,7 @@ export async function updateBooking(tx: Tx, bookingId: number, input: BookingUpd
   if (booking.status === "scheduled" && (input.preferredDate !== undefined || input.crop !== undefined))
     throw new AppError(409, "USE_RESCHEDULE", "This booking has a time. Move the job instead.");
   if (input.preferredDate && input.preferredDate < indiaDay(new Date()))
-    throw new AppError(400, "PAST_DATE", "Choose today or a later day.", { preferredDate: "Choose today or a later day" });
+    throw new AppError(400, "PAST_DATE", "Choose today or a later day.", { preferredDate: "fieldErrors.today" });
   const seasonId = input.preferredDate ? await seasonFor(tx, input.preferredDate) : null;
   await tx.execute(sql`UPDATE booking SET
       season_id = coalesce(${seasonId}::int, season_id),

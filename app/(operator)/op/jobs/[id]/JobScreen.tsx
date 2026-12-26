@@ -1,13 +1,15 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Camera, Phone } from "lucide-react";
+import { ArrowLeft, Camera, Images, Phone } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { JobPhotos } from "@/components/JobPhotos";
 import { project } from "@/lib/offline/project";
 import { loadJob, photoUrl, useOutbox } from "@/lib/offline/store";
+import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
+import { useAction } from "@/lib/use-action";
 import { jobDisputeSchema, jobFinishSchema, jobFuelSchema, jobStartSchema, type Job, type JobDispute } from "@/shared/schemas/jobs";
 import { Choice, Field, JobFacts, Panel, Problem, useProblemText } from "../../parts";
 import { CashPanel } from "./CashPanel";
@@ -68,6 +70,7 @@ export function JobScreen({ id }: { id: number }) {
           {job.stage === "scheduled" && <StartForm job={job} />}
           {(job.stage === "started" || (job.stage === "finished" && job.photos.length === 0)) && <Photos job={job} />}
           {job.stage === "started" && <FinishForm job={job} />}
+          {job.stage === "started" && entries.length === 0 && <FixStart job={job} />}
           {job.stage !== "scheduled" && job.stage !== "started" && <FarmerPanel job={job} />}
           {job.stage !== "scheduled" && job.stage !== "started" && <CashPanel job={job} />}
           {job.stage !== "scheduled" && <Fuel job={job} />}
@@ -106,21 +109,23 @@ function Photos({ job }: { job: Job }) {
       {job.photos.length === 0 && <p className="text-lg">{t("jobs.photo.help")}</p>}
       <JobPhotos photos={job.photos} />
       <Problem text={problem} />
-      <label className={`${ui.secondary} min-h-16 cursor-pointer border-2 border-brand-600 text-xl has-disabled:opacity-60 has-focus-visible:outline-3 has-focus-visible:outline-brand-600`}>
-        <Camera aria-hidden className="size-6" /> {t(busy ? "jobs.photo.saving" : "jobs.photo.add")}
-        <input
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="sr-only"
-          disabled={busy}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) void run("photos", undefined, () => shrink(file));
-          }}
-        />
-      </label>
+      {(["camera", "gallery"] as const).map((from) => (
+        <label key={from} className={`${ui.secondary} cursor-pointer has-disabled:opacity-60 has-focus-visible:outline-3 has-focus-visible:outline-brand-600 ${from === "camera" ? "min-h-16 border-2 border-brand-600 text-xl" : "min-h-14 text-lg"}`}>
+          {from === "camera" ? <Camera aria-hidden className="size-6" /> : <Images aria-hidden className="size-6" />} {t(busy ? "jobs.photo.saving" : from === "camera" ? "jobs.photo.add" : "jobs.photo.gallery")}
+          <input
+            type="file"
+            accept="image/*"
+            capture={from === "camera" ? "environment" : undefined}
+            className="sr-only"
+            disabled={busy}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void run("photos", undefined, () => shrink(file));
+            }}
+          />
+        </label>
+      ))}
     </Panel>
   );
 }
@@ -171,6 +176,35 @@ function FinishForm({ job }: { job: Job }) {
         <button type="submit" className={big} disabled={busy}>
           {t(busy ? "auth.wait" : "jobs.finish.button")}
         </button>
+      </form>
+    </Panel>
+  );
+}
+
+/** A start reading typed too high would refuse the true end reading. This needs signal. */
+function FixStart({ job }: { job: Job }) {
+  const { t } = useTranslation();
+  const { busy, problem, run, errorOf } = useAction("job");
+  const [open, setOpen] = useState(false);
+  const [bad, setBad] = useState("");
+  if (!open)
+    return (
+      <button type="button" className="min-h-11 justify-self-start text-lg font-medium text-brand-700 underline" onClick={() => setOpen(true)}>
+        {t("jobs.start.wrong", { meter: job.hourMeterStart })}
+      </button>
+    );
+  function send(event: FormEvent<HTMLFormElement>) {
+    const checked = jobStartSchema.safeParse(values(event));
+    setBad(checked.success ? "" : checked.error.issues[0]!.message);
+    if (checked.success) void run(() => call(`/api/jobs/${job.id}/start-meter`, { body: checked.data }), () => setOpen(false));
+  }
+  return (
+    <Panel title={t("jobs.start.fix")}>
+      <form className="grid gap-4" noValidate onSubmit={send}>
+        <Field {...number} name="hourMeterStart" label={t("jobs.start.meter")} hint={t("jobs.start.last", { meter: job.machineMeter })} error={bad ? t(bad) : errorOf("hourMeterStart")} />
+        <Problem text={problem} />
+        <button type="submit" className={big} disabled={busy}>{t(busy ? "auth.wait" : "jobs.start.fixSave")}</button>
+        <button type="button" className={`${ui.secondary} min-h-14 text-lg`} disabled={busy} onClick={() => setOpen(false)}>{t("jobs.farmer.cancel")}</button>
       </form>
     </Panel>
   );

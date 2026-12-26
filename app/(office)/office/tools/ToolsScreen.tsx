@@ -286,17 +286,7 @@ function AddFarmer({ serviceId, today }: { serviceId: number; today: string }) {
       setMessage("added");
     });
   };
-  const dateError = errorOf("preferredDate");
-  const localizedDateError =
-    dateError === "Choose today or a later day"
-      ? t("api.PAST_DATE")
-      : dateError === "No price for this date"
-        ? t("api.NO_RATE")
-        : dateError === "Choose a date inside a season"
-          ? t("api.NO_SEASON")
-          : dateError === "Enter the date the farmer wants"
-            ? t("rates.errors.day")
-            : dateError;
+  const localizedDateError = errorOf("preferredDate");
   return (
     <form className="mt-3 grid gap-3 rounded-xl border border-line p-4 sm:grid-cols-4" onSubmit={submit} noValidate>
       <Field label={t("auth.phone")} error={errorOf("phone") && t("errors.phone")}>

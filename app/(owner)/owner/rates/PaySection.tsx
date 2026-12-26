@@ -65,7 +65,7 @@ function Operator({ row, range, stale }: { row: PayRow; range: PayRange; stale: 
           <strong>{rupees(row.amount)}</strong>
           {row.state === "ready" ? (
             <button type="button" className={ui.primary} disabled={busy || stale || row.hours <= 0}
-              onClick={() => void run(() => call("/api/pay", { body: { operatorId: row.operatorId, ...range, amount: row.amount } }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>
+              onClick={() => window.confirm(t("rates.sure", { amount: rupees(row.amount), name: row.name })) && void run(() => call("/api/pay", { body: { operatorId: row.operatorId, ...range, amount: row.amount } }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>
           ) : <span className="text-sm text-muted">{t(`rates.payState.${row.state}`)}</span>}
         </span>
       </div>
@@ -88,7 +88,7 @@ function PayoutLine({ payout }: { payout: Payout }) {
         <span className="flex flex-wrap items-center gap-3">
           <strong>{rupees(payout.amount)}</strong>
           {payout.paidAt ? <span className="text-sm text-muted">{t("rates.paid")}</span> : (
-            <button type="button" className={ui.primary} disabled={busy} onClick={() => void run(() => call(`/api/pay/${payout.id}/paid`, { method: "POST" }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>
+            <button type="button" className={ui.primary} disabled={busy} onClick={() => window.confirm(t("rates.sure", { amount: rupees(payout.amount), name: payout.name })) && void run(() => call(`/api/pay/${payout.id}/paid`, { method: "POST" }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>
           )}
         </span>
       </div>

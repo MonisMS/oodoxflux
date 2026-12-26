@@ -19,16 +19,16 @@ export type AreaUnit = (typeof AREA_UNITS)[number];
 export type LanguageCode = (typeof LANGUAGE_CODES)[number];
 
 export const phoneSchema = z
-  .string({ error: "Enter a mobile number" })
+  .string({ error: "fieldErrors.phone" })
   .trim()
-  .regex(PHONE_PATTERN, { error: "Enter a 10-digit mobile number starting with 6 to 9" });
+  .regex(PHONE_PATTERN, { error: "fieldErrors.phone" });
 
 export const farmerCreateSchema = z.object({
   fullName: z
-    .string({ error: "Enter the farmer's name" })
+    .string({ error: "fieldErrors.farmerName" })
     .trim()
-    .min(1, { error: "Enter the farmer's name" })
-    .max(100, { error: "Keep the name under 100 characters" }),
+    .min(1, { error: "fieldErrors.farmerName" })
+    .max(100, { error: "fieldErrors.nameLong" }),
   phone: phoneSchema,
   villageId: idSchema,
   farmerGroupId: idSchema.nullable().optional(),
@@ -44,27 +44,27 @@ export const farmerUpdateSchema = z
     preferredLanguage: z.enum(LANGUAGE_CODES).optional(),
   })
   .refine((changes) => Object.values(changes).some((value) => value !== undefined), {
-    error: "Change at least one detail",
+    error: "fieldErrors.noChange",
   });
 
 export const fieldCreateSchema = z
   .object({
     villageId: idSchema,
     label: z
-      .string({ error: "Give the field a name, e.g. Near the canal" })
+      .string({ error: "fieldErrors.fieldName" })
       .trim()
-      .min(1, { error: "Give the field a name, e.g. Near the canal" })
-      .max(60, { error: "Keep the field name under 60 characters" }),
+      .min(1, { error: "fieldErrors.fieldName" })
+      .max(60, { error: "fieldErrors.fieldNameLong" }),
     enteredArea: z.preprocess(
       (value) => (typeof value === "number" ? String(value) : value),
       z
-        .string({ error: "Enter the field size" })
+        .string({ error: "fieldErrors.area" })
         .trim()
-        .regex(AREA_PATTERN, { error: "Enter the size as a number with up to 2 decimals" })
-        .refine((area) => Number(area) > 0, { error: "The size must be more than 0" })
-        .refine((area) => Number(area) <= MAX_ENTERED_AREA, { error: "The size is too large" }),
+        .regex(AREA_PATTERN, { error: "fieldErrors.areaNumber" })
+        .refine((area) => Number(area) > 0, { error: "fieldErrors.areaZero" })
+        .refine((area) => Number(area) <= MAX_ENTERED_AREA, { error: "fieldErrors.tooLarge" }),
     ),
-    enteredUnit: z.enum(AREA_UNITS, { error: "Choose acre or bigha" }),
+    enteredUnit: z.enum(AREA_UNITS, { error: "fieldErrors.unit" }),
   })
   .refine((field) => field.enteredUnit !== "acre" || Number(field.enteredArea) <= MAX_FIELD_ACRES, {
     error: `A field can be at most ${MAX_FIELD_ACRES} acres`,

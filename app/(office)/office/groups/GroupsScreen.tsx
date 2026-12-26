@@ -49,7 +49,7 @@ export function GroupsScreen({
   // Create group state
   const [showNew, setShowNew] = useState(initialGroups.length === 0);
   const [groupName, setGroupName] = useState("");
-  const [groupVillageId, setGroupVillageId] = useState<number | "">(villages[0]?.id ?? "");
+  const [groupVillageId, setGroupVillageId] = useState<number | "">("");
   const [leaderFarmerId, setLeaderFarmerId] = useState<number | "">("");
   const [creating, setCreating] = useState(false);
 
@@ -73,7 +73,7 @@ export function GroupsScreen({
     setBanner("");
     setFieldErrors({});
     if (!groupVillageId) {
-      setFieldErrors({ villageId: t("farmers.chooseVillage") });
+      setFieldErrors({ villageId: "farmers.chooseVillage" });
       return;
     }
     setCreating(true);
@@ -270,7 +270,7 @@ export function GroupsScreen({
                 aria-invalid={Boolean(fieldErrors.name)}
                 className={ui.input}
               />
-              {fieldErrors.name && <span className="mt-1 block text-xs text-danger">{fieldErrors.name}</span>}
+              {fieldErrors.name && <span className="mt-1 block text-xs text-danger">{t(fieldErrors.name)}</span>}
             </label>
             <div className="text-sm font-medium">
               <label htmlFor="group-village" className="mb-1 block">
@@ -283,7 +283,7 @@ export function GroupsScreen({
                 onChange={setGroupVillageId}
                 invalid={Boolean(fieldErrors.villageId)}
               />
-              {fieldErrors.villageId && <span className="mt-1 block text-xs text-danger">{fieldErrors.villageId}</span>}
+              {fieldErrors.villageId && <span className="mt-1 block text-xs text-danger">{t(fieldErrors.villageId)}</span>}
             </div>
             <label className="block text-sm font-medium">
               <span className="mb-1 block">{t("groups.leader")}</span>
@@ -365,7 +365,7 @@ export function GroupsScreen({
                 </option>
               ))}
             </select>
-            {fieldErrors.serviceId && <span className="mt-1 block text-xs text-danger">{fieldErrors.serviceId}</span>}
+            {fieldErrors.serviceId && <span className="mt-1 block text-xs text-danger">{t(fieldErrors.serviceId)}</span>}
           </label>
           <label className="block text-sm font-medium">
             <span className="mb-1 block">{t("requests.preferredDate")}</span>
@@ -379,7 +379,7 @@ export function GroupsScreen({
               aria-invalid={Boolean(fieldErrors.preferredDate)}
               className={ui.input}
             />
-            {fieldErrors.preferredDate && <span className="mt-1 block text-xs text-danger">{fieldErrors.preferredDate}</span>}
+            {fieldErrors.preferredDate && <span className="mt-1 block text-xs text-danger">{t(fieldErrors.preferredDate)}</span>}
           </label>
         </div>
 
@@ -396,7 +396,7 @@ export function GroupsScreen({
           </div>
           {fieldErrors.rows && (
             <p role="alert" className="text-xs font-medium text-danger">
-              {fieldErrors.rows}
+              {t(fieldErrors.rows)}
             </p>
           )}
 
@@ -404,7 +404,7 @@ export function GroupsScreen({
             const farmer = farmers.find((f) => f.id === row.farmerId);
             const rowErr = Object.entries(fieldErrors)
               .filter(([k]) => k.startsWith(`rows.${index}.`))
-              .map(([, msg]) => msg);
+              .map(([, msg]) => t(msg));
             return (
               <div
                 key={row.rowKey}

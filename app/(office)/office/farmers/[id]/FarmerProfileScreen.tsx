@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, call } from "@/lib/api-client";
+import { When } from "@/components/When";
 import { ui } from "@/lib/ui";
 import { dateText } from "@/shared/dates";
 import { formatAcres, formatMoney } from "@/shared/format";
@@ -53,7 +54,7 @@ export function FarmerProfileScreen({
     setError("");
     setFields({});
     if (!villageId) {
-      setFields({ villageId: t("farmers.chooseVillage") });
+      setFields({ villageId: "farmers.chooseVillage" });
       return;
     }
     setBusy(true);
@@ -128,7 +129,7 @@ export function FarmerProfileScreen({
                 aria-invalid={Boolean(fields.fullName)}
                 className={ui.input}
               />
-              {fields.fullName && <span className="mt-1 block text-xs text-danger">{fields.fullName}</span>}
+              {fields.fullName && <span className="mt-1 block text-xs text-danger">{t(fields.fullName)}</span>}
             </label>
             <label className="block text-sm font-medium">
               <span className="mb-1 block">{t("auth.phone")}</span>
@@ -139,7 +140,7 @@ export function FarmerProfileScreen({
                 aria-invalid={Boolean(fields.phone)}
                 className={ui.input}
               />
-              {fields.phone && <span className="mt-1 block text-xs text-danger">{fields.phone}</span>}
+              {fields.phone && <span className="mt-1 block text-xs text-danger">{t(fields.phone)}</span>}
             </label>
             <div className="text-sm font-medium">
               <label htmlFor="edit-farmer-village" className="mb-1 block">
@@ -152,7 +153,7 @@ export function FarmerProfileScreen({
                 onChange={setVillageId}
                 invalid={Boolean(fields.villageId)}
               />
-              {fields.villageId && <span className="mt-1 block text-xs text-danger">{fields.villageId}</span>}
+              {fields.villageId && <span className="mt-1 block text-xs text-danger">{t(fields.villageId)}</span>}
             </div>
             <label className="block text-sm font-medium">
               <span className="mb-1 block">{t("farmers.groupOptional")}</span>
@@ -169,7 +170,7 @@ export function FarmerProfileScreen({
                   </option>
                 ))}
               </select>
-              {fields.farmerGroupId && <span className="mt-1 block text-xs text-danger">{fields.farmerGroupId}</span>}
+              {fields.farmerGroupId && <span className="mt-1 block text-xs text-danger">{t(fields.farmerGroupId)}</span>}
             </label>
             <fieldset className="text-sm font-medium">
               <legend className="mb-1 block">{t("farmers.language")}</legend>
@@ -275,7 +276,7 @@ export function FarmerProfileScreen({
             {profile.toolsOut.map((tool) => (
               <li key={tool.checkoutId} className={`${ui.card} flex items-center justify-between p-4`}>
                 <span className="font-semibold">{tool.toolCode}</span>
-                <span className="text-sm text-muted">{tool.dueBackAt?.slice(0, 10) ?? ""}</span>
+                <span className="text-sm text-muted">{tool.dueBackAt && <When at={tool.dueBackAt} />}</span>
               </li>
             ))}
           </ul>

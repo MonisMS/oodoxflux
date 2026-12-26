@@ -45,7 +45,7 @@ async function planInside(tx: Tx, skip: number[], madeAt: Date): Promise<PlanRow
     const hours = Math.max(row.suggestedHours!, 0.5);
     const { bookingId, serviceName, serviceNameHi, position, farmerName, farmerPhone, villageName, villageNameHi, preferredDate } = row;
     const add = (rest: Pick<PlanRow, "job" | "why"> & { rainMm?: number }) =>
-      plan.push({ bookingId, serviceName, serviceNameHi, position, farmerName, farmerPhone, villageName, villageNameHi, preferredDate, hours, rainMm: null, ...rest });
+      plan.push({ bookingId, serviceName, serviceNameHi, position, farmerName, farmerPhone, villageName, villageNameHi, preferredDate, hours, fullHours: row.fullHours! > 12 ? Math.ceil(row.fullHours!) : null, rainMm: null, ...rest });
     if (skip.includes(bookingId)) { add({ job: null, why: "SKIPPED" }); continue; }
     if (preferredDate > lastDay) { add({ job: null, why: "LATER" }); continue; }
     const from = new Date(Math.max(fromIndia(preferredDate, WORK_DAY.start).getTime(), earliest));

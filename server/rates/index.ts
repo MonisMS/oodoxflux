@@ -13,12 +13,13 @@ const today = () => indiaDay(new Date());
 
 /**
  * The next EMI to pay. Each payment covers one month in turn, so one paid late still counts for its own month.
- * A loan older than this app is followed from the month of its first payment here.
+ * A loan that is months old when it is added here is followed from the month of its first payment here.
  */
 const loanRows = (only?: number) => sql`
   SELECT id, machine, machine_id AS "machineId", lender, principal, emi, "lastOn", CASE WHEN due <= ends_on THEN due::text END AS "dueOn", due <= ends_on AND due < ${today()}::date AS late
   FROM (SELECT l.id, m.code AS machine, l.machine_id, l.lender, l.principal::text, l.emi_amount::text AS emi, l.ends_on::text AS "lastOn", l.ends_on,
-               ((CASE WHEN p.first >= f.due + interval '2 months' THEN date_trunc('month', p.first) + make_interval(days => l.emi_day - 1) ELSE f.due END) + make_interval(months => p.n))::date AS due
+               ((CASE WHEN p.first >= f.due + interval '2 months' AND NOT EXISTS (
+                   SELECT 1 FROM audit_log a WHERE a.action = 'loan.added' AND a.entity_id = l.id AND a.at < f.due + interval '2 months') THEN date_trunc('month', p.first) + make_interval(days => l.emi_day - 1) ELSE f.due END) + make_interval(months => p.n))::date AS due
         FROM machine_loan l JOIN machine m ON m.id = l.machine_id
         CROSS JOIN LATERAL (SELECT count(*)::int AS n, min(spent_on)::timestamp AS first FROM expense WHERE machine_loan_id = l.id AND category = 'loan_emi') p
         CROSS JOIN LATERAL (SELECT date_trunc('month', l.starts_on::timestamp) + make_interval(days => l.emi_day - 1)

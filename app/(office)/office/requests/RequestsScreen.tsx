@@ -1,8 +1,9 @@
 "use client";
 import { Phone, PhoneMissed, Mic, Users, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { VoiceRecorder } from "@/components/VoiceRecorder";
 import { SpeakButton } from "@/components/SpeakButton";
 import { CalendarDate } from "@/components/CalendarDate";
 import { When } from "@/components/When";
@@ -21,6 +22,18 @@ import {
 import { understand } from "@/shared/spoken";
 import { VillagePicker, villageLabel } from "../farmers/VillagePicker";
 import { BookFromRequestForm } from "./BookFromRequestForm";
+
+/** Lets staff hear the sound before they save it. */
+function AudioPreview({ file }: { file: File }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    const made = URL.createObjectURL(file);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address must be made and freed together
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [file]);
+  return <audio controls src={url} className="w-full" />;
+}
 
 export function RequestsScreen({
   initialItems,
@@ -60,7 +73,7 @@ export function RequestsScreen({
   // Per-row action state
   const [callBackId, setCallBackId] = useState<number | null>(null);
   const [cbName, setCbName] = useState("");
-  const [cbVillageId, setCbVillageId] = useState<number | "">(villages[0]?.id ?? "");
+  const [cbVillageId, setCbVillageId] = useState<number | "">("");
   const [bookingId, setBookingId] = useState<number | null>(null);
   const [declineId, setDeclineId] = useState<number | null>(null);
   const [declineReason, setDeclineReason] = useState("");
@@ -76,7 +89,7 @@ export function RequestsScreen({
 
   function resetRowActionState() {
     setCbName("");
-    setCbVillageId(villages[0]?.id ?? "");
+    setCbVillageId("");
     setDeclineReason("");
     setActionFields({});
   }
@@ -93,7 +106,11 @@ export function RequestsScreen({
       const data = await call<{ items: RequestItem[] }>(`/api/requests?status=${nextStatus}`);
       if (seq === listSeqRef.current) setItems(data.items);
     } catch (err) {
-      if (seq === listSeqRef.current && err instanceof ApiError) setError(formatApiError(err));
+      if (seq === listSeqRef.current && err instanceof ApiError) {
+        setError(formatApiError(err));
+        // Not the other tab's farmers under this tab's name.
+        setItems([]);
+      }
     } finally {
       if (seq === listSeqRef.current) setLoading(false);
     }
@@ -199,15 +216,10 @@ export function RequestsScreen({
     }
   }
 
-  async function attachAudioToExisting(reqId: number, e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+  async function attachAudioToExisting(reqId: number, file: File | undefined) {
     if (!file) return;
     setError("");
-    if (file.size > MAX_VOICE_NOTE_BYTES) {
-      setError(t("requests.audioTooLarge"));
-      e.target.value = "";
-      return;
-    }
+    if (file.size > MAX_VOICE_NOTE_BYTES) return setError(t("requests.audioTooLarge"));
     setActionBusy(true);
     try {
       await uploadVoiceNote(reqId, file);
@@ -217,7 +229,6 @@ export function RequestsScreen({
       if (err instanceof ApiError) setError(formatApiError(err));
     } finally {
       setActionBusy(false);
-      e.target.value = "";
     }
   }
 
@@ -269,12 +280,12 @@ export function RequestsScreen({
       </div>
 
       {banner && (
-        <p role="status" className="rounded-xl bg-brand-50 p-3 text-sm font-medium text-brand-800">
+        <p role="status" className="sticky top-2 z-10 rounded-xl bg-brand-50 p-3 text-sm font-medium text-brand-800">
           {banner}
         </p>
       )}
       {error && (
-        <p role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger">
+        <p role="alert" className="sticky top-2 z-10 rounded-xl bg-danger-50 p-3 text-sm text-danger">
           {error}
         </p>
       )}
@@ -318,7 +329,7 @@ export function RequestsScreen({
               aria-invalid={Boolean(formFields.callerPhone)}
               className={ui.input}
             />
-            {formFields.callerPhone && <span className="mt-1 block text-xs text-danger">{formFields.callerPhone}</span>}
+            {formFields.callerPhone && <span className="mt-1 block text-xs text-danger">{t(formFields.callerPhone)}</span>}
           </label>
 
           {channel === "missed_call" && (
@@ -401,6 +412,12 @@ export function RequestsScreen({
                 className={`${ui.input} py-2`}
               />
             </label>
+            <div className="grid content-start gap-2">
+            <VoiceRecorder label={t("record.start")} disabled={saving} onRecorded={(file) => {
+              if (audioInputRef.current) audioInputRef.current.value = "";
+              setAudioFile(file);
+            }} />
+            {audioFile && <AudioPreview file={audioFile} />}
             <label className="block text-sm font-medium">
               <span className="mb-1 block">{t("requests.voiceNote")}</span>
               <input
@@ -412,6 +429,7 @@ export function RequestsScreen({
               />
               <span className="mt-1 block text-xs text-muted">{t("requests.voiceNoteHint")}</span>
             </label>
+            </div>
           </div>
         )}
 
@@ -549,9 +567,14 @@ export function RequestsScreen({
                       type="file"
                       accept="audio/*"
                       className="hidden"
-                      onChange={(e) => void attachAudioToExisting(item.id, e)}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        void attachAudioToExisting(item.id, file);
+                      }}
                     />
                   </label>
+                  <VoiceRecorder label={t("record.start")} disabled={actionBusy} onRecorded={(file) => void attachAudioToExisting(item.id, file)} />
 
                   <button
                     type="button"
@@ -583,7 +606,7 @@ export function RequestsScreen({
                         className={ui.input}
                       />
                       {actionFields.fullName && (
-                        <span className="mt-1 block text-xs text-danger">{actionFields.fullName}</span>
+                        <span className="mt-1 block text-xs text-danger">{t(actionFields.fullName)}</span>
                       )}
                     </div>
                     <div>
@@ -594,7 +617,7 @@ export function RequestsScreen({
                         invalid={Boolean(actionFields.villageId)}
                       />
                       {actionFields.villageId && (
-                        <span className="mt-1 block text-xs text-danger">{actionFields.villageId}</span>
+                        <span className="mt-1 block text-xs text-danger">{t(actionFields.villageId)}</span>
                       )}
                     </div>
                   </div>
@@ -633,7 +656,7 @@ export function RequestsScreen({
                       className={ui.input}
                     />
                     {actionFields.note && (
-                      <span className="mt-1 block text-xs text-danger">{actionFields.note}</span>
+                      <span className="mt-1 block text-xs text-danger">{t(actionFields.note)}</span>
                     )}
                   </div>
                   <div className="flex gap-2">

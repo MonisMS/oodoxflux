@@ -23,7 +23,7 @@ export function PublicQueueScreen({ initialData }: { initialData: PublicQueueDat
       const next = await call<PublicQueueData>(`/api/public/queue?filter=${encodeURIComponent(key)}`);
       setData(next);
     } catch (err) {
-      if (err instanceof ApiError) setError(err.message);
+      if (err instanceof ApiError) setError(err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message));
     } finally {
       setLoading(false);
     }

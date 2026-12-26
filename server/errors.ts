@@ -35,7 +35,7 @@ export function toAppError(error: unknown): AppError | null {
   if (pg.constraint === "machine_within_service_hours")
     return new AppError(409, "SERVICE_DUE", "That machine needs its service first. Choose another machine.");
   if (pg.constraint === "meter_within_elapsed_time")
-    return new AppError(400, "METER_TOO_HIGH", "That reading is too high for the time worked. Check the meter.", { meterEnd: "Check the reading" });
+    return new AppError(400, "METER_TOO_HIGH", "That reading is too high for the time worked. Check the meter.", { meterEnd: "fieldErrors.meter" });
   if (pg.constraint === "payment_upi_reference_key")
     return new AppError(409, "UPI_ALREADY_SAVED", "A payment with this UPI reference is already saved.");
   if (pg.code === "23505" || pg.code === "23P01")

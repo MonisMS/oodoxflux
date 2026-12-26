@@ -239,18 +239,18 @@ export async function lookupFarmerByPhone(db: Db, phone: string): Promise<Farmer
 export async function createFarmer(tx: Tx, input: FarmerCreateInput, actor: Actor): Promise<{ id: number }> {
   const [village] = await rows<{ id: number }>(tx, sql`SELECT id FROM village WHERE id = ${input.villageId}`);
   if (!village) {
-    throw new AppError(400, "BAD_VILLAGE", "Choose a village from the list.", { villageId: "Choose a village from the list" });
+    throw new AppError(400, "BAD_VILLAGE", "Choose a village from the list.", { villageId: "fieldErrors.choose" });
   }
   if (input.farmerGroupId) {
     const [group] = await rows<{ id: number }>(tx, sql`SELECT id FROM farmer_group WHERE id = ${input.farmerGroupId}`);
     if (!group) {
-      throw new AppError(400, "BAD_GROUP", "Choose a group from the list.", { farmerGroupId: "Choose a group from the list" });
+      throw new AppError(400, "BAD_GROUP", "Choose a group from the list.", { farmerGroupId: "fieldErrors.choose" });
     }
   }
   const [existing] = await rows<{ id: number }>(tx, sql`SELECT id FROM farmer WHERE phone = ${input.phone}`);
   if (existing) {
     throw new AppError(409, "PHONE_EXISTS", `A farmer with this phone number is already saved (#${existing.id}).`, {
-      phone: "Already saved",
+      phone: "fieldErrors.phoneUsed",
     });
   }
   let created: { id: number } | undefined;
@@ -264,7 +264,7 @@ export async function createFarmer(tx: Tx, input: FarmerCreateInput, actor: Acto
   } catch (error) {
     if (isUniqueViolation(error, "farmer_phone_key")) {
       throw new AppError(409, "PHONE_EXISTS", "A farmer with this phone number is already saved.", {
-        phone: "Already saved",
+        phone: "fieldErrors.phoneUsed",
       });
     }
     throw error;
@@ -284,20 +284,20 @@ export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput,
   if (input.villageId !== undefined) {
     const [village] = await rows<{ id: number }>(tx, sql`SELECT id FROM village WHERE id = ${input.villageId}`);
     if (!village) {
-      throw new AppError(400, "BAD_VILLAGE", "Choose a village from the list.", { villageId: "Choose a village from the list" });
+      throw new AppError(400, "BAD_VILLAGE", "Choose a village from the list.", { villageId: "fieldErrors.choose" });
     }
   }
   if (input.farmerGroupId !== undefined && input.farmerGroupId !== null) {
     const [group] = await rows<{ id: number }>(tx, sql`SELECT id FROM farmer_group WHERE id = ${input.farmerGroupId}`);
     if (!group) {
-      throw new AppError(400, "BAD_GROUP", "Choose a group from the list.", { farmerGroupId: "Choose a group from the list" });
+      throw new AppError(400, "BAD_GROUP", "Choose a group from the list.", { farmerGroupId: "fieldErrors.choose" });
     }
   }
   const phoneChanged = input.phone !== undefined && input.phone !== current.phone;
   if (phoneChanged) {
     const [dup] = await rows<{ id: number }>(tx, sql`SELECT id FROM farmer WHERE phone = ${input.phone} AND id <> ${id}`);
     if (dup) {
-      throw new AppError(409, "PHONE_EXISTS", "Another farmer already has this phone number.", { phone: "Already in use" });
+      throw new AppError(409, "PHONE_EXISTS", "Another farmer already has this phone number.", { phone: "fieldErrors.phoneUsed" });
     }
   }
 
@@ -313,7 +313,7 @@ export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput,
   } catch (error) {
     if (isUniqueViolation(error, "farmer_phone_key")) {
       throw new AppError(409, "PHONE_EXISTS", "Another farmer already has this phone number.", {
-        phone: "Already in use",
+        phone: "fieldErrors.phoneUsed",
       });
     }
     throw error;
@@ -350,7 +350,7 @@ export async function addField(tx: Tx, farmerId: number, input: FieldCreateInput
         WHERE v.id = ${input.villageId}`,
   );
   if (!village) {
-    throw new AppError(400, "BAD_VILLAGE", "Choose a village from the list.", { villageId: "Choose a village from the list" });
+    throw new AppError(400, "BAD_VILLAGE", "Choose a village from the list.", { villageId: "fieldErrors.choose" });
   }
 
   let areaAcres: string;
@@ -371,7 +371,7 @@ export async function addField(tx: Tx, farmerId: number, input: FieldCreateInput
   );
   if (dup) {
     throw new AppError(409, "FIELD_EXISTS", "This farmer already has a field with that name.", {
-      label: "Use a different field name",
+      label: "fieldErrors.exists",
     });
   }
 
@@ -403,7 +403,7 @@ export async function addField(tx: Tx, farmerId: number, input: FieldCreateInput
   } catch (error) {
     if (isUniqueViolation(error, "field_farmer_id_label_key")) {
       throw new AppError(409, "FIELD_EXISTS", "This farmer already has a field with that name.", {
-        label: "Use a different field name",
+        label: "fieldErrors.exists",
       });
     }
     throw error;

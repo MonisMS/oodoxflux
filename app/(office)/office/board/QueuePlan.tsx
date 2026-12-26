@@ -133,6 +133,7 @@ function Planned({ row, busy, onSkip }: { row: PlanRow; busy: boolean; onSkip: (
           <strong className="block"><When at={job.startsAt} /> · {t("board.slot.hoursValue", { n: row.hours })}</strong>
           <span className="block text-sm">{[job.machines.join(" + "), job.operator].filter(Boolean).join(", ")}</span>
           <span className="block text-sm text-muted">{t("plan.first", { n: job.travelMinutes })}{late > 0 && <span className="text-gold-700"> {t("plan.late", { count: late })}</span>}</span>
+          {row.fullHours && <span className="block text-sm font-medium text-gold-700">{t("plan.long", { need: row.fullHours, hours: row.hours })}</span>}
         </span>
         <button type="button" className={ui.secondary} disabled={busy} onClick={onSkip}>{t("plan.skip")}</button>
       </span>

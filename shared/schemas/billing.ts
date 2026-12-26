@@ -87,6 +87,6 @@ export type Invoice = {
   paid: string;
   lines: InvoiceLine[];
 };
-export type KhataPayment = { id: number; amount: string; method: PaymentMethod; reference: string | null; receivedAt: string; receivedBy: string };
+export type KhataPayment = { id: number; amount: string; method: PaymentMethod; reference: string | null; receivedAt: string; receivedBy: string; cancelReason: string | null };
 export type FarmerKhata = { farmer: KhataFarmer; jobs: BillJob[]; invoices: Invoice[]; payments: KhataPayment[] };
 export type FieldCash = { id: number; amount: string; collectedAt: string; handedOver: boolean };

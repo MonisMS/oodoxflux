@@ -22,6 +22,7 @@ export function MyJobs({ today: whenLoaded }: { today: string }) {
   const problemText = useProblemText();
   const jobs = useQuery({ queryKey: ["jobs", today], queryFn: () => loadJobs(today), refetchOnMount: "always", networkMode: "always", retry: false });
   const list = jobs.data?.value.jobs.map((job) => ({ ...job, stage: stageOf(job), waiting: entries.some((entry) => entry.jobId === job.id) }));
+  const next = jobs.data?.value.next ?? [];
   const savedAt = jobs.data?.savedAt;
   const fresh = jobs.data?.savedAt === null ? jobs.data.value.jobs : undefined;
   useEffect(() => {
@@ -51,6 +52,17 @@ export function MyJobs({ today: whenLoaded }: { today: string }) {
           </Link>
         </article>
       ))}
+      {next.length > 0 && (
+        <section className="grid gap-4">
+          <h2 className="text-xl font-bold">{t("jobs.next")}</h2>
+          {next.map((job) => (
+            <article key={job.id} className={`${ui.card} grid gap-4 p-4`}>
+              <JobFacts job={job} />
+              <Link href={`/op/jobs/${job.id}`} className={`${ui.secondary} min-h-14 text-lg`}>{t("jobs.open")}<ArrowRight size={20}/></Link>
+            </article>
+          ))}
+        </section>
+      )}
       {keptAll && !savedAt && <p className="flex items-center gap-2 text-base text-muted"><Smartphone aria-hidden size={18} className="shrink-0"/>{t("offline.ready")}</p>}
       <InstallButton />
     </div>

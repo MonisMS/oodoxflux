@@ -43,7 +43,7 @@ export function FarmersScreen({
   // Add farmer form state
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
-  const [villageId, setVillageId] = useState<number | "">(villages[0]?.id ?? "");
+  const [villageId, setVillageId] = useState<number | "">("");
   const [farmerGroupId, setFarmerGroupId] = useState<number | "">("");
   const [preferredLanguage, setPreferredLanguage] = useState<LanguageCode>("hi");
   const [saving, setSaving] = useState(false);
@@ -89,7 +89,7 @@ export function FarmersScreen({
     setError("");
     setFields({});
     if (!villageId) {
-      setFields({ villageId: t("farmers.chooseVillage") });
+      setFields({ villageId: "farmers.chooseVillage" });
       return;
     }
     setSaving(true);
@@ -155,7 +155,7 @@ export function FarmersScreen({
                 aria-invalid={Boolean(fields.fullName)}
                 className={ui.input}
               />
-              {fields.fullName && <span className="mt-1 block text-xs text-danger">{fields.fullName}</span>}
+              {fields.fullName && <span className="mt-1 block text-xs text-danger">{t(fields.fullName)}</span>}
             </label>
             <label className="block text-sm font-medium">
               <span className="mb-1 block">{t("auth.phone")}</span>
@@ -169,7 +169,7 @@ export function FarmersScreen({
                 aria-invalid={Boolean(fields.phone)}
                 className={ui.input}
               />
-              {fields.phone && <span className="mt-1 block text-xs text-danger">{fields.phone}</span>}
+              {fields.phone && <span className="mt-1 block text-xs text-danger">{t(fields.phone)}</span>}
             </label>
             <div className="text-sm font-medium">
               <label htmlFor="new-farmer-village" className="mb-1 block">
@@ -182,7 +182,7 @@ export function FarmersScreen({
                 onChange={setVillageId}
                 invalid={Boolean(fields.villageId)}
               />
-              {fields.villageId && <span className="mt-1 block text-xs text-danger">{fields.villageId}</span>}
+              {fields.villageId && <span className="mt-1 block text-xs text-danger">{t(fields.villageId)}</span>}
             </div>
             <label className="block text-sm font-medium">
               <span className="mb-1 block">{t("farmers.groupOptional")}</span>

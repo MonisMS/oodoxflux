@@ -100,6 +100,9 @@ const finished = async (hours, more, options) => {
   check("the operator sees the job on its day", row !== undefined, mine.data);
   check("with the farmer, village, field, machine and its meter", Boolean(row?.farmerName && row.farmerPhone && row.villageName && row.fieldLabel && row.machineCode === "TR-02" && same(row.machineMeter, job.meter)), row);
   check("a job not started yet says so", row?.stage === "scheduled", row);
+  const eve = new Date(Date.parse(`${job.day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const before = (await list(operator, eve)).data;
+  check("the day before, it is already in the list of the next days", before?.next?.some((j) => j.id === job.id) && !before.jobs.some((j) => j.id === job.id), before);
   const theirs = await list(other, job.day);
   check("another operator does not see it", theirs.status === 200 && !theirs.data.jobs.some((j) => j.id === job.id), theirs.data);
   check("another operator cannot open it", is(await get(job, other), 404, "NOT_FOUND"));
@@ -345,6 +348,20 @@ const start = (job, as = operator, meter = job.meter) => act(job, "start", { hou
   check("test 6: the 4 and 6 acres come to 20,000 rupees", same(parts[0]?.billable_amount, 8000) && same(parts[1]?.billable_amount, 12000), parts);
 }
 {
+  // The farmer lets someone else finish the field. The part we cut still has straw on it.
+  await q("UPDATE machine SET status = 'available', last_service_engine_hours = engine_hours WHERE code LIKE 'CH-%'");
+  const job = await newJob({ service: "combine_harvester", machine: "CH-02", hours: 5, more: { estimatedQuantity: 10 } });
+  await moveTo(job, 1);
+  await start(job);
+  const { data: open } = await get(job);
+  const stop = await send(operator, "POST", `/api/jobs/${open.cardId}/breakdown`, { machineId: job.machineId, meterEnd: job.meter + 1, acresDone: 4, note: "The belt snapped" });
+  await act(job, "photos", photo());
+  await act(job, "agree");
+  const before = (await straw(job)).length;
+  const cancelled = await send(staff, "POST", `/api/bookings/${stop.data?.nextBookingId}/cancel`, { reason: "A neighbour cut the rest" });
+  check("when the rest of a split harvest is cancelled, the straw reaper is offered", cancelled.status === 200 && before === 0 && (await straw(job)).length === 1, [stop.data, cancelled.data, before]);
+}
+{
   // The tractor pulls a rotavator. If only the rotavator is broken, the job cannot start either.
   const job = await newJob({ machine: "TR-06" });
   const { id: tool } = await one("SELECT m.id FROM machine_schedule ms JOIN machine m ON m.id = ms.machine_id JOIN machine_type t ON t.id = m.machine_type_id WHERE ms.booking_id = $1 AND NOT t.has_engine", [job.id]);
@@ -363,7 +380,7 @@ const start = (job, as = operator, meter = job.meter) => act(job, "start", { hou
   // Old work moves out of the way. The meter rules are off only for this, because they check the hours again.
   const cleared = async () => {
     await q("SET session_replication_role = replica");
-    await q("UPDATE job_card SET started_at = started_at - interval '10 days', ended_at = ended_at - interval '10 days' WHERE operator_id = $1 OR machine_id = (SELECT id FROM machine WHERE code = 'TR-06')", [operatorId]);
+    await q("UPDATE job_card SET started_at = started_at - interval '30 days', ended_at = ended_at - interval '30 days' WHERE operator_id = $1 OR machine_id = (SELECT id FROM machine WHERE code = 'TR-06')", [operatorId]);
     await q("SET session_replication_role = DEFAULT");
   };
   await q("UPDATE job_card SET ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
@@ -388,7 +405,7 @@ const start = (job, as = operator, meter = job.meter) => act(job, "start", { hou
   await cleared();
   const old = await newJob({ machine: "TR-06" });
   await late(old, "start", { hourMeterStart: job.meter + 5 }, 400 * HOUR);
-  check("no more than 3 days are believed", near(await hoursAgo(old, "started_at"), 72));
+  check("no more than 14 days are believed", near(await hoursAgo(old, "started_at"), 336));
   const { data: open } = await get(old);
   check("the job carries what the breakdown form needs", open.stop?.acres > 0 && open.stop.machines[0]?.id === old.machineId, open.stop);
   for (const wrong of ["-50", "soon", ""]) {

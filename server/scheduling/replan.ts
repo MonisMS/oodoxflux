@@ -226,7 +226,12 @@ export async function bookFirstFree(
   needs.set(job.service_id, service);
   const place = await villagePlace(tx, job.village_id);
   const closed = wet.filter((w) => w.village_id === job.village_id).map((w) => [Date.parse(w.starts_at), Date.parse(w.ends_at)] as const);
+  // Times the farmer already said no to, and those around them, are not offered again.
+  const refused = (
+    await rows<{ at: string }>(tx, sql`SELECT new_starts_at AS at FROM replan_item WHERE booking_id = ${job.id} AND answer = 'another_time' AND new_starts_at IS NOT NULL`)
+  ).map((row) => Date.parse(row.at));
   for (const start of startingTimes(from, job.hours, until.getTime())) {
+    if (refused.some((at) => Math.abs(at - start.getTime()) < 3 * 3_600_000)) continue;
     const end = start.getTime() + job.hours * 3_600_000;
     if (closed.some(([wetFrom, wetTo]) => start.getTime() < wetTo && end > wetFrom)) continue;
     const { pick } = checkSlot(calendar, service, place, start, job.hours, {}, { machineIds: job.machine_ids, operatorId: job.operator_id });

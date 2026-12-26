@@ -9,7 +9,7 @@ import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { rupees } from "@/shared/money";
-import { PAYMENT_METHODS, paymentSchema, voidSchema, type BillJob, type FarmerKhata, type Invoice, type PaymentMethod } from "@/shared/schemas/billing";
+import { PAYMENT_METHODS, paymentSchema, voidSchema, type BillJob, type FarmerKhata, type Invoice, type KhataPayment, type PaymentMethod } from "@/shared/schemas/billing";
 import type { UpiAccount } from "@/shared/upi";
 import { Day, Problem, useErrorText, useKhataAction } from "../parts";
 
@@ -50,19 +50,52 @@ export function FarmerKhataScreen({ farmerId, today, upi }: { farmerId: number; 
             {data.payments.length === 0 && <p className="mt-2 text-muted">{t("khata.noPayments")}</p>}
             <ul className="mt-2 divide-y divide-line">
               {data.payments.map((payment) => (
-                <li key={payment.id} className="flex flex-wrap justify-between gap-2 py-3">
-                  <span>
-                    {t(`khata.method.${payment.method}`)}{payment.reference && ` · ${payment.reference}`}
-                    <span className="block text-sm text-muted"><When at={payment.receivedAt} />, {t("khata.takenBy", { name: payment.receivedBy })}</span>
-                  </span>
-                  <strong>{rupees(payment.amount)}</strong>
-                </li>
+                <PaymentLine key={payment.id} payment={payment} />
               ))}
             </ul>
           </section>
         </>
       )}
     </div>
+  );
+}
+
+function PaymentLine({ payment }: { payment: KhataPayment }) {
+  const { t } = useTranslation();
+  const { busy, problem, run, setFields, errorOf } = useKhataAction();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  function cancel(event: FormEvent) {
+    event.preventDefault();
+    const checked = voidSchema.safeParse({ reason });
+    if (!checked.success) return setFields({ reason: checked.error.issues[0]!.message });
+    void run(() => call(`/api/payments/${payment.id}/cancel`, { body: checked.data }));
+  }
+  return (
+    <li className="py-3">
+      <div className="flex flex-wrap justify-between gap-2">
+        <span>
+          {t(`khata.method.${payment.method}`)}{payment.reference && ` · ${payment.reference}`}
+          <span className="block text-sm text-muted"><When at={payment.receivedAt} />, {t("khata.takenBy", { name: payment.receivedBy })}</span>
+          {payment.cancelReason && <span className="block text-sm text-danger">{t("khata.bill.voidReason", { reason: payment.cancelReason })}</span>}
+        </span>
+        <strong className={payment.cancelReason ? "text-muted line-through" : ""}>{rupees(payment.amount)}</strong>
+      </div>
+      {!payment.cancelReason && !open && (
+        <button type="button" className="min-h-11 text-sm font-medium text-danger underline" onClick={() => setOpen(true)}>{t("khata.pay.wrong")}</button>
+      )}
+      {!payment.cancelReason && open && (
+        <form className="mt-2 grid gap-3 rounded-xl border border-line p-3" noValidate onSubmit={cancel}>
+          <p className="text-sm text-muted">{t("khata.pay.wrongHelp")}</p>
+          <Field label={t("khata.bill.why")} name="reason" value={reason} onChange={setReason} error={errorOf("reason")} />
+          <Problem text={problem} />
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className={`${ui.secondary} text-danger`} disabled={busy}>{t(busy ? "auth.wait" : "khata.pay.wrongSave")}</button>
+            <button type="button" className={ui.secondary} disabled={busy} onClick={() => setOpen(false)}>{t("jobs.farmer.cancel")}</button>
+          </div>
+        </form>
+      )}
+    </li>
   );
 }
 
@@ -138,6 +171,9 @@ function PaymentForm({ farmerId, due, upi }: { farmerId: number; due: string; up
     setSaved("");
     const checked = paymentSchema.safeParse({ farmerId, method, amount, key, ...(method === "cash" ? {} : { reference }) });
     if (!checked.success) return setFields(Object.fromEntries(checked.error.issues.map((issue) => [String(issue.path[0]), issue.message])));
+    // An extra zero is the usual slip. An advance is allowed, so this only asks.
+    const over = Number(checked.data.amount) - Math.max(Number(due), 0);
+    if (over > 0 && !window.confirm(t("khata.pay.more", { amount: rupees(checked.data.amount), extra: rupees(over) }))) return;
     if (!(await run(() => call("/api/payments", { body: checked.data })))) return;
     setSaved(t("khata.pay.saved", { amount: rupees(checked.data.amount) }));
     setAmount("");

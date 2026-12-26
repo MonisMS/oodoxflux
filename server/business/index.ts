@@ -43,7 +43,7 @@ export async function businessReport(db: Db, period: Period): Promise<BusinessRe
                 JOIN tool_checkout tc ON tc.id = il.tool_checkout_id WHERE ${within(sql`tc.returned_at`)})::text AS tools,
                (SELECT coalesce(sum(il.amount), 0) FROM invoice_line il JOIN invoice i ON i.id = il.invoice_id AND NOT i.is_void
                 WHERE il.tool_checkout_id IS NULL AND il.job_card_id IS NULL AND i.issued_on BETWEEN ${from}::date AND ${to}::date)::text AS other,
-               (SELECT coalesce(sum(amount), 0) FROM payment WHERE ${within(sql`received_at`)})::text AS received,
+               (SELECT coalesce(sum(amount), 0) FROM payment WHERE cancelled_at IS NULL AND ${within(sql`received_at`)})::text AS received,
                (SELECT coalesce(sum(amount), 0) FROM operator_payout WHERE ${within(sql`paid_at`)})::text AS pay,
                (SELECT coalesce(sum(amount), 0) FROM expense WHERE machine_id IS NULL AND spent_on BETWEEN ${from}::date AND ${to}::date)::text AS shared`,
   );

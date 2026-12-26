@@ -65,7 +65,7 @@ export function RainScreen({
     setBanner("");
     setFields({});
     if (!villageId) {
-      setFields({ villageId: t("farmers.chooseVillage") });
+      setFields({ villageId: "farmers.chooseVillage" });
       return;
     }
     setBusy(true);
@@ -138,7 +138,7 @@ export function RainScreen({
               onChange={setVillageId}
               invalid={Boolean(fields.villageId)}
             />
-            {fields.villageId && <span className="mt-1 block text-xs text-danger">{fields.villageId}</span>}
+            {fields.villageId && <span className="mt-1 block text-xs text-danger">{t(fields.villageId)}</span>}
           </div>
           <label className="block text-sm font-medium">
             <span className="mb-1 block">{t("rain.date")}</span>
@@ -149,7 +149,7 @@ export function RainScreen({
               onChange={(e) => setRainedOn(e.target.value)}
               className={ui.input}
             />
-            {fields.rainedOn && <span className="mt-1 block text-xs text-danger">{fields.rainedOn}</span>}
+            {fields.rainedOn && <span className="mt-1 block text-xs text-danger">{t(fields.rainedOn)}</span>}
           </label>
           <label className="block text-sm font-medium">
             <span className="mb-1 block">{t("rain.mm")}</span>
@@ -162,7 +162,7 @@ export function RainScreen({
               onChange={(e) => setMm(e.target.value)}
               className={ui.input}
             />
-            {fields.mm && <span className="mt-1 block text-xs text-danger">{fields.mm}</span>}
+            {fields.mm && <span className="mt-1 block text-xs text-danger">{t(fields.mm)}</span>}
           </label>
         </div>
         <button type="submit" disabled={busy} className={ui.primary}>

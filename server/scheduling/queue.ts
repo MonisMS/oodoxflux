@@ -15,6 +15,7 @@ export const listQueue = (db: Db, serviceId?: number) =>
                -- Null for take-home tools: least() alone would skip the null and answer 12.
                CASE WHEN NOT rs.is_take_home THEN least(ceil(CASE rs.billing_unit WHEN 'hour' THEN b.estimated_quantity
                                WHEN 'acre' THEN b.estimated_quantity * rs.engine_hours_per_acre END * 2) / 2, 12) END::float8 AS "suggestedHours",
+               CASE rs.billing_unit WHEN 'hour' THEN b.estimated_quantity WHEN 'acre' THEN b.estimated_quantity * rs.engine_hours_per_acre END::float8 AS "fullHours",
                q.preferred_date::text AS "preferredDate", to_json(q.queued_at) #>> '{}' AS "queuedAt",
                q.queue_priority AS priority, q.queue_override_reason AS "overrideReason"
         FROM booking_queue q JOIN booking b ON b.id = q.booking_id JOIN rental_service rs ON rs.id = q.rental_service_id
@@ -33,7 +34,7 @@ export async function jumpQueue(tx: Tx, bookingId: number, input: { priority: nu
   if (!booking) throw new AppError(404, "NOT_FOUND", "That booking does not exist.");
   if (booking.status !== "queued") throw new AppError(409, "NOT_QUEUED", "Only a waiting booking can be moved up.");
   if (input.priority <= booking.queue_priority)
-    throw new AppError(409, "ALREADY_MOVED_UP", "This booking is already that high or higher.", { priority: "Choose a higher number" });
+    throw new AppError(409, "ALREADY_MOVED_UP", "This booking is already that high or higher.", { priority: "fieldErrors.priorityHigher" });
   const position = async () =>
     (await rows<{ p: number }>(tx, sql`SELECT queue_position AS p FROM booking_queue WHERE booking_id = ${bookingId}`))[0]!.p;
   const from = await position();

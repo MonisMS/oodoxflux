@@ -98,7 +98,7 @@ export function BookFromRequestForm({
     if (trimmedQty) {
       const num = Number(trimmedQty);
       if (!/^\d+(?:\.\d+)?$/.test(trimmedQty) || !Number.isFinite(num) || num <= 0 || num > 500) {
-        setFields({ estimatedQuantity: t("requests.badQuantity") });
+        setFields({ estimatedQuantity: "requests.badQuantity" });
         return;
       }
       parsedQuantity = num;
@@ -158,7 +158,7 @@ export function BookFromRequestForm({
               </option>
             ))}
           </select>
-          {fields.serviceId && <span className="mt-1 block text-xs text-danger">{fields.serviceId}</span>}
+          {fields.serviceId && <span className="mt-1 block text-xs text-danger">{t(fields.serviceId)}</span>}
         </label>
 
         <label className="block text-sm font-medium">
@@ -170,7 +170,7 @@ export function BookFromRequestForm({
             onChange={(e) => setPreferredDate(e.target.value)}
             className={ui.input}
           />
-          {fields.preferredDate && <span className="mt-1 block text-xs text-danger">{fields.preferredDate}</span>}
+          {fields.preferredDate && <span className="mt-1 block text-xs text-danger">{t(fields.preferredDate)}</span>}
         </label>
 
         {isTool ? (
@@ -185,7 +185,7 @@ export function BookFromRequestForm({
               <option value="battery_sprayer">{t("requests.tools.battery_sprayer")}</option>
               <option value="water_pump">{t("requests.tools.water_pump")}</option>
             </select>
-            {fields.toolKind && <span className="mt-1 block text-xs text-danger">{fields.toolKind}</span>}
+            {fields.toolKind && <span className="mt-1 block text-xs text-danger">{t(fields.toolKind)}</span>}
           </label>
         ) : (
           <>
@@ -214,7 +214,7 @@ export function BookFromRequestForm({
                   ))}
                 </select>
               )}
-              {fields.fieldId && <span className="mt-1 block text-xs text-danger">{fields.fieldId}</span>}
+              {fields.fieldId && <span className="mt-1 block text-xs text-danger">{t(fields.fieldId)}</span>}
             </label>
 
             <label className="block text-sm font-medium">
@@ -230,7 +230,7 @@ export function BookFromRequestForm({
                 <option value="wheat">{t("requests.crops.wheat")}</option>
                 <option value="other">{t("requests.crops.other")}</option>
               </select>
-              {fields.crop && <span className="mt-1 block text-xs text-danger">{fields.crop}</span>}
+              {fields.crop && <span className="mt-1 block text-xs text-danger">{t(fields.crop)}</span>}
             </label>
           </>
         )}
@@ -248,7 +248,7 @@ export function BookFromRequestForm({
             placeholder={selectedService?.billingUnit === "acre" ? t("requests.autoFieldSize") : "2"}
             className={ui.input}
           />
-          {fields.estimatedQuantity && <span className="mt-1 block text-xs text-danger">{fields.estimatedQuantity}</span>}
+          {fields.estimatedQuantity && <span className="mt-1 block text-xs text-danger">{t(fields.estimatedQuantity)}</span>}
         </label>
       </div>
 
