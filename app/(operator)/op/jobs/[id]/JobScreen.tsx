@@ -8,6 +8,7 @@ import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { jobDisputeSchema, jobFinishSchema, jobFuelSchema, jobStartSchema, type Job, type JobDispute } from "@/shared/schemas/jobs";
 import { Choice, Field, JobFacts, Panel, Problem, useProblemText } from "../../parts";
+import { CashPanel } from "./CashPanel";
 import { sendPhoto } from "./photo";
 import { useJobAction } from "./useJobAction";
 
@@ -49,6 +50,7 @@ export function JobScreen({ id }: { id: number }) {
           {(job.stage === "started" || (job.stage === "finished" && job.photos.length === 0)) && <Photos job={job} />}
           {job.stage === "started" && <FinishForm job={job} />}
           {job.stage !== "scheduled" && job.stage !== "started" && <FarmerPanel job={job} />}
+          {job.stage !== "scheduled" && job.stage !== "started" && <CashPanel jobId={job.id} />}
           {job.stage !== "scheduled" && <Fuel job={job} />}
           {job.stage === "started" && (
             <Link href={`/op/jobs/${job.cardId}/breakdown`} className={`${ui.secondary} min-h-14 text-lg text-danger`}>
