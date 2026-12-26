@@ -1,15 +1,18 @@
 import { requirePage } from "@/server/auth/session";
 import { getDb, rows, sql } from "@/server/db";
+import { fieldBreakdowns } from "@/server/scheduling/stop-job";
 import { recentReplans } from "@/server/scheduling/replan";
 import { fromIndia, indiaDay, indiaHour } from "@/shared/dates";
 import { OFFICE } from "@/shared/roles";
+import { FieldBreakdowns } from "./FieldBreakdowns";
 import { RecentReplans } from "./RecentReplans";
 import { ReplanScreen } from "./ReplanScreen";
 
-export default async function ReplanPage() {
+export default async function ReplanPage({ searchParams }: PageProps<"/office/replan">) {
   await requirePage(OFFICE);
+  const { machine } = await searchParams;
   const db = getDb();
-  const [villages, machines, operators, recent] = await Promise.all([
+  const [villages, machines, operators, recent, broken] = await Promise.all([
     rows<{ id: number; name: string; nameHi: string | null }>(db, sql`SELECT id, name, name_hi AS "nameHi" FROM village ORDER BY name`),
     rows<{ id: number; code: string; type: string }>(
       db,
@@ -17,13 +20,17 @@ export default async function ReplanPage() {
     ),
     rows<{ id: number; name: string }>(db, sql`SELECT id, full_name AS name FROM app_user WHERE role = 'operator' AND is_active ORDER BY full_name`),
     recentReplans(db),
+    fieldBreakdowns(db),
   ]);
   // From now until this evening, or tomorrow evening when the day is nearly over.
   const now = new Date();
   const evening = fromIndia(indiaDay(now), indiaHour(now) < 18 ? 20 : 44);
+  // "Move its later jobs" opens this page with the machine chosen.
+  const chosen = broken.find((b) => String(b.machineId) === machine);
   return (
     <>
-      <ReplanScreen villages={villages} machines={machines} operators={operators} from={forInput(now)} to={forInput(evening)} />
+      <FieldBreakdowns breakdowns={broken} />
+      <ReplanScreen key={chosen?.machineId ?? 0} broken={chosen && { machineId: String(chosen.machineId), note: chosen.note }} villages={villages} machines={machines} operators={operators} from={forInput(now)} to={forInput(evening)} />
       <RecentReplans replans={recent} />
     </>
   );

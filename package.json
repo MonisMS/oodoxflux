@@ -15,7 +15,8 @@
     "db:types": "node --env-file=.env.local scripts/db-types.mjs",
     "test:access": "node --env-file-if-exists=.env.local scripts/test-access.mjs",
     "test:booking": "node --env-file=.env.local scripts/test-booking.mjs",
-    "test:replan": "node --env-file=.env.local scripts/test-replan.mjs"
+    "test:replan": "node --env-file=.env.local scripts/test-replan.mjs",
+    "test:breakdown": "node --env-file=.env.local scripts/test-breakdown.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans-devanagari": "^6.0.0",

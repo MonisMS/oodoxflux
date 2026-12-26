@@ -63,6 +63,7 @@ The deposit is not income. Don't count it on the Business page.
 Copy from `features/workshop/` and `features/machines/`, with `modules/maintenance/` and `modules/parts/`.
 
 - **Service:** each machine's engine hours, and hours left before its service. Overdue machines come first. CH-01 starts 80 hours overdue, as in the PDF.
+- **Breakdowns are ready:** a machine that broke in a field has status `under_repair` and an open row in `maintenance_event`. Use `machineRepaired` to put it back to work.
 - Recording a service needs a service block on the machine's calendar. Ask Monis if the database refuses.
 - **Parts:** stock count, and a low-stock warning at the reorder level. Record parts bought and parts used on a repair.
 - **Before the season:** one list of everything to buy.
