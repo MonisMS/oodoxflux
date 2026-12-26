@@ -4,10 +4,10 @@ import { CloudDownload, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, Empty, Notice, PageHeader, Section, Sheet, Paged } from "@/components/kit";
+import { Badge, Empty, Notice, PageHeader, Section, Sheet, Paged, Tabs } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
-import { dateText, fromIndia } from "@/shared/dates";
+import { useUrlTab } from "@/lib/useUrlTab";
 import type { VillageItem } from "@/shared/schemas/farmers";
 import type { RainfallLogItem, RainFetched, SowingVillage, VillageForecast, VillageRainSummary } from "@/shared/schemas/rain";
 import { VillagePicker, villageLabel } from "../farmers/VillagePicker";
@@ -29,9 +29,10 @@ export function RainScreen({
   today: string;
 }) {
   const { t, i18n } = useTranslation();
+  const [tab, setTab] = useUrlTab("show", ["villages", "whatif", "entries"], "villages");
   const [summaries, setSummaries] = useState(initialVillages);
-  // The villages nearest to sowing first.
-  const rows = summaries.toSorted((a, b) => b.totalMm / b.targetMm - a.totalMm / a.targetMm);
+  // Villages still waiting for rain first, the nearest to sowing on top. Those with enough rain come after.
+  const rows = summaries.toSorted((a, b) => Number(a.readyForSowing) - Number(b.readyForSowing) || b.totalMm / b.targetMm - a.totalMm / a.targetMm);
   const [recent, setRecent] = useState(initialRecent);
   const [villageId, setVillageId] = useState<number | "">(villageOptions[0]?.id ?? "");
   const [rainedOn, setRainedOn] = useState(today);
@@ -189,22 +190,21 @@ export function RainScreen({
         </form>
       </Sheet>
 
-      <WhatIf villages={sowing} today={today} />
+      <Tabs label={t("menu.rain")} value={tab} onSelect={setTab} items={[
+        { value: "villages", label: t("rain.tab.villages") },
+        { value: "whatif", label: t("rain.tab.whatIf") },
+        { value: "entries", label: t("rain.recentTitle"), count: recent.length },
+      ]} />
 
-      <Section
-        title={t("rain.auto.title")}
-        note={<>{t("rain.auto.help")} <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline underline-offset-2">{t("rain.auto.credit")}</a></>}
-        actions={<button type="button" className={ui.secondary} disabled={busy} onClick={() => void getRain()}><CloudDownload aria-hidden size={17} /> {t(busy ? "auth.wait" : "rain.auto.button")}</button>}
-      >
-        {fetchProblem && <Notice tone="bad" role="alert">{fetchProblem}</Notice>}
-        {forecast.isError && <Notice tone="warn">{t("rain.auto.noForecast")}</Notice>}
-      </Section>
+      {/* Hidden, not removed: a plan already worked out stays while staff look at another tab. */}
+      <div hidden={tab !== "whatif"}><WhatIf villages={sowing} today={today} /></div>
 
-      <VillageMap villages={summaries} />
-
-      <div className="grid items-start gap-10 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      {tab === "villages" && (
+        <>
+          {forecast.isError && <Notice tone="warn">{t("rain.auto.noForecast")}</Notice>}
+          <VillageMap villages={summaries} forecast={forecast.data} />
         <Section title={t("rain.progressTitle")}>
-          <Paged rows={rows}>{(page) => (
+          <Paged rows={rows} size={8}>{(page) => (
             <table className="data">
               <thead>
                 <tr>
@@ -218,11 +218,12 @@ export function RainScreen({
                 {page.map((v) => {
                   const pct = Math.min(100, Math.round((v.totalMm / v.targetMm) * 100));
                   const ahead = forecast.data?.find((each) => each.villageId === v.villageId)?.days ?? [];
+                  const waiting = sowing.find((each) => each.villageId === v.villageId)?.waiting ?? 0;
                   return (
                     <tr key={v.villageId}>
                       <td>
                         <span className="block font-medium">{village(v)}</span>
-                        <span className="block text-sm text-muted">{v.districtName}</span>
+                        <span className="block text-sm text-muted">{v.districtName}{waiting > 0 && <> · {t("rain.farmersWaiting", { count: waiting })}</>}</span>
                       </td>
                       <td>
                         <span className="flex items-center gap-3">
@@ -234,7 +235,7 @@ export function RainScreen({
                         {v.estimatedMm > 0 && <span className="mt-1 block text-sm text-muted">{t("rain.auto.part", { mm: v.estimatedMm })}</span>}
                         {ahead.length > 0 && (
                           <span className="mt-1 block text-sm text-muted">
-                            {t("rain.auto.ahead")} {ahead.map(({ day, mm: rain }) => `${dateText(fromIndia(day, 12), i18n.language)}: ${rain} mm`).join(" · ")}
+                            {t("rain.auto.next", { days: ahead.length, mm: Math.round(ahead.reduce((sum, each) => sum + each.mm, 0) * 10) / 10 })}
                           </span>
                         )}
                       </td>
@@ -249,8 +250,19 @@ export function RainScreen({
             </table>
           )}</Paged>
         </Section>
+        </>
+      )}
 
-        <Section title={t("rain.recentTitle")} className="max-xl:order-first">
+      {tab === "entries" && (
+        <>
+          <Section
+            title={t("rain.auto.title")}
+            note={<>{t("rain.auto.help")} <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline underline-offset-2">{t("rain.auto.credit")}</a></>}
+            actions={<button type="button" className={ui.secondary} disabled={busy} onClick={() => void getRain()}><CloudDownload aria-hidden size={17} /> {t(busy ? "auth.wait" : "rain.auto.button")}</button>}
+          >
+            {fetchProblem && <Notice tone="bad" role="alert">{fetchProblem}</Notice>}
+          </Section>
+        <Section title={t("rain.recentTitle")}>
           {recent.length === 0 ? (
             <Empty>{t("rain.noLogs")}</Empty>
           ) : (
@@ -272,7 +284,8 @@ export function RainScreen({
             )}</Paged>
           )}
         </Section>
-      </div>
+        </>
+      )}
     </div>
   );
 }

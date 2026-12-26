@@ -449,8 +449,9 @@
       "same": "Checked. No new rain in the last 7 days.",
       "noForecast": "The forecast cannot be shown now.",
       "part": "{{mm}} mm of this is an estimate",
-      "ahead": "Forecast:",
-      "estimate": "Estimate"
+      "ahead": "Forecast",
+      "estimate": "Estimate",
+      "next": "Next {{days}} days: {{mm}} mm"
     },
     "whatIf": {
       "title": "What if it rains tomorrow?",
@@ -501,7 +502,13 @@
       "missHelp": "Call them early, so they can look for another drill.",
       "getList_one": "See the {{count}} farmer who gets a time",
       "getList_other": "See the {{count}} farmers who get a time"
-    }
+    },
+    "tab": {
+      "villages": "Villages",
+      "whatIf": "If it rains"
+    },
+    "farmersWaiting_one": "{{count}} farmer waiting to sow",
+    "farmersWaiting_other": "{{count}} farmers waiting to sow"
   },
   "groups": {
     "intro": "Book one service and date for several families together. Each family gets their own booking and bill, and the group's price applies automatically.",

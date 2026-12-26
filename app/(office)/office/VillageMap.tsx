@@ -4,8 +4,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import * as Progress from "@radix-ui/react-progress";
 import { Badge, Section } from "@/components/kit";
-import type { VillageRainSummary } from "@/shared/schemas/rain";
+import type { VillageForecast, VillageRainSummary } from "@/shared/schemas/rain";
 import { ui } from "@/lib/ui";
+import { dateText, fromIndia } from "@/shared/dates";
 import { Day } from "./khata/parts";
 
 const MapLayer = dynamic(() => import("./MapLayer"), {
@@ -16,11 +17,12 @@ const MapLayer = dynamic(() => import("./MapLayer"), {
 /** The key and the list use the marker colours of MapLayer. */
 const Dot = ({ ready }: { ready: boolean }) => <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${ready ? "bg-brand-600" : "bg-[#d3a04c]"}`} />;
 
-export function VillageMap({ villages }: { villages: VillageRainSummary[] }) {
+export function VillageMap({ villages, forecast }: { villages: VillageRainSummary[]; forecast: VillageForecast[] | undefined }) {
   const { t, i18n } = useTranslation();
   const [id, select] = useState<number>();
   const selected = villages.find((v) => v.villageId === id) ?? villages[0];
   if (!selected) return null;
+  const ahead = forecast?.find((each) => each.villageId === selected.villageId)?.days ?? [];
   const label = (v: VillageRainSummary) => (i18n.language === "hi" && v.villageNameHi) || v.villageName;
   const progress = Math.min(100, (100 * selected.totalMm) / selected.targetMm);
   const ready = villages.filter((v) => v.readyForSowing).length;
@@ -63,6 +65,12 @@ export function VillageMap({ villages }: { villages: VillageRainSummary[] }) {
               <Progress.Indicator className={`h-full rounded-full ${selected.readyForSowing ? "bg-brand-600" : "bg-[#d3a04c]"}`} style={{ width: progress + "%" }} />
             </Progress.Root>
             {selected.lastRainedOn && <p className="mt-2 text-sm text-muted">{t("rain.last")}: {selected.lastMm ?? 0} mm, <Day day={selected.lastRainedOn} /></p>}
+            {ahead.length > 0 && (
+              <dl className="mt-3 grid grid-cols-3 gap-x-2 gap-y-1 border-t border-line pt-3 text-sm">
+                <div className="col-span-3 font-medium">{t("rain.auto.ahead")}</div>
+                {ahead.map(({ day, mm }) => <div key={day}><dt className="text-muted">{dateText(fromIndia(day, 12), i18n.language)}</dt><dd className="font-medium">{mm} mm</dd></div>)}
+              </dl>
+            )}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto border-t border-line p-2 max-lg:hidden">
             {villages.map((v) => (
