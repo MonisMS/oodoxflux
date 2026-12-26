@@ -266,8 +266,9 @@ const listen = async (id, as = staffCookie) => {
   check("the day's board shows the booked tractor, with the drive before the work", mine.length === 2 && mine.every((b) => b.travelMinutes > 0 && Date.parse(b.startsAt) === Date.parse(time(day, 10)) - b.travelMinutes * 60_000), mine);
   check("and the operator", board.operatorBlocks.some((b) => b.bookingId === made.data.id && b.operatorId === operators[2]));
   const free = (at) => send("GET", `/api/availability?${new URLSearchParams({ serviceId: services.tractor_rotavator, villageId: rau.id, startsAt: time(day, at), hours: 2 })}`);
-  const [during, after] = [JSON.stringify((await free(11)).data), (await free(15)).status];
-  check("asked again, that tractor is not offered at that time", !during.includes('"TR-05"') || /TR-05[^}]*"free":false/.test(during), during.slice(0, 400));
+  const [during, after] = [(await free(11)).data, (await free(15)).status];
+  const tractors = during.needs.find((need) => need.name === "Tractor");
+  check("asked again, that tractor is not offered at that time", !tractors.options.some((m) => m.code === "TR-05") && tractors.busy.some((m) => m.code === "TR-05" && m.why === "booked"), tractors);
   check("availability answers for a later time too", after === 200);
   check("a job cannot be booked in the past or at night", (await book(day, "Rau", slot(plus(today, -1), 10, 2))).status === 400 && is(await book(nextDay(), "Rau", slot(day, 19, 3)), 400, "OUTSIDE_WORK_DAY"));
   check("nor for a day that has passed", is(await book(plus(today, -1), "Rau"), 400, "PAST_DATE"));
