@@ -1,5 +1,24 @@
 import { z } from "zod";
 
+export const PHONE_PATTERN = /^[6-9]\d{9}$/;
+
+const blankToUndefined = (value: unknown) => (typeof value === "string" ? value.trim() || undefined : value);
+
+export const bookedByNameSchema = z.preprocess(
+  blankToUndefined,
+  z.string({ error: "Enter the caller's name" }).min(1, { error: "Enter the caller's name" }).max(120, { error: "Keep the name under 120 characters" }).optional(),
+);
+
+export const bookedByPhoneSchema = z.preprocess(
+  blankToUndefined,
+  z.string({ error: "Enter a mobile number" }).regex(PHONE_PATTERN, { error: "Enter a 10-digit mobile number starting with 6 to 9" }).optional(),
+);
+
+export const requireBookedByName = (value: { bookedByName?: string; bookedByPhone?: string }) =>
+  !value.bookedByPhone || Boolean(value.bookedByName);
+
+export const BOOKED_BY_NAME_REQUIRED = { error: "Enter the caller's name", path: ["bookedByName"] as string[] };
+
 const choose = { error: "Choose from the list" };
 export const idSchema = z.coerce.number(choose).int(choose).positive(choose);
 
@@ -58,9 +77,9 @@ export const bookingCreateSchema = z.object({
   /** The call or message this booking answers. The farmer keeps the time they first asked. */
   requestId: idSchema.optional(),
   /** Person who called or booked on behalf of the farmer (e.g., sarpanch / group leader). */
-  bookedByName: z.string().trim().max(120).optional(),
-  bookedByPhone: z.string().trim().max(20).optional(),
-});
+  bookedByName: bookedByNameSchema,
+  bookedByPhone: bookedByPhoneSchema,
+}).refine(requireBookedByName, BOOKED_BY_NAME_REQUIRED);
 
 export const bookingUpdateSchema = z
   .object({

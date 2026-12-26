@@ -75,6 +75,8 @@ export async function shortTexts(db: Db, messages: SmsSource[]): Promise<Map<num
           return when ? parts([`${from}: ${say("मशीन खराब हुई। बाकी काम", "Machine broke down. The rest is on")} ${when}`, operator, code]) : null;
         case "job_waits":
           return parts([`${from}: ${say("मशीन खराब हुई। बाकी काम का समय जल्द बताएँगे", "Machine broke down. We will tell you the new time soon")}`, code]);
+        case "breakdown_delay":
+          return parts([`${from}: ${say("मशीन खराब हुई। नया समय जल्द बताएँगे", "Machine broke down. New time shortly")}`, code]);
         case "booking_queued":
           return parts([`${from}: ${name}, ${day(job.day, message.language)}`, job.position !== null && say(`कतार में नंबर ${job.position}`, `Number ${job.position} in the queue`), rate, deposit, code]);
         case "back_in_queue":

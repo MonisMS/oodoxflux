@@ -16,7 +16,7 @@ check("operators and visitors cannot send reminders", (await send("POST", "/api/
 check("the timer refuses strangers", (await Promise.all([undefined, "Bearer ", "Bearer undefined", "Bearer wrong-secret-wrong-secret"].map(cron))).every((r) => r.status === 401));
 
 // ---------- Who gets one ----------
-const demoTools = await q("SELECT id FROM tool_checkout WHERE returned_at IS NULL AND due_back_at < now()");
+const demoTools = await q(`SELECT id FROM tool_checkout WHERE returned_at IS NULL AND ${day} > (due_back_at AT TIME ZONE 'Asia/Kolkata')::date`);
 await q("DELETE FROM notification_outbox WHERE template_code = 'tool_overdue'");
 const [paidOff, ...owing] = await q(late);
 await pay(paidOff.id, Number(paidOff.due));

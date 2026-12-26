@@ -588,14 +588,14 @@ FROM job_card jc
 JOIN machine m ON m.id = jc.machine_id
 CROSS JOIN LATERAL (
     SELECT round(((jc.hour_meter_end - jc.hour_meter_start)
-                  * (CASE WHEN m.code = 'TR-06' AND jc.started_at >= DATE '2026-12-01' THEN 6.4 ELSE 4.0 END
+                  * (CASE WHEN m.code = 'TR-06' AND (jc.started_at AT TIME ZONE 'Asia/Kolkata')::date >= DATE '2026-12-01' THEN 6.4 ELSE 4.0 END
                      + random() * 0.6))::numeric, 1) AS litres
 ) AS l
 WHERE jc.hour_meter_end IS NOT NULL
 ORDER BY jc.started_at;
 
 -- ---------- Tools: whitefly in August, pumps for the wheat in November ----------
--- Late returns pay ₹300 a day and damage from the ₹1,000 deposit; any shortfall goes to the khata.
+-- Late returns are billed at ₹300 a day on their own line; only damage comes from the ₹1,000 deposit, and any shortfall goes to the khata.
 WITH plan AS MATERIALIZED (
     SELECT t.id AS tool_id, t.code, k,
            pg_temp.demo_at(DATE '2026-08-03' + k * 10, TIME '08:00') AS checked_out_at,
@@ -633,10 +633,10 @@ INSERT INTO tool_checkout (tool_id, farmer_id, checked_out_at, due_back_at, dail
                            condition_out, checked_out_by, returned_at, condition_in, damage_note, damage_charge,
                            deposit_refunded, checked_in_by, deposit_method, refund_method)
 SELECT c.tool_id, c.farmer_id, c.checked_out_at, c.due_back_at,
-       pg_temp.demo_rate('small_tools', c.farmer_id, c.checked_out_at::date), 1000, 'good',
+       pg_temp.demo_rate('small_tools', c.farmer_id, (c.checked_out_at AT TIME ZONE 'Asia/Kolkata')::date), 1000, 'good',
        pg_temp.demo_user('9000000022'), c.returned_at, c.condition_in::tool_condition, c.damage_note,
-       c.damage_charge, greatest(1000 - c.late_days * 300 - c.damage_charge, 0), pg_temp.demo_user('9000000022'),
-       'cash', CASE WHEN 1000 - c.late_days * 300 - c.damage_charge > 0 THEN 'cash'::payment_method END
+       c.damage_charge, greatest(1000 - c.damage_charge, 0), pg_temp.demo_user('9000000022'),
+       'cash', CASE WHEN 1000 - c.damage_charge > 0 THEN 'cash'::payment_method END
 FROM charged c
 ORDER BY c.checked_out_at, c.tool_id;
 
@@ -660,20 +660,43 @@ JOIN rental_service rs ON rs.id = b.rental_service_id
 JOIN field fl ON fl.id = b.field_id
 WHERE b.status = 'completed'
 UNION ALL
+SELECT b.farmer_id,
+       CASE WHEN b.preferred_date < DATE '2026-11-01' THEN DATE '2026-10-20' ELSE DATE '2026-12-16' END,
+       jcb.job_card_id, NULL::bigint,
+       format('%s, %s, minimum charge', rs.name, fl.label),
+       1::numeric, 'item'::line_unit, jcb.minimum_charge_adjustment,
+       b.preferred_date
+FROM job_card_billable jcb
+JOIN booking b ON b.id = jcb.booking_id
+JOIN rental_service rs ON rs.id = b.rental_service_id
+JOIN field fl ON fl.id = b.field_id
+WHERE b.status = 'completed' AND jcb.minimum_charge_adjustment > 0
+UNION ALL
 SELECT tc.farmer_id,
-       CASE WHEN tc.returned_at < DATE '2026-11-01' THEN DATE '2026-10-20' ELSE DATE '2026-12-16' END,
+       CASE WHEN (tc.returned_at AT TIME ZONE 'Asia/Kolkata')::date < DATE '2026-11-01' THEN DATE '2026-10-20' ELSE DATE '2026-12-16' END,
        NULL, tc.id,
        format('%s hire from %s', t.code, to_char(tc.checked_out_at AT TIME ZONE 'Asia/Kolkata', 'DD Mon')),
-       ceil(extract(epoch FROM tc.due_back_at - tc.checked_out_at) / 86400)::numeric, 'day', tc.daily_rate,
-       tc.checked_out_at::date
+       greatest(least((tc.due_back_at AT TIME ZONE 'Asia/Kolkata')::date, (tc.returned_at AT TIME ZONE 'Asia/Kolkata')::date) - (tc.checked_out_at AT TIME ZONE 'Asia/Kolkata')::date, 1)::numeric, 'day', tc.daily_rate,
+       (tc.checked_out_at AT TIME ZONE 'Asia/Kolkata')::date
 FROM tool_checkout tc
 JOIN tool t ON t.id = tc.tool_id
 WHERE tc.returned_at IS NOT NULL
 UNION ALL
 SELECT s.farmer_id,
-       CASE WHEN s.returned_at < DATE '2026-11-01' THEN DATE '2026-10-20' ELSE DATE '2026-12-16' END,
-       NULL, s.tool_checkout_id, 'Late days and damage beyond the deposit', 1, 'item', s.shortfall_to_khata,
-       s.returned_at::date
+       CASE WHEN (s.returned_at AT TIME ZONE 'Asia/Kolkata')::date < DATE '2026-11-01' THEN DATE '2026-10-20' ELSE DATE '2026-12-16' END,
+       NULL::bigint, s.tool_checkout_id,
+       format('%s: late days', t.code),
+       s.late_days::numeric, 'day'::line_unit, tc.daily_rate,
+       (s.returned_at AT TIME ZONE 'Asia/Kolkata')::date
+FROM tool_checkout_settlement s
+JOIN tool_checkout tc ON tc.id = s.tool_checkout_id
+JOIN tool t ON t.id = s.tool_id
+WHERE s.returned_at IS NOT NULL AND s.late_fee > 0
+UNION ALL
+SELECT s.farmer_id,
+       CASE WHEN (s.returned_at AT TIME ZONE 'Asia/Kolkata')::date < DATE '2026-11-01' THEN DATE '2026-10-20' ELSE DATE '2026-12-16' END,
+       NULL, s.tool_checkout_id, 'Damage beyond the deposit', 1, 'item', s.shortfall_to_khata,
+       (s.returned_at AT TIME ZONE 'Asia/Kolkata')::date
 FROM tool_checkout_settlement s
 WHERE s.returned_at IS NOT NULL AND s.shortfall_to_khata > 0;
 
@@ -1022,7 +1045,7 @@ SELECT 'whatsapp', f.phone, 'job_completed', f.preferred_language,
            'unit', CASE WHEN f.preferred_language = 'hi'
                         THEN CASE jcb.billing_unit WHEN 'hour' THEN 'घंटे' ELSE 'एकड़' END
                         ELSE jcb.billing_unit::text || 's' END,
-           'amount', round(jcb.billable_quantity * jcb.quoted_rate, 2), 'office_phone', '9000000021')),
+           'amount', jcb.billable_amount, 'office_phone', '9000000021')),
        'job-completed:job-card:' || jcb.job_card_id, 'sent', jc.farmer_confirmed_at,
        jc.farmer_confirmed_at + interval '1 minute'
 FROM job_card_billable jcb

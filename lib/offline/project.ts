@@ -80,7 +80,7 @@ export function checkEntry(job: Job, action: Action, body: unknown, otherJobRunn
   if (action === "fuel") {
     const meter = Number((body as JobFuel).hourMeter);
     if (meter < Number(job.hourMeterStart)) refuse("METER_ORDER", { hourMeter: "jobs.errors.meterOrder" });
-    if (meter > Number(job.hourMeterEnd ?? job.hourMeterStart) + FUEL_METER_SLIP) refuse("METER_TOO_HIGH", { hourMeter: "jobs.errors.meterStart" });
+    if (meter > Number(job.hourMeterEnd ?? job.hourMeterStart) + FUEL_METER_SLIP) refuse("METER_TOO_HIGH", { hourMeter: "jobs.errors.meterTooHigh" });
   }
   if (action === "finish") {
     const work = body as JobFinish;

@@ -3,6 +3,9 @@ import { rows, sql, type Tx } from "../db";
 import { queueMessage } from "../messages";
 import { audit, type Actor } from "../scheduling/bookings";
 
+/** Note appended when reopening a harvest auto-declines its unhandled follow-up request. */
+export const REOPENED_FOLLOWUP_NOTE = "Reopened before billing";
+
 /**
  * Every harvest is followed by a straw reaper, so the stubble is not burnt. Call it when a job is agreed: it adds one
  * request for staff to call about, and the farmer's message. Other work is ignored, a harvest split by a breakdown
@@ -36,7 +39,15 @@ export async function createStrawReaperRequest(tx: Tx, bookingId: number, actor:
         FROM booking b JOIN farmer f ON f.id = b.farmer_id JOIN rental_service reaper ON reaper.code = 'straw_reaper'
         LEFT JOIN field fi ON fi.id = b.field_id CROSS JOIN work
         WHERE b.id = ${first.id} AND work.agreed
-          AND NOT EXISTS (SELECT 1 FROM booking_request r JOIN part ON part.id = r.parent_booking_id)
+          -- Ignore follow-ups auto-declined by reopenJob(), while still respecting manual declines or active requests.
+          AND NOT EXISTS (
+            SELECT 1 FROM booking_request r JOIN part ON part.id = r.parent_booking_id
+            WHERE NOT (
+              r.channel = 'system_followup'
+              AND r.status = 'declined'
+              AND (r.note = ${REOPENED_FOLLOWUP_NOTE} OR r.note LIKE ${"%\n" + REOPENED_FOLLOWUP_NOTE})
+            )
+          )
           -- The farmer may have booked one for this field already.
           AND NOT EXISTS (SELECT 1 FROM booking own WHERE own.field_id = b.field_id AND own.rental_service_id = reaper.id
                           AND own.status <> 'cancelled' AND own.created_at >= b.created_at)

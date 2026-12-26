@@ -35,14 +35,14 @@ export async function dieselCheck(db: Db): Promise<DieselCheck> {
   );
   const close = await rows<DieselCheck["close"][number]>(
     db,
-    sql`SELECT * FROM (
-          SELECT m.code, f.job_card_id, to_json(f.filled_at) #>> '{}' AS at, u.full_name AS operator, trim_scale(f.litres)::text AS litres,
+    sql`SELECT code, at, operator, litres, "litresBefore", hours FROM (
+          SELECT m.code, to_json(f.filled_at) #>> '{}' AS at, u.full_name AS operator, trim_scale(f.litres)::text AS litres,
                  trim_scale(lag(f.litres) OVER w)::text AS "litresBefore", (f.engine_hours_at_fill - lag(f.engine_hours_at_fill) OVER w)::float8 AS hours,
                  f.filled_at AS raw_at
           FROM fuel_log f JOIN machine m ON m.id = f.machine_id JOIN app_user u ON u.id = f.filled_by
           WHERE f.job_card_id IS NOT NULL
           WINDOW w AS (PARTITION BY f.machine_id, f.job_card_id ORDER BY f.filled_at, f.id)
-        ) pair WHERE raw_at > now() - make_interval(days => ${LOOK_BACK_DAYS}) AND hours < ${CLOSE_HOURS} ORDER BY at DESC LIMIT 10`,
+        ) pair WHERE raw_at > now() - make_interval(days => ${LOOK_BACK_DAYS}) AND hours < ${CLOSE_HOURS} ORDER BY raw_at DESC LIMIT 10`,
   );
   return { machines, close, fills: RECENT, percent: Math.round((ABOVE - 1) * 100), days: LOOK_BACK_DAYS };
 }

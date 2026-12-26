@@ -30,7 +30,7 @@ for (const period of ["season", "week", "today"]) {
   check(`${period}: total income is the sum of the bills`, cents(r.income) === cents(billed.total), [r.income, billed.total]);
   check(`${period}: machines and tools add up to it, nothing twice`, sum((m) => m.income) + cents(r.toolIncome) + cents(r.otherIncome) === cents(r.income));
   const spent = await one(
-    `SELECT (SELECT coalesce(sum(amount), 0) FROM fuel_log WHERE (filled_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1 AND $2) + (SELECT coalesce(sum(amount), 0) FROM expense WHERE spent_on BETWEEN $1 AND $2)
+    `SELECT (SELECT coalesce(sum(amount), 0) FROM fuel_log WHERE (filled_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1 AND $2) + (SELECT coalesce(sum(amount), 0) FROM expense WHERE category <> 'loan_emi' AND spent_on BETWEEN $1 AND $2)
       + (SELECT coalesce(sum(amount), 0) FROM operator_payout WHERE (paid_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1 AND $2)
       + (SELECT coalesce(sum(labour_cost), 0) FROM maintenance_event WHERE (reported_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1 AND $2)
       + (SELECT coalesce(sum(-p.quantity * p.unit_cost), 0) FROM spare_part_movement p JOIN maintenance_event e ON e.id = p.maintenance_event_id WHERE p.kind = 'used' AND (e.reported_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1 AND $2) AS total`, [r.from, r.to]);

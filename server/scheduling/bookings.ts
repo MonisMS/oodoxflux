@@ -5,7 +5,7 @@ import { bookingDetails } from "../messages/details";
 import { queueMessage } from "../messages";
 import { rainTotal, SOWING_RAIN_MM } from "../rain";
 import { dateText, indiaDay, indiaHour, timeText } from "@/shared/dates";
-import type { BookingCreate, BookingUpdate, Slot } from "@/shared/schemas/bookings";
+import { PHONE_PATTERN, type BookingCreate, type BookingUpdate, type Slot } from "@/shared/schemas/bookings";
 import { checkSlot, loadCalendar, loadServiceNeeds, lockSchedule, recomputeNextTravel, shrinkOverlappingBuffers, villagePlace, type SlotCheck } from "./calendar";
 
 // Every function here takes `tx`: call it inside withTransaction, so a half-saved booking can never exist.
@@ -247,6 +247,15 @@ export async function createBooking(
   );
   if (same) throw new AppError(409, "SAME_BOOKING", `This is already saved as booking #${same.id}.`);
 
+  const bookedByName = input.bookedByName?.trim() || null;
+  const bookedByPhone = input.bookedByPhone?.trim() || null;
+  if (bookedByPhone && !bookedByName) {
+    throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { bookedByName: "Enter the caller's name" });
+  }
+  if (bookedByPhone && !PHONE_PATTERN.test(bookedByPhone)) {
+    throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { bookedByPhone: "Enter a 10-digit mobile number starting with 6 to 9" });
+  }
+
   const rate = await rateFor(tx, input.serviceId, farmer.farmer_group_id, input.preferredDate);
   const seasonId = await seasonFor(tx, input.preferredDate);
   const askedAt = opts?.queuedAt ?? (input.requestId && !opts?.skipTakeRequest ? await takeRequest(tx, input.requestId, input.farmerId, actor) : null);
@@ -257,7 +266,7 @@ export async function createBooking(
         VALUES (${input.requestId ?? null}, ${input.farmerId}, ${fieldId}, ${input.serviceId}, ${seasonId},
                 ${service.is_take_home ? null : input.crop!}::crop, ${toolKind}::tool_kind, ${input.preferredDate}::date,
                 coalesce(${askedAt}::timestamptz, now()), ${rate}, ${quantity}, ${actor.id},
-                ${input.bookedByName ?? null}, ${input.bookedByPhone ?? null})
+                ${bookedByName}, ${bookedByPhone})
         RETURNING id`,
   );
   const id = created!.id;

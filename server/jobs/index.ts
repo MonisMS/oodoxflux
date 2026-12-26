@@ -165,7 +165,7 @@ export async function addFuel(tx: Tx, id: number, fill: JobFuel, user: User): Pr
   if (Number(fill.hourMeter) < Number(job.hourMeterStart))
     throw new AppError(400, "METER_ORDER", "The meter cannot be lower than at the start.", { hourMeter: "jobs.errors.meterOrder" });
   if (Number(fill.hourMeter) > Number(job.hourMeterEnd ?? job.hourMeterStart) + FUEL_METER_SLIP)
-    throw new AppError(400, "METER_TOO_HIGH", "That reading is too high for this job. Check the meter.", { hourMeter: "jobs.errors.meterStart" });
+    throw new AppError(400, "METER_TOO_HIGH", "That reading is too high for this job. Check the meter.", { hourMeter: "jobs.errors.meterTooHigh" });
   if (fill.key) {
     const [seen] = await rows(
       tx,

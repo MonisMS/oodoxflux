@@ -2,15 +2,43 @@ import { formatMoney } from "./format";
 
 export { formatMoney };
 
+const DECIMAL_OR_SCI_RE = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
+
+/** Parse a plain or scientific-notation decimal string into unsigned whole and fractional digit strings. */
+function parseDecimalParts(raw: string): { negative: boolean; whole: string; frac: string } | null {
+  const text = raw.trim();
+  if (!text) return null;
+  const match = DECIMAL_OR_SCI_RE.exec(text);
+  if (!match || (match[2] === "" && (match[3] ?? "") === "")) return null;
+  const negative = match[1] === "-";
+  const intPart = match[2] ?? "";
+  const fracPart = match[3] ?? "";
+  const expRaw = match[4];
+  if (expRaw === undefined) {
+    return { negative, whole: intPart || "0", frac: fracPart };
+  }
+  const exp = Number(expRaw);
+  // Guard against absurd exponents that would allocate huge strings.
+  if (!Number.isSafeInteger(exp) || Math.abs(exp) > 1000) return null;
+  const digits = intPart + fracPart;
+  if (/^0+$/.test(digits)) return { negative: false, whole: "0", frac: "" };
+  const point = intPart.length + exp;
+  if (point <= 0) {
+    return { negative, whole: "0", frac: "0".repeat(-point) + digits };
+  }
+  if (point >= digits.length) {
+    return { negative, whole: digits + "0".repeat(point - digits.length), frac: "" };
+  }
+  return { negative, whole: digits.slice(0, point) || "0", frac: digits.slice(point) };
+}
+
 /** Rupees the Indian way: ₹1,20,000 or ₹950.50. Uses exact BigInt formatting via formatMoney(). */
 export const rupees = (amount: string | number): string => {
   if (typeof amount === "number") {
     return Number.isFinite(amount) ? formatMoney(fromPaise(toPaise(String(amount)))) : "₹0";
   }
   const text = amount.trim();
-  if (!/^[+-]?\d*(\.\d*)?$/.test(text) || text === "" || text === "." || text === "+" || text === "-") {
-    return formatMoney(text);
-  }
+  if (!parseDecimalParts(text)) return formatMoney(text);
   return formatMoney(fromPaise(toPaise(text)));
 };
 
@@ -38,15 +66,11 @@ function roundDiv(num: bigint, den: bigint): bigint {
   return negative ? -rounded : rounded;
 }
 
-/** Parse a decimal string into a scaled BigInt (half away from zero). Invalid or empty input returns 0n. */
+/** Parse a decimal or scientific-notation string into a scaled BigInt (half away from zero). Invalid or empty input returns 0n. */
 export function toScaled(raw: string | null | undefined, decimals: number): bigint {
-  const text = (raw ?? "").trim();
-  if (!text) return ZERO;
-  const match = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(text);
-  if (!match || (match[2] === "" && (match[3] ?? "") === "")) return ZERO;
-  const negative = match[1] === "-";
-  const whole = match[2] || "0";
-  const frac = match[3] ?? "";
+  const parts = parseDecimalParts(raw ?? "");
+  if (!parts) return ZERO;
+  const { negative, whole, frac } = parts;
   let scaled = BigInt(whole) * pow10(decimals);
   if (decimals > 0) {
     scaled += BigInt(frac.slice(0, decimals).padEnd(decimals, "0"));

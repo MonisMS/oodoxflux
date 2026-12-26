@@ -1,6 +1,7 @@
 import "server-only";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
+import { REOPENED_FOLLOWUP_NOTE } from "../requests/straw-reaper";
 import { audit } from "../scheduling/bookings";
 import type { User } from "../auth/session";
 import { acresLookWrong } from "@/shared/money";
@@ -139,9 +140,16 @@ export async function reopenJob(tx: Tx, id: number, reason: string, user: User):
   const [bill] = await rows<{ id: number | null }>(tx, sql`SELECT ${liveBill} AS id FROM job_card jc WHERE jc.booking_id = ${id}`);
   if (bill?.id) throw new AppError(409, "ON_A_BILL", "This job is on a bill. Cancel the bill first.");
   await tx.execute(sql`UPDATE job_card SET farmer_confirmed_at = NULL, farmer_disputed_at = NULL, farmer_dispute_note = NULL, farmer_confirm_method = NULL, farmer_signature_path = NULL WHERE booking_id = ${id}`);
-  // D3: Clear any unhandled straw-reaper follow-up request note so it stays accurate when re-agreed.
-  await tx.execute(sql`UPDATE booking_request SET status = 'declined', note = coalesce(note || E'\n', '') || 'Reopened before billing', handled_by = ${user.id}, handled_at = now()
-    WHERE channel = 'system_followup' AND status = 'new' AND parent_booking_id = ${id}`);
+  // D3: Close any unhandled straw-reaper follow-up request linked to this harvest chain (root or split part).
+  await tx.execute(sql`WITH RECURSIVE up AS (
+      SELECT id, continues_booking_id FROM booking WHERE id = ${id}
+      UNION ALL SELECT b.id, b.continues_booking_id FROM booking b JOIN up ON b.id = up.continues_booking_id
+    ), part AS (
+      SELECT id FROM up WHERE continues_booking_id IS NULL
+      UNION ALL SELECT b.id FROM booking b JOIN part ON b.continues_booking_id = part.id
+    )
+    UPDATE booking_request SET status = 'declined', note = coalesce(note || E'\n', '') || ${REOPENED_FOLLOWUP_NOTE}, handled_by = ${user.id}, handled_at = now()
+    WHERE channel = 'system_followup' AND status = 'new' AND parent_booking_id IN (SELECT id FROM part)`);
   await audit(tx, user, "job.reopened", "booking", id, { reason });
   return getJob(tx, id, user);
 }

@@ -3,6 +3,7 @@ import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { audit, type Actor } from "../scheduling/bookings";
 import { indiaDay } from "@/shared/dates";
+import { toPaise } from "@/shared/money";
 import type { PayBoard, PayInput, PayRange, PayRow, Payout } from "@/shared/schemas/rates";
 
 // ASSUMPTION: pay uses clock hours, from start to finish, so an operator is also paid while the machine is stuck.
@@ -89,7 +90,7 @@ export async function payOperator(tx: Tx, input: PayInput, actor: Actor): Promis
   if (row?.state === "paid") throw new AppError(409, "DAYS_PAID", "Some of these days are already in a payout.");
   if (row?.state === "working") throw new AppError(409, "STILL_WORKING", "A job from these days is not finished yet.");
   if (!row || row.hours <= 0) throw new AppError(409, "NOTHING_TO_PAY", "There are no hours to pay for these days.");
-  if (row.amount !== input.amount) throw new AppError(409, "PAY_CHANGED", "The hours have changed. Check the new amount.");
+  if (toPaise(row.amount) !== toPaise(input.amount)) throw new AppError(409, "PAY_CHANGED", "The hours have changed. Check the new amount.");
   const [payout] = await rows<{ id: number }>(
     tx,
     sql`INSERT INTO operator_payout (operator_id, period_start, period_end, hours, amount, paid_at)

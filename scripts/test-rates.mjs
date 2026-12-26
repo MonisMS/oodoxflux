@@ -58,7 +58,19 @@ check("a wrong bigha size is refused", (await Promise.all([0, 3, "x"].map((acres
 // ---------- Pay ----------
 const pay = async (from, to) => (await send("GET", `/api/pay${from ? `?from=${from}&to=${to}` : ""}`, undefined, owner)).data;
 const first = await pay();
-check("it starts after the last payout and ends yesterday", first.range.to === day(-1) && first.range.from === (await one("SELECT (max(period_end) + 1)::text AS d FROM operator_payout")).d, first.range);
+const expectedFrom = await one(
+  `SELECT least(coalesce(
+     (SELECT min((jc.started_at AT TIME ZONE 'Asia/Kolkata')::date)::text
+      FROM job_card jc JOIN app_user u ON u.id = jc.operator_id AND u.role = 'operator'
+      WHERE (jc.started_at AT TIME ZONE 'Asia/Kolkata')::date <= $1::date
+        AND NOT EXISTS (SELECT 1 FROM operator_payout p WHERE p.operator_id = jc.operator_id
+                        AND (jc.started_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN p.period_start AND p.period_end)),
+     (SELECT (max(period_end) + 1)::text FROM operator_payout),
+     substr($1, 1, 8) || '01'
+   ), $1) AS d`,
+  [day(-1)],
+);
+check("it starts at the earliest unpaid day (or after the last payout) and ends yesterday", first.range.to === day(-1) && first.range.from === expectedFrom.d, first.range);
 const unpaid = first.payouts.find((p) => !p.paidAt);
 await Promise.all([1, 2].map(() => post(`/api/pay/${unpaid.id}/paid`)));
 check("a waiting payout is marked as paid, once", (await one("SELECT paid_at FROM operator_payout WHERE id = $1", [unpaid.id])).paid_at !== null && (await one("SELECT count(*)::int AS n FROM audit_log WHERE action = 'pay.paid' AND entity_id = $1", [unpaid.id])).n === 1);
