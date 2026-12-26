@@ -1,13 +1,23 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { get, put } from "@vercel/blob";
+import { BlobNotFoundError, del, get, put } from "@vercel/blob";
 import { AppError } from "../errors";
 
 /** Vercel refuses request bodies over 4.5 MB. */
 const MAX_BYTES = 4_500_000;
 const TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
+const PHOTO_PATH = /^jobs\/\d+\/[a-f0-9]+\.(jpg|png|webp)$/;
+
+function isTrustedBlobUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname.endsWith(".blob.vercel-storage.com");
+  } catch {
+    return false;
+  }
+}
 
 const hasBlobStore = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 /** On a laptop without Vercel Blob, photos go to the uploads folder. */
@@ -56,4 +66,28 @@ export async function photoResponse(name: string): Promise<Response> {
       "X-Content-Type-Options": "nosniff",
     },
   });
+}
+
+/** Removes a stored photo on a best-effort basis, ignoring missing files and invalid paths. */
+export async function deletePhoto(storedPath: string): Promise<void> {
+  const isRelative = PHOTO_PATH.test(storedPath);
+  if (!isRelative && !isTrustedBlobUrl(storedPath)) return;
+  if (hasBlobStore()) {
+    try {
+      await del(storedPath);
+    } catch (error) {
+      if (error instanceof BlobNotFoundError) return;
+      throw error;
+    }
+  } else if (isRelative) {
+    const uploadsRoot = path.resolve(/* turbopackIgnore: true */ process.cwd(), "uploads") + path.sep;
+    const file = localFile(storedPath);
+    if (!path.resolve(file).startsWith(uploadsRoot)) return;
+    try {
+      await unlink(file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+  }
 }

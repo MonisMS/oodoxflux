@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { idSchema } from "./bookings";
+import { idSchema, parseStrictNumber } from "./bookings";
 
 // Messages are keys in locales/, because operators read them in Hindi.
 /** A number kept as text, so meters, acres and money are never rounded by JavaScript. */
@@ -23,8 +23,8 @@ export const jobFinishSchema = z
   .object({
     hourMeterEnd: meter,
     acres: positive(2, 500, "jobs.errors.acres"),
-    stuckMinutes: z.coerce.number({ error: "jobs.errors.stuckMinutes" }).int({ error: "jobs.errors.stuckMinutes" })
-      .min(0, { error: "jobs.errors.stuckMinutes" }).max(1440, { error: "jobs.errors.stuckMinutes" }).default(0),
+    stuckMinutes: z.preprocess(parseStrictNumber, z.number({ error: "jobs.errors.stuckMinutes" }).int({ error: "jobs.errors.stuckMinutes" })
+      .min(0, { error: "jobs.errors.stuckMinutes" }).max(1440, { error: "jobs.errors.stuckMinutes" }).default(0)),
     stuckReason: z.string().trim().max(300, { error: "jobs.errors.tooLong" }).optional(),
     /** With the engine off, the meter did not count the stuck time, so the bill must not take it off again. */
     stuckEngineOn: z.boolean().optional(),
@@ -91,9 +91,9 @@ export type Job = JobSummary & {
 export const stopJobSchema = z.object({
   /** The machine that broke: the tractor or what it pulls. */
   machineId: idSchema,
-  meterEnd: z.coerce.number({ error: "Enter the meter reading" }).min(0, { error: "Enter the meter reading" }).max(99_999_999, { error: "That is too large" }).multipleOf(0.1, { error: "Use one decimal" }),
+  meterEnd: z.preprocess(parseStrictNumber, z.number({ error: "Enter the meter reading" }).min(0, { error: "Enter the meter reading" }).max(99_999_999, { error: "That is too large" }).multipleOf(0.1, { error: "Use one decimal" })),
   /** 0 when no work was done. */
-  acresDone: z.coerce.number({ error: "Enter the acres done" }).min(0, { error: "Enter the acres done" }).max(500, { error: "That is too large" }).multipleOf(0.01, { error: "Use two decimals" }),
+  acresDone: z.preprocess(parseStrictNumber, z.number({ error: "Enter the acres done" }).min(0, { error: "Enter the acres done" }).max(500, { error: "That is too large" }).multipleOf(0.01, { error: "Use two decimals" })),
   note: z.string({ error: "Say what went wrong" }).trim().min(3, { error: "Say what went wrong" }).max(300, { error: "Keep it under 300 characters" }),
 });
 export type StopJob = z.infer<typeof stopJobSchema>;

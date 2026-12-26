@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { idSchema } from "./bookings";
+import { idSchema, parseStrictNumber } from "./bookings";
 import { PAYMENT_METHODS } from "./billing";
 
 // Messages are keys in locales/.
@@ -11,8 +11,8 @@ export const TOOL_KINDS = ["battery_sprayer", "water_pump"] as const;
 export const handOutSchema = z
   .object({
     bookingId: idSchema,
-    toolId: z.coerce.number({ error: "tools.errors.tool" }).int().positive({ error: "tools.errors.tool" }),
-    days: z.coerce.number({ error: "tools.errors.days" }).int({ error: "tools.errors.days" }).min(1, { error: "tools.errors.days" }).max(30, { error: "tools.errors.days" }),
+    toolId: z.preprocess(parseStrictNumber, z.number({ error: "tools.errors.tool" }).int().positive({ error: "tools.errors.tool" })),
+    days: z.preprocess(parseStrictNumber, z.number({ error: "tools.errors.days" }).int({ error: "tools.errors.days" }).min(1, { error: "tools.errors.days" }).max(30, { error: "tools.errors.days" })),
     /** How the deposit was paid. */
     method: z.enum(PAYMENT_METHODS, { error: "khata.errors.method" }),
     reference,
@@ -21,7 +21,7 @@ export const handOutSchema = z
 export const takeBackSchema = z
   .object({
     condition: z.enum(["good", "worn", "damaged", "lost"], { error: "tools.errors.condition" }),
-    damageCharge: z.coerce.number({ error: "tools.errors.damage" }).min(0, { error: "tools.errors.damage" }).max(50_000, { error: "tools.errors.damage" }).multipleOf(0.01, { error: "tools.errors.damage" }).default(0),
+    damageCharge: z.preprocess(parseStrictNumber, z.number({ error: "tools.errors.damage" }).min(0, { error: "tools.errors.damage" }).max(50_000, { error: "tools.errors.damage" }).multipleOf(0.01, { error: "tools.errors.damage" }).default(0)),
     damageNote: z.string().trim().max(200, { error: "tools.errors.note" }).optional(),
     /** How the rest of the deposit is handed back. */
     method: z.enum(PAYMENT_METHODS, { error: "khata.errors.method" }).default("cash"),

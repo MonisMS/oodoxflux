@@ -166,6 +166,7 @@ export async function checkPhotoAllowed(db: Db, id: number, user: User) {
   const job = await getJob(db, id, user);
   mustBeStarted(job);
   mustNotBeAgreed(job);
+  if (job.photos.length >= MAX_PHOTOS) throw new AppError(409, "TOO_MANY_PHOTOS", `A job can have ${MAX_PHOTOS} photos.`);
 }
 
 /** Links a stored photo to the job. The same photo sent again is kept once. */

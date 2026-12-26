@@ -356,11 +356,18 @@ export async function endReplan(tx: Tx, replanId: number, actor: Actor) {
   if (replan.machine_block_id) await tx.execute(sql`UPDATE machine_schedule ${cut} WHERE id = ${replan.machine_block_id}`);
   if (replan.operator_block_id) await tx.execute(sql`UPDATE operator_schedule ${cut} WHERE id = ${replan.operator_block_id}`);
   if (replan.maintenance_event_id) {
-    const [event] = await rows<{ machine_id: number }>(
+    const [event] = await rows<{ job_card_id: number | null; machine_id: number }>(
       tx,
-      sql`UPDATE maintenance_event SET resolved_at = coalesce(resolved_at, now()) WHERE id = ${replan.maintenance_event_id} RETURNING machine_id`,
+      sql`SELECT job_card_id, machine_id FROM maintenance_event WHERE id = ${replan.maintenance_event_id}`,
     );
-    await tx.execute(sql`UPDATE machine SET status = 'available' WHERE id = ${event!.machine_id} AND status = 'under_repair'`);
+    if (event && event.job_card_id === null) {
+      await tx.execute(sql`UPDATE maintenance_event SET resolved_at = coalesce(resolved_at, now()) WHERE id = ${replan.maintenance_event_id}`);
+      await tx.execute(
+        sql`UPDATE machine SET status = 'available'
+            WHERE id = ${event.machine_id} AND status = 'under_repair'
+              AND NOT EXISTS (SELECT 1 FROM maintenance_event WHERE machine_id = ${event.machine_id} AND kind <> 'scheduled_service' AND resolved_at IS NULL)`,
+      );
+    }
   }
   await audit(tx, actor, "replan.ended", "replan", replanId, {});
 }
