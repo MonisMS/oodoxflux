@@ -1,10 +1,16 @@
-import { ComingSoon } from "@/components/ComingSoon";
+import { getDb } from "@/server/db";
+import { listPublicQueue } from "@/server/requests/public-queue";
+import { PublicQueueScreen } from "./PublicQueueScreen";
+
+export const dynamic = "force-dynamic";
 
 // Public: no login. Never show names, phones, area or money here.
-export default function QueuePage() {
-  return (
-    <main className="mx-auto max-w-3xl p-4">
-      <ComingSoon title="menu.board" builder="Ansh" />
-    </main>
-  );
+export default async function QueuePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ filter?: string }>;
+}) {
+  const { filter } = await searchParams;
+  const data = await listPublicQueue(getDb(), filter);
+  return <PublicQueueScreen initialData={data} />;
 }

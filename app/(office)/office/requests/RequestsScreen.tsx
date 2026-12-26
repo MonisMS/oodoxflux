@@ -1,0 +1,526 @@
+"use client";
+import Link from "next/link";
+import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { When } from "@/components/When";
+import { ApiError, call } from "@/lib/api-client";
+import { ui } from "@/lib/ui";
+import { formatAcres } from "@/shared/format";
+import { PHONE_PATTERN, type FarmerLookupResult, type GroupOption, type VillageItem } from "@/shared/schemas/farmers";
+import {
+  LOGGABLE_CHANNELS,
+  MAX_VOICE_NOTE_BYTES,
+  REQUEST_STATUSES,
+  type RequestItem,
+  type RequestStatus,
+  type ServiceOption,
+} from "@/shared/schemas/requests";
+import { VillagePicker, villageLabel } from "../farmers/VillagePicker";
+import { BookFromRequestForm } from "./BookFromRequestForm";
+
+export function RequestsScreen({
+  initialItems,
+  services,
+  villages,
+  groups,
+  today,
+}: {
+  initialItems: RequestItem[];
+  services: ServiceOption[];
+  villages: VillageItem[];
+  groups: GroupOption[];
+  today: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const [status, setStatus] = useState<RequestStatus>("new");
+  const [items, setItems] = useState<RequestItem[]>(initialItems);
+  const [loading, setLoading] = useState(false);
+  const [banner, setBanner] = useState("");
+  const [error, setError] = useState("");
+
+  // Log contact form
+  const [channel, setChannel] = useState<(typeof LOGGABLE_CHANNELS)[number]>("missed_call");
+  const [callerPhone, setCallerPhone] = useState("");
+  const [rentalServiceId, setRentalServiceId] = useState<number | "">("");
+  const [farmerGroupId, setFarmerGroupId] = useState<number | "">("");
+  const [note, setNote] = useState("");
+  const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [lookup, setLookup] = useState<FarmerLookupResult["farmer"]>(null);
+  const [saving, setSaving] = useState(false);
+  const [formFields, setFormFields] = useState<Record<string, string>>({});
+
+  // Per-row action state
+  const [callBackId, setCallBackId] = useState<number | null>(null);
+  const [cbName, setCbName] = useState("");
+  const [cbVillageId, setCbVillageId] = useState<number | "">(villages[0]?.id ?? "");
+  const [bookingId, setBookingId] = useState<number | null>(null);
+  const [declineId, setDeclineId] = useState<number | null>(null);
+  const [declineReason, setDeclineReason] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+
+  async function loadList(nextStatus: RequestStatus) {
+    setLoading(true);
+    setStatus(nextStatus);
+    setCallBackId(null);
+    setBookingId(null);
+    setDeclineId(null);
+    try {
+      const data = await call<{ items: RequestItem[] }>(`/api/requests?status=${nextStatus}`);
+      setItems(data.items);
+    } catch (err) {
+      if (err instanceof ApiError) setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handlePhoneChange(value: string) {
+    const cleaned = value.replace(/\D/g, "").slice(0, 10);
+    setCallerPhone(cleaned);
+    if (PHONE_PATTERN.test(cleaned)) {
+      try {
+        const res = await call<FarmerLookupResult>(`/api/farmers/lookup?phone=${cleaned}`);
+        setLookup(res.farmer);
+      } catch {
+        setLookup(null);
+      }
+    } else {
+      setLookup(null);
+    }
+  }
+
+  async function uploadVoiceNote(reqId: number, file: File) {
+    const fd = new FormData();
+    fd.append("audio", file);
+    const response = await fetch(`/api/requests/${reqId}/voice-note`, { method: "POST", body: fd });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      throw new ApiError(response.status, data?.error?.code ?? "UPLOAD_FAILED", data?.error?.message ?? "Upload failed.");
+    }
+  }
+
+  async function submitRequest(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setBanner("");
+    setFormFields({});
+    if (audioFile && audioFile.size > MAX_VOICE_NOTE_BYTES) {
+      setError(t("requests.audioTooLarge"));
+      return;
+    }
+    setSaving(true);
+    try {
+      const body: Record<string, unknown> = { channel, callerPhone };
+      if (channel !== "missed_call") {
+        if (rentalServiceId) body.rentalServiceId = rentalServiceId;
+        if (channel === "group" && farmerGroupId) body.farmerGroupId = farmerGroupId;
+        if (note.trim()) body.note = note.trim();
+      }
+      const res = await call<{ request: RequestItem; merged: boolean }>("/api/requests", { body });
+      if (audioFile) {
+        await uploadVoiceNote(res.request.id, audioFile);
+      }
+      setCallerPhone("");
+      setNote("");
+      setRentalServiceId("");
+      setFarmerGroupId("");
+      setAudioFile(null);
+      setLookup(null);
+      setBanner(res.merged ? t("requests.merged") : t("requests.logged"));
+      await loadList("new");
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err;
+      setError(err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message));
+      setFormFields(err.fields);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function attachAudioToExisting(reqId: number, e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError("");
+    if (file.size > MAX_VOICE_NOTE_BYTES) {
+      setError(t("requests.audioTooLarge"));
+      return;
+    }
+    setActionBusy(true);
+    try {
+      await uploadVoiceNote(reqId, file);
+      setBanner(t("requests.audioSaved"));
+      await loadList(status);
+    } catch (err) {
+      if (err instanceof ApiError) setError(err.message);
+    } finally {
+      setActionBusy(false);
+      e.target.value = "";
+    }
+  }
+
+  async function handleCallBack(item: RequestItem, createNewFarmer: boolean) {
+    setError("");
+    setActionBusy(true);
+    try {
+      const body = createNewFarmer ? { fullName: cbName, villageId: cbVillageId || undefined } : {};
+      await call(`/api/requests/${item.id}/call-back`, { body });
+      setCallBackId(null);
+      setCbName("");
+      setBanner(t("requests.calledBackDone"));
+      await loadList("called_back");
+    } catch (err) {
+      if (err instanceof ApiError) setError(err.message);
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function handleDecline(itemId: number) {
+    setError("");
+    setActionBusy(true);
+    try {
+      await call(`/api/requests/${itemId}/decline`, { body: { note: declineReason } });
+      setDeclineId(null);
+      setDeclineReason("");
+      await loadList(status);
+    } catch (err) {
+      if (err instanceof ApiError) setError(err.message);
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">{t("menu.requests")}</h1>
+        <p className="text-sm text-muted">{t("requests.intro")}</p>
+      </div>
+
+      {banner && (
+        <p role="status" className="rounded-xl bg-brand-50 p-3 text-sm font-medium text-brand-800">
+          {banner}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger">
+          {error}
+        </p>
+      )}
+
+      <form onSubmit={submitRequest} className={`${ui.card} space-y-4 p-5`} noValidate>
+        <h2 className="text-lg font-semibold">{t("requests.logTitle")}</h2>
+        <div className="flex flex-wrap gap-2">
+          {LOGGABLE_CHANNELS.map((ch) => (
+            <button
+              key={ch}
+              type="button"
+              aria-pressed={channel === ch}
+              onClick={() => setChannel(ch)}
+              className={channel === ch ? ui.primary : ui.secondary}
+            >
+              {t(`requests.channels.${ch}`)}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm font-medium">
+            <span className="mb-1 block">{t("auth.phone")}</span>
+            <input
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              value={callerPhone}
+              onChange={(e) => void handlePhoneChange(e.target.value)}
+              placeholder="9876543210"
+              aria-invalid={Boolean(formFields.callerPhone)}
+              className={ui.input}
+            />
+            {formFields.callerPhone && <span className="mt-1 block text-xs text-danger">{formFields.callerPhone}</span>}
+          </label>
+
+          {channel !== "missed_call" && (
+            <label className="block text-sm font-medium">
+              <span className="mb-1 block">{t("requests.serviceOptional")}</span>
+              <select
+                value={rentalServiceId === "" ? "" : String(rentalServiceId)}
+                onChange={(e) => setRentalServiceId(e.target.value ? Number(e.target.value) : "")}
+                className={ui.input}
+              >
+                <option value="">{t("requests.notSure")}</option>
+                {services.map((svc) => (
+                  <option key={svc.id} value={svc.id}>
+                    {(i18n.language === "hi" && svc.nameHi) || svc.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {channel === "group" && (
+            <label className="block text-sm font-medium">
+              <span className="mb-1 block">{t("requests.group")}</span>
+              <select
+                value={farmerGroupId === "" ? "" : String(farmerGroupId)}
+                onChange={(e) => setFarmerGroupId(e.target.value ? Number(e.target.value) : "")}
+                className={ui.input}
+              >
+                <option value="">{t("farmers.noGroup")}</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+
+        {lookup && (
+          <div className="rounded-xl bg-brand-50 p-3 text-sm">
+            <p className="font-semibold text-brand-800">
+              {t("requests.knownFarmer")}:{" "}
+              <Link href={`/office/farmers/${lookup.id}`} className="underline">
+                {lookup.fullName}
+              </Link>{" "}
+              · {villageLabel({ name: lookup.villageName, nameHi: lookup.villageNameHi }, i18n.language)}
+            </p>
+            {lookup.fields.length > 0 && (
+              <p className="mt-1 text-muted">
+                {t("requests.savedFields")}:{" "}
+                {lookup.fields.map((f) => `${f.label} (${formatAcres(f.areaAcres)} ${t("farmers.units.acre")})`).join(", ")}
+              </p>
+            )}
+          </div>
+        )}
+
+        {channel !== "missed_call" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm font-medium">
+              <span className="mb-1 block">{t("replan.note")}</span>
+              <textarea
+                rows={2}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                className={`${ui.input} py-2`}
+              />
+            </label>
+            <label className="block text-sm font-medium">
+              <span className="mb-1 block">{t("requests.voiceNote")}</span>
+              <input
+                type="file"
+                accept="audio/*"
+                onChange={(e) => setAudioFile(e.target.files?.[0] ?? null)}
+                className="block w-full rounded-xl border border-line bg-surface p-2 text-sm"
+              />
+              <span className="mt-1 block text-xs text-muted">{t("requests.voiceNoteHint")}</span>
+            </label>
+          </div>
+        )}
+
+        <button type="submit" disabled={saving} className={ui.primary}>
+          {saving ? t("auth.wait") : t("requests.save")}
+        </button>
+      </form>
+
+      <div className="flex flex-wrap gap-2">
+        {REQUEST_STATUSES.map((st) => (
+          <button
+            key={st}
+            type="button"
+            aria-pressed={status === st}
+            onClick={() => void loadList(st)}
+            className={status === st ? ui.primary : ui.secondary}
+          >
+            {t(`requests.statuses.${st}`)}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <p className="text-sm text-muted">{t("auth.wait")}</p>
+      ) : items.length === 0 ? (
+        <p className={`${ui.card} p-6 text-center text-muted`}>{t("requests.none")}</p>
+      ) : (
+        <ul className="space-y-4">
+          {items.map((item) => (
+            <li key={item.id} className={`${ui.card} p-4`}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-semibold">
+                    {item.farmerName ? (
+                      <Link href={`/office/farmers/${item.farmerId}`} className="text-brand-800 hover:underline">
+                        {item.farmerName}
+                      </Link>
+                    ) : (
+                      <span>{item.callerPhone}</span>
+                    )}{" "}
+                    <span className="ml-2 rounded-full bg-gold-50 px-2.5 py-0.5 text-xs font-medium text-gold-700">
+                      {t(`requests.channels.${item.channel}`)}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-sm text-muted">
+                    {item.callerPhone}
+                    {item.farmerVillageName
+                      ? ` · ${villageLabel({ name: item.farmerVillageName, nameHi: item.farmerVillageNameHi }, i18n.language)}`
+                      : ""}
+                    {item.serviceName ? ` · ${(i18n.language === "hi" && item.serviceNameHi) || item.serviceName}` : ""}
+                    {item.groupName ? ` · ${item.groupName}` : ""}
+                    {" · "}
+                    <When at={item.receivedAt} />
+                  </p>
+                  {item.note && <p className="mt-2 whitespace-pre-line text-sm">{item.note}</p>}
+                  {item.fields.length > 0 && (
+                    <p className="mt-2 text-xs text-muted">
+                      {t("requests.savedFields")}:{" "}
+                      {item.fields.map((f) => `${f.label} (${formatAcres(f.areaAcres)} ${t("farmers.units.acre")})`).join(", ")}
+                    </p>
+                  )}
+                </div>
+                <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-800">
+                  {t(`requests.statuses.${item.status}`)}
+                </span>
+              </div>
+
+              {item.hasVoiceNote && (
+                <div className="mt-3">
+                  <audio controls preload="none" src={`/api/requests/${item.id}/voice-note`} className="w-full max-w-md" />
+                </div>
+              )}
+
+              {(item.status === "new" || item.status === "called_back") && (
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {item.status === "new" && (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      className={ui.secondary}
+                      onClick={() => {
+                        if (item.farmerId) {
+                          void handleCallBack(item, false);
+                        } else {
+                          setCallBackId(callBackId === item.id ? null : item.id);
+                          setDeclineId(null);
+                          setBookingId(null);
+                        }
+                      }}
+                    >
+                      {t("requests.markCalledBack")}
+                    </button>
+                  )}
+
+                  {item.farmerId && (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      className={ui.primary}
+                      onClick={() => {
+                        setBookingId(bookingId === item.id ? null : item.id);
+                        setCallBackId(null);
+                        setDeclineId(null);
+                      }}
+                    >
+                      {t("requests.book")}
+                    </button>
+                  )}
+
+                  <label className={`${ui.secondary} cursor-pointer`}>
+                    {item.hasVoiceNote ? t("requests.replaceAudio") : t("requests.attachAudio")}
+                    <input
+                      type="file"
+                      accept="audio/*"
+                      className="hidden"
+                      onChange={(e) => void attachAudioToExisting(item.id, e)}
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    className={ui.secondary}
+                    onClick={() => {
+                      setDeclineId(declineId === item.id ? null : item.id);
+                      setCallBackId(null);
+                      setBookingId(null);
+                    }}
+                  >
+                    {t("requests.decline")}
+                  </button>
+                </div>
+              )}
+
+              {callBackId === item.id && !item.farmerId && (
+                <div className="mt-4 space-y-3 rounded-xl border border-line bg-canvas p-4">
+                  <p className="text-sm font-medium">{t("requests.newCallerPrompt")}</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={cbName}
+                      onChange={(e) => setCbName(e.target.value)}
+                      placeholder={t("farmers.name")}
+                      className={ui.input}
+                    />
+                    <VillagePicker villages={villages} value={cbVillageId} onChange={setCbVillageId} />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={actionBusy || !cbName.trim() || !cbVillageId}
+                      className={ui.primary}
+                      onClick={() => void handleCallBack(item, true)}
+                    >
+                      {t("requests.saveAndCallBack")}
+                    </button>
+                    <button type="button" className={ui.secondary} onClick={() => setCallBackId(null)}>
+                      {t("farmers.cancel")}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {declineId === item.id && (
+                <div className="mt-4 space-y-3 rounded-xl border border-danger/30 bg-danger-50/40 p-4">
+                  <input
+                    type="text"
+                    value={declineReason}
+                    onChange={(e) => setDeclineReason(e.target.value)}
+                    placeholder={t("requests.declineReason")}
+                    className={ui.input}
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={actionBusy || declineReason.trim().length < 3}
+                      className={ui.primary}
+                      onClick={() => void handleDecline(item.id)}
+                    >
+                      {t("requests.confirmDecline")}
+                    </button>
+                    <button type="button" className={ui.secondary} onClick={() => setDeclineId(null)}>
+                      {t("farmers.cancel")}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {bookingId === item.id && (
+                <BookFromRequestForm
+                  request={item}
+                  services={services}
+                  defaultDate={today}
+                  onBooked={(id, pos) => {
+                    setBookingId(null);
+                    setBanner(pos ? t("requests.bookedQueued", { id, pos }) : t("requests.bookedOk", { id }));
+                    void loadList(status);
+                  }}
+                  onCancel={() => setBookingId(null)}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
