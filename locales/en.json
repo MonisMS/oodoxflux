@@ -252,7 +252,8 @@
     "TOO_LONG_TO_HEAR": "The recording is longer than 30 seconds. Use a shorter one, or fill in the form.",
     "REQUEST_OF_OTHER_GROUP": "This request did not come from this group.",
     "BAD_TIME": "Choose a time in the next 7 days.",
-    "BAD_PROMISE_DAY": "Choose a day from today, up to one year ahead."
+    "BAD_PROMISE_DAY": "Choose a day from today, up to one year ahead.",
+    "LOAN_USED": "An EMI of this loan is already saved, so it cannot be removed."
   },
   "farmers": {
     "count_one": "{{count}} farmer",
@@ -1780,7 +1781,7 @@
     "remove": "Remove",
     "stop": "Stop group price",
     "who": "For",
-    "newPrice": "New price (₹)",
+    "newPrice": "New price in ₹, {{per}}",
     "from": "Starts on",
     "oldKept": "Bookings already made keep their old price.",
     "savePrice": "Save price",
@@ -1853,8 +1854,28 @@
     "price": "Price",
     "hoursWage": "Hours and wage",
     "loanHead": "Loan",
-    "meterStuck": "Meter {{meter}} hours, stuck {{stuck}} minutes",
-    "fromUnpaid": "Show unpaid days"
+    "fromUnpaid": "Show unpaid days",
+    "tab": {
+      "prices": "Prices",
+      "pay": "Pay",
+      "loans": "EMIs, subsidies",
+      "bigha": "Bigha"
+    },
+    "nowPrice": "The price now is {{price}}.",
+    "nowNormal": "This group pays the normal price now, {{price}}.",
+    "noPrice": "No price today",
+    "stopSure": "Stop the price of {{group}}? From tomorrow they pay the normal price.",
+    "removeSure": "Remove the coming price of {{amount}}? The price before it goes on.",
+    "removeLoanSure": "Remove the loan from {{lender}}?",
+    "removeClaimSure": "Remove the claim for {{scheme}}?",
+    "sureMove": "{{machine}}: {{state}}? This cannot be taken back.",
+    "readyFor_one": "ready to pay to {{count}} operator",
+    "readyFor_other": "ready to pay to {{count}} operators",
+    "payoutsWait": "{{amount}} is worked out but not handed over yet.",
+    "meter": "Meter {{hours}} h",
+    "stuck": "stuck {{minutes}} minutes",
+    "holdsCash": "Holds {{cash}} of farmers' cash",
+    "sureCash": "{{name}} still holds {{cash}} of farmers' cash. Did you pay the full {{amount}}? To take the cash off the pay, use Operator accounts."
   },
   "reminders": {
     "title": "Reminders",

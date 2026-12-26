@@ -1,6 +1,7 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Problem, useErrorText } from "@/app/(office)/office/khata/parts";
@@ -23,7 +24,9 @@ const plain = (amount: string) => rupees(amount.replace("-", ""));
 export function AccountsScreen() {
   const { t } = useTranslation();
   const errorText = useErrorText();
-  const [open, setOpen] = useState<number | null>(null);
+  // ?open=12 opens one account straight away.
+  const params = useSearchParams();
+  const [open, setOpen] = useState<number | null>(() => Number(params.get("open")) || null);
   const [showSettled, setShowSettled] = useState(false);
   const list = useQuery({ queryKey: [KEY], queryFn: () => call<OperatorAccount[]>("/api/accounts") });
   // Who owes us comes first, then whoever we owe the most. Accounts with nothing in them wait behind a button.
