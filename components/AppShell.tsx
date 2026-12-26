@@ -181,7 +181,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
         </header>
         {screen}
         <nav className="dock" aria-label={t("design.menu")}>
-          {["office", "board", "requests", "khata"]
+          {(role === "owner" ? ["business", "office", "board", "khata"] : ["office", "board", "requests", "khata"])
             .map((key) => items.find((i) => i.label === "menu." + key))
             .map((item) => item && link(item))}
         </nav>

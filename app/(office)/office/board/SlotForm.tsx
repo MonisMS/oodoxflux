@@ -28,9 +28,9 @@ function firstChoice(day: string) {
 }
 
 /** Gives a booking a day, time, machines and operator. Used for a waiting farmer and for moving a job. */
-export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours: askedHours, now, button, onDone, onClose }: {
-  bookingId: number; serviceId: number; villageId: number; day: string; hours: number;
-  /** What the job has now, when it is moved: its own machines look busy until it moves. */
+export function SlotForm({ bookingId, serviceId, villageId, crop, day: askedDay, hours: askedHours, now, button, onDone, onClose }: {
+  bookingId: number; serviceId: number; villageId: number; crop?: string | null; day: string; hours: number;
+  /** What the job has now, when it is moved: it is left out when free machines are looked up. */
   now?: Pick<BoardBooking, "machines" | "operator" | "startsAt">;
   button: string; onDone: (day: string) => void; onClose: () => void;
 }) {
@@ -48,31 +48,45 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
   const [nearIds, setNearIds] = useState<number[]>([]);
   const startsAt = day ? fromIndia(day, start).toISOString() : "";
   const free = useQuery({
-    queryKey: ["board", "free", serviceId, villageId, startsAt, hours],
-    queryFn: () => call<Availability>(`/api/availability?${new URLSearchParams({ serviceId: String(serviceId), villageId: String(villageId), startsAt, hours: String(hours) })}`),
+    queryKey: ["board", "free", serviceId, villageId, startsAt, hours, now ? bookingId : null],
+    queryFn: () =>
+      call<Availability>(
+        `/api/availability?${new URLSearchParams({
+          serviceId: String(serviceId),
+          villageId: String(villageId),
+          startsAt,
+          hours: String(hours),
+          ...(now ? { excludeBookingId: String(bookingId) } : {}),
+        })}`,
+      ),
     enabled: startsAt !== "",
     placeholderData: keepPreviousData,
     refetchInterval: REFRESH,
   });
   // Only for a waiting farmer: a job being moved would find itself. It is a hint, and the queue order stays as it is.
   const near = useQuery({
-    queryKey: ["board", "near", serviceId, villageId, askedDay, hours],
-    queryFn: () => call<Nearby[]>(`/api/nearby?${new URLSearchParams({ serviceId: String(serviceId), villageId: String(villageId), day: askedDay, hours: String(hours) })}`),
+    queryKey: ["board", "near", serviceId, villageId, askedDay, hours, crop ?? null],
+    queryFn: () =>
+      call<Nearby[]>(
+        `/api/nearby?${new URLSearchParams({
+          serviceId: String(serviceId),
+          villageId: String(villageId),
+          day: askedDay,
+          hours: String(hours),
+          ...(crop ? { crop } : {}),
+        })}`,
+      ),
     enabled: now === undefined,
   });
   const placeName = useName();
   const typeName = (name: string) => t(`board.type.${name.toLowerCase().replaceAll(" ", "_")}`, name);
-  // On its own day the job is what keeps its machines and operator busy. On another day, busy means busy.
-  const own = now?.startsAt && indiaDay(new Date(now.startsAt)) === day ? now : undefined;
   const needs = (free.data?.needs ?? []).map((need) => {
-    const kept = (own?.machines ?? []).filter((m) => m.typeName === need.name && !need.options.some((o) => o.machineId === m.id));
+    // The hours of the job being moved still count against its own machine, so it can look short of them.
+    const kept = (now?.machines ?? []).filter((m) => m.typeName === need.name && need.busy.some((b) => b.code === m.code && b.why === "hours"));
     return { ...need, options: [...need.options.map((o) => ({ id: o.machineId, code: o.code, label: t("board.slot.drive", { code: o.code, n: o.travelMinutes }) })), ...kept.map((m) => ({ id: m.id, code: m.code, label: t("board.slot.now", { name: m.code }) }))] };
   });
-  // A job being moved holds its own machines, and its hours count against them, so those reasons would be wrong.
-  const busyMachines = needs.flatMap((need) =>
-    need.busy.filter((m) => !need.options.some((o) => o.code === m.code) && !(m.why === "hours" && now?.machines.some((mine) => mine.code === m.code))));
+  const busyMachines = needs.flatMap((need) => need.busy.filter((m) => !need.options.some((o) => o.code === m.code)));
   const operators = (free.data?.operators ?? []).map((o) => ({ id: o.operatorId, label: o.name }));
-  if (own?.operator && !operators.some((o) => o.id === own.operator!.id)) operators.push({ id: own.operator.id, label: t("board.slot.now", { name: own.operator.name }) });
   // Someone else may take a chosen machine while this form is open.
   const slotsByNeed = new Map<string, (number | null)[]>();
   const chosen: number[] = [];

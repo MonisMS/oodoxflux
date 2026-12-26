@@ -327,6 +327,8 @@ export const jobCard = pgTable("job_card", {
 	farmerDisputedAt: timestamp("farmer_disputed_at", { withTimezone: true, mode: 'string' }),
 	clientUuid: uuid("client_uuid"),
 	stuckEngineOn: boolean("stuck_engine_on").default(true).notNull(),
+	farmerConfirmMethod: text("farmer_confirm_method"),
+	farmerSignaturePath: text("farmer_signature_path"),
 }, (table) => [
 	index("job_card_open_dispute_idx").using("btree", table.farmerDisputedAt.asc().nullsLast().op("timestamptz_ops")).where(sql`((farmer_disputed_at IS NOT NULL) AND (farmer_confirmed_at IS NULL))`),
 	index("job_card_operator_idx").using("btree", table.operatorId.asc().nullsLast().op("int8_ops"), table.startedAt.asc().nullsLast().op("int8_ops")),
@@ -442,6 +444,8 @@ export const toolCheckout = pgTable("tool_checkout", {
 	depositReference: text("deposit_reference"),
 	refundMethod: paymentMethod("refund_method"),
 	refundReference: text("refund_reference"),
+	lastContactAt: timestamp("last_contact_at", { withTimezone: true, mode: 'string' }),
+	lastContactNote: text("last_contact_note"),
 }, (table) => [
 	index("tool_checkout_farmer_idx").using("btree", table.farmerId.asc().nullsLast().op("int8_ops")),
 	uniqueIndex("tool_checkout_one_open_per_tool").using("btree", table.toolId.asc().nullsLast().op("int4_ops")).where(sql`(returned_at IS NULL)`),
@@ -546,6 +550,7 @@ export const machineLoan = pgTable("machine_loan", {
 	emiDay: smallint("emi_day").notNull(),
 	startsOn: date("starts_on").notNull(),
 	endsOn: date("ends_on").notNull(),
+	firstTrackedDueOn: date("first_tracked_due_on").notNull(),
 }, (table) => [
 	check("machine_loan_check", sql`ends_on > starts_on`),
 	check("machine_loan_emi_amount_check", sql`emi_amount > (0)::numeric`),
@@ -603,6 +608,7 @@ export const expense = pgTable("expense", {
 	note: text(),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	recordedBy: bigint("recorded_by", { mode: "number" }).notNull(),
+	emiDueOn: date("emi_due_on"),
 }, (table) => [
 	index("expense_machine_idx").using("btree", table.machineId.asc().nullsLast().op("int4_ops"), table.spentOn.asc().nullsLast().op("int4_ops")),
 	check("emi_names_the_loan", sql`(category <> 'loan_emi'::expense_category) OR (machine_loan_id IS NOT NULL)`),
@@ -621,6 +627,8 @@ export const subsidyClaim = pgTable("subsidy_claim", {
 	approvedOn: date("approved_on"),
 	receivedAmount: numeric("received_amount", { precision: 12, scale:  2 }),
 	receivedOn: date("received_on"),
+	rejectedOn: date("rejected_on"),
+	rejectionReason: text("rejection_reason"),
 }, (table) => [
 	check("received_has_amount", sql`(status <> 'received'::subsidy_status) OR ((received_amount IS NOT NULL) AND (received_on IS NOT NULL))`),
 	check("submitted_has_date", sql`(status = ANY (ARRAY['draft'::subsidy_status, 'rejected'::subsidy_status])) OR (submitted_on IS NOT NULL)`),

@@ -12,20 +12,28 @@ const badForm = (field: string, key: string) => new AppError(400, "CHECK_FORM", 
 const today = () => indiaDay(new Date());
 
 /**
- * The next EMI to pay. Each payment covers one month in turn, so one paid late still counts for its own month.
- * A loan that is months old when it is added here is followed from the month of its first payment here.
+ * The next unpaid EMI month, anchored strictly on `machine_loan.first_tracked_due_on` and matched
+ * against `expense.emi_due_on`, so late payments never shift the schedule or erase missed months.
  */
 const loanRows = (only?: number) => sql`
-  SELECT id, machine, machine_id AS "machineId", lender, principal, emi, "lastOn", CASE WHEN due <= ends_on THEN due::text END AS "dueOn", due <= ends_on AND due < ${today()}::date AS late
-  FROM (SELECT l.id, m.code AS machine, l.machine_id, l.lender, l.principal::text, l.emi_amount::text AS emi, l.ends_on::text AS "lastOn", l.ends_on,
-               ((CASE WHEN p.first >= f.due + interval '2 months' AND NOT EXISTS (
-                   SELECT 1 FROM audit_log a WHERE a.action = 'loan.added' AND a.entity_id = l.id AND a.at < f.due + interval '2 months') THEN date_trunc('month', p.first) + make_interval(days => l.emi_day - 1) ELSE f.due END) + make_interval(months => p.n))::date AS due
-        FROM machine_loan l JOIN machine m ON m.id = l.machine_id
-        CROSS JOIN LATERAL (SELECT count(*)::int AS n, min(spent_on)::timestamp AS first FROM expense WHERE machine_loan_id = l.id AND category = 'loan_emi') p
-        CROSS JOIN LATERAL (SELECT date_trunc('month', l.starts_on::timestamp) + make_interval(days => l.emi_day - 1)
-                                   + CASE WHEN extract(day FROM l.starts_on) > l.emi_day THEN interval '1 month' ELSE interval '0' END AS due) f
-        ${only === undefined ? sql`` : sql`WHERE l.id = ${only}`}) x
-  ORDER BY due > ends_on, due, id`;
+  SELECT l.id, m.code AS machine, l.machine_id AS "machineId", l.lender, l.principal::text,
+         l.emi_amount::text AS emi, l.ends_on::text AS "lastOn",
+         next_emi.due::text AS "dueOn",
+         coalesce(next_emi.due < ${today()}::date, false) AS late
+  FROM machine_loan l
+  JOIN machine m ON m.id = l.machine_id
+  LEFT JOIN LATERAL (
+    SELECT gs::date AS due
+    FROM generate_series(l.first_tracked_due_on::timestamp, l.ends_on::timestamp, interval '1 month') gs
+    WHERE NOT EXISTS (
+      SELECT 1 FROM expense e
+      WHERE e.machine_loan_id = l.id AND e.category = 'loan_emi' AND e.emi_due_on = gs::date
+    )
+    ORDER BY gs
+    LIMIT 1
+  ) next_emi ON true
+  ${only === undefined ? sql`` : sql`WHERE l.id = ${only}`}
+  ORDER BY next_emi.due IS NULL, next_emi.due, l.id`;
 
 export async function ratesBoard(db: Db): Promise<RatesBoard> {
   const day = today();
@@ -44,7 +52,8 @@ export async function ratesBoard(db: Db): Promise<RatesBoard> {
     claims: await rows<Claim>(
       db,
       sql`SELECT c.id, m.code AS machine, c.scheme_name AS scheme, trim_scale(c.subsidy_percent)::text AS percent, c.eligible_cost::text AS cost, c.claim_amount::text AS amount, c.status,
-                 c.submitted_on::text AS "submittedOn", c.approved_on::text AS "approvedOn", c.received_on::text AS "receivedOn", c.received_amount::text AS received
+                 c.submitted_on::text AS "submittedOn", c.approved_on::text AS "approvedOn", c.received_on::text AS "receivedOn", c.received_amount::text AS received,
+                 c.rejected_on::text AS "rejectedOn", c.rejection_reason AS "rejectionReason"
           FROM subsidy_claim c JOIN machine m ON m.id = c.machine_id ORDER BY c.status IN ('received', 'rejected'), c.id`,
     ),
     machines: await rows(db, sql`SELECT m.id, m.code FROM machine m WHERE m.status <> 'retired' ORDER BY m.machine_type_id, m.code`),
@@ -123,20 +132,20 @@ export async function addLoan(tx: Tx, input: LoanInput, actor: Actor): Promise<{
   await checkMachine(tx, input.machineId);
   const [loan] = await rows<{ id: number }>(
     tx,
-    sql`INSERT INTO machine_loan (machine_id, lender, principal, emi_amount, emi_day, starts_on, ends_on)
-        VALUES (${input.machineId}, ${input.lender}, ${input.principal}, ${input.emi}, ${Number(input.firstOn.slice(8))}, ${input.firstOn}, ${input.lastOn}) RETURNING id`,
+    sql`INSERT INTO machine_loan (machine_id, lender, principal, emi_amount, emi_day, starts_on, ends_on, first_tracked_due_on)
+        VALUES (${input.machineId}, ${input.lender}, ${input.principal}, ${input.emi}, ${Number(input.firstOn.slice(8))}, ${input.firstOn}, ${input.lastOn}, ${input.firstOn}) RETURNING id`,
   );
   await audit(tx, actor, "loan.added", "machine_loan", loan!.id, input);
   return loan!;
 }
 
-/** Saves the EMI as a cost of its machine, paid today. */
+/** Saves the EMI as a cost of its machine, paid today, tagged with its exact due month. */
 export async function payEmi(tx: Tx, id: number, dueOn: string, actor: Actor): Promise<void> {
   if ((await rows(tx, sql`SELECT 1 FROM machine_loan WHERE id = ${id} FOR UPDATE`)).length === 0) throw notFound();
   const [loan] = await rows<Loan & { machineId: number }>(tx, loanRows(id));
   if (loan!.dueOn !== dueOn) throw new AppError(409, "EMI_PAID", "This EMI is already saved as paid.");
-  await tx.execute(sql`INSERT INTO expense (machine_id, machine_loan_id, category, amount, spent_on, note, recorded_by)
-    VALUES (${loan!.machineId}, ${id}, 'loan_emi', ${loan!.emi}, ${today()}, ${`EMI due ${dueOn}`}, ${actor.id})`);
+  await tx.execute(sql`INSERT INTO expense (machine_id, machine_loan_id, category, amount, spent_on, emi_due_on, note, recorded_by)
+    VALUES (${loan!.machineId}, ${id}, 'loan_emi', ${loan!.emi}, ${today()}, ${dueOn}::date, ${`EMI due ${dueOn}`}, ${actor.id})`);
   await audit(tx, actor, "loan.emi_paid", "machine_loan", id, { dueOn, amount: loan!.emi });
 }
 
@@ -161,7 +170,7 @@ export async function moveClaim(tx: Tx, id: number, input: MoveClaim, actor: Act
     submitted: sql`submitted_on = ${today()}`,
     approved: sql`approved_on = ${today()}`,
     received: sql`received_on = ${today()}, received_amount = ${input.to === "received" ? input.amount : null}`,
-    rejected: sql`approved_on = approved_on`,
+    rejected: sql`approved_on = NULL, rejected_on = ${today()}, rejection_reason = ${input.to === "rejected" ? (input.reason ?? null) : null}`,
   }[input.to];
   await tx.execute(sql`UPDATE subsidy_claim SET status = ${input.to}, ${step} WHERE id = ${id}`);
   await audit(tx, actor, `claim.${input.to}`, "subsidy_claim", id, input);

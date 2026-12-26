@@ -29,7 +29,10 @@
     "test:reminders": "node --env-file=.env.local scripts/test-reminders.mjs",
     "test:spec": "node --env-file=.env.local scripts/test-spec.mjs",
     "test:corrections": "node --env-file=.env.local scripts/test-corrections.mjs",
-    "test:offline": "node --experimental-transform-types --no-warnings scripts/test-offline.mjs"
+    "test:offline": "node --experimental-transform-types --no-warnings scripts/test-offline.mjs",
+    "test:locales": "node scripts/test-locales.mjs",
+    "test:pure": "node scripts/test-phase5.mjs",
+    "test:all": "npm run test:locales && npm run test:pure && npm run test:offline && npm run test:access && npm run test:booking && npm run test:replan && npm run test:breakdown && npm run test:jobs && npm run test:tools && npm run test:machines && npm run test:business && npm run test:rates && npm run test:reminders && npm run test:spec && npm run test:corrections && npm run test:accounts && npm run test:flow && npm run test:desk"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^6.0.0",

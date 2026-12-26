@@ -7,34 +7,57 @@ import { useTranslation } from "react-i18next";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { smsCount, smsLink } from "@/shared/sms";
-import { Empty, Notice, Section, Paged } from "@/components/kit";
+import { Badge, Empty, Notice, Section, Segments, Paged } from "@/components/kit";
 import { RemindersButton } from "@/components/RemindersButton";
 
-export type Message = { id: number; phone: string; body: string; sms: string };
+export type Message = { id: number; phone: string; body: string; sms: string; template: string; recipientName: string | null; urgent: boolean };
 type By = "whatsapp" | "sms";
+type Tab = "queued" | "sent" | "failed";
 
 export function MessageList() {
   const { t } = useTranslation();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const [tab, setTab] = useState<Tab>("queued");
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const messages = useQuery({
-    queryKey: ["messages"],
-    queryFn: () => call<Message[]>("/api/messages"),
+    queryKey: ["messages", tab],
+    queryFn: () => call<Message[]>(`/api/messages${tab === "queued" ? "" : `?status=${tab}`}`),
     refetchInterval: 30_000,
   });
   const open = useMutation({
-    mutationFn: async ({ id }: { id: number; by: By }) => {
+    mutationFn: async ({ id }: { id: number; by: By; isIOS: boolean; opensTab: boolean; popup: Window | null }) => {
       // Recheck the balance or return before handing a message to WhatsApp.
       const fresh = await messages.refetch({ throwOnError: true });
       return fresh.data?.find((row) => row.id === id) ?? null;
     },
-    onSuccess: (message, { by }) => {
-      if (!message) return;
-      const iphone = /iPhone|iPad/.test(navigator.userAgent);
-      window.location.assign(by === "sms" ? smsLink(message.phone, message.sms, iphone) : `https://wa.me/91${message.phone}?text=${encodeURIComponent(message.body)}`);
+    onSuccess: (message, { by, isIOS, opensTab, popup }) => {
+      if (!message) {
+        popup?.close();
+        return;
+      }
+      const url = by === "sms" ? smsLink(message.phone, message.sms, isIOS) : `https://wa.me/91${message.phone}?text=${encodeURIComponent(message.body)}`;
+      if (opensTab) {
+        if (popup && !popup.closed) popup.location.replace(url);
+        else window.open(url, "_blank", "noopener,noreferrer");
+      } else {
+        window.location.assign(url);
+      }
+    },
+    onError: (_error, { popup }) => {
+      popup?.close();
     },
   });
+  const openMessage = (id: number, by: By) => {
+    const ua = navigator.userAgent;
+    const isIOS = /iPhone|iPad/.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
+    const isMobile = isIOS || /Android/i.test(ua);
+    const opensTab = by === "whatsapp" && !isMobile;
+    // Open the tab synchronously during the click gesture so desktop browsers do not block it as a popup.
+    const popup = opensTab ? window.open("", "_blank") : null;
+    if (popup) popup.opener = null;
+    open.mutate({ id, by, isIOS, opensTab, popup });
+  };
   const sent = useMutation({
     mutationFn: ({ id, by }: { id: number; by: By }) => call(`/api/messages/${id}/sent?by=${by}`, { method: "POST" }),
     onSuccess: async () => {
@@ -43,10 +66,22 @@ export function MessageList() {
       router.refresh();
     },
   });
+  const retry = useMutation({
+    mutationFn: (id: number) => call(`/api/messages/${id}/retry`, { method: "POST" }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["messages"] });
+      router.refresh();
+    },
+  });
+  const emptyText = t(tab === "queued" ? "messages.empty" : tab === "sent" ? "messages.emptySent" : "messages.emptyFailed");
   return (
     <>
-      <Section title={t("design.queued")} note={t("messages.smsHelp")}>
+      <Section title={t("design.queued")} note={tab === "queued" ? t("messages.smsHelp") : undefined}>
         <div className="grid gap-3">
+          <div>
+            <Segments label={t("design.queued")} value={tab} onSelect={(value) => { setTab(value); setConfirmId(null); open.reset(); sent.reset(); retry.reset(); }}
+              items={(["queued", "sent", "failed"] as const).map((value) => ({ value, label: t(`messages.tab.${value}`) }))} />
+          </div>
           {messages.isPending && <p role="status" className="text-muted">{t("auth.wait")}</p>}
           {messages.isError && (
             <Notice tone="bad" role="alert">
@@ -54,34 +89,43 @@ export function MessageList() {
               <button type="button" className={ui.secondary} onClick={() => void messages.refetch()}>{t("messages.retry")}</button>
             </Notice>
           )}
+          {open.isError && !messages.isError && <Notice tone="bad" role="alert">{t("messages.loadError")}</Notice>}
           {sent.isError && <Notice tone="bad" role="alert">{t("messages.saveError")}</Notice>}
+          {retry.isError && <Notice tone="bad" role="alert">{t("messages.retryError")}</Notice>}
           {open.isSuccess && !open.data && <Notice role="status">{t("messages.noLongerPending")}</Notice>}
-          {messages.data?.length === 0 && <Empty>{t("messages.empty")}</Empty>}
+          {messages.data?.length === 0 && <Empty>{emptyText}</Empty>}
           {messages.data && messages.data.length > 0 && (
-            <Paged rows={messages.data} size={6}>{(page) => (
+            <Paged key={tab} rows={messages.data} size={6}>{(page) => (
               <ul className="divide-y divide-line border-y border-line">
                 {page.map((message) => (
                   <li key={message.id} className="grid gap-x-8 gap-y-2 py-4 lg:grid-cols-[minmax(0,1fr)_auto]">
                     <div className="max-w-2xl">
-                      <p className="text-sm text-muted">{message.phone}</p>
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                        {message.recipientName && <span className="font-medium text-ink">{message.recipientName}</span>}
+                        {message.phone}
+                        {message.urgent && tab === "queued" && <Badge tone="bad">{t("messages.urgent")}</Badge>}
+                      </p>
                       <p className="mt-0.5 whitespace-pre-wrap break-words">{message.body}</p>
-                      <details className="mt-1 text-sm text-muted">
+                      {tab === "queued" && <details className="mt-1 text-sm text-muted">
                         <summary className="w-fit cursor-pointer py-1.5 pointer-coarse:py-3 font-medium">{t("messages.smsText", { count: smsCount(message.sms) })}</summary>
                         <p className="whitespace-pre-wrap break-words pb-1">{message.sms}</p>
-                      </details>
+                      </details>}
                     </div>
-                    <div className="flex flex-wrap items-center gap-1 self-start">
+                    {tab === "failed" && (
+                      <button type="button" className={`${ui.secondary} self-start`} disabled={retry.isPending} onClick={() => retry.mutate(message.id)}>{t("messages.retry")}</button>
+                    )}
+                    {tab === "queued" && <div className="flex flex-wrap items-center gap-1 self-start">
                       <button type="button" className={ui.secondary} disabled={open.isPending || sent.isPending}
-                        onClick={() => open.mutate({ id: message.id, by: "whatsapp" })}>
+                        onClick={() => openMessage(message.id, "whatsapp")}>
                         {t("messages.open")}
                       </button>
                       <button type="button" className={ui.secondary} disabled={open.isPending || sent.isPending}
-                        onClick={() => open.mutate({ id: message.id, by: "sms" })}>
+                        onClick={() => openMessage(message.id, "sms")}>
                         {t("messages.openSms")}
                       </button>
                       <button type="button" className={ui.ghost} disabled={sent.isPending}
                         onClick={() => { sent.reset(); setConfirmId(message.id); }}>{t("messages.mark")}</button>
-                    </div>
+                    </div>}
                     {confirmId === message.id && (
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:col-span-2 lg:justify-end">
                         <p className="font-medium">{t("messages.confirm")}</p>

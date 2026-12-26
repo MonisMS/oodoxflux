@@ -15,6 +15,7 @@ import { CashPanel } from "./CashPanel";
 import { StopJobForm, type StopTarget } from "./breakdown/StopJobForm";
 import { MeasureField } from "./MeasureField";
 import { shrink } from "./photo";
+import { Signature } from "./Signature";
 import { TellFarmer } from "./TellFarmer";
 import { useJobAction } from "./useJobAction";
 import { Waiting } from "./Waiting";
@@ -236,6 +237,8 @@ function FarmerPanel({ job }: { job: Job }) {
   const { busy, problem, errorOf, submit, run } = useJobAction(job);
   const [wrong, setWrong] = useState(false);
   const [about, setAbout] = useState<JobDispute["about"] | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [signature, setSignature] = useState<string | null>(null);
   // Meters have one decimal, so count in tenths.
   const hours = (Math.round(Number(job.hourMeterEnd) * 10) - Math.round(Number(job.hourMeterStart) * 10)) / 10;
   const facts = [
@@ -261,11 +264,17 @@ function FarmerPanel({ job }: { job: Job }) {
       {job.stage === "finished" && job.photos.length > 0 && !wrong && (
         <>
           <p className="text-lg font-semibold">{t("jobs.farmer.question", { name: job.farmerName })}</p>
+          <Signature onSigned={setSignature} />
+          <label className="flex min-h-12 items-center gap-3 text-[1.0625rem]">
+            <input name="confirmed" type="checkbox" className="size-6 shrink-0 accent-brand-600" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+            {t("jobs.farmer.confirmBox")}
+          </label>
           <Problem text={problem} />
-          <button type="button" className={next} disabled={busy} onClick={() => void run("agree")}>
+          <button type="button" className={next} disabled={busy || (!signature && !confirmed)}
+            onClick={() => void run("agree", { confirmed: true, ...(signature && { signatureDataUrl: signature }) })}>
             {t(busy ? "auth.wait" : "jobs.farmer.agree")}
           </button>
-          <button type="button" className={`${other} text-danger!`} disabled={busy} onClick={() => setWrong(true)}>
+          <button type="button" className={`${other} text-danger!`} disabled={busy} onClick={() => { setWrong(true); setSignature(null); }}>
             {t("jobs.farmer.disagree")}
           </button>
           <TellFarmer job={job} what="check" />

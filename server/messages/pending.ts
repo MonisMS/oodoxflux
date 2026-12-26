@@ -7,6 +7,8 @@ type Pending = {
   phone: string;
   reminder: boolean;
   version: number | null;
+  recipientName: string | null;
+  urgent: boolean;
 } & SmsSource;
 
 // Older SMS fixtures and current WhatsApp messages use different keys for the same booking.
@@ -17,6 +19,8 @@ export async function pendingMessages(db: Db, id?: number) {
       SELECT o.*, CASE
         WHEN o.template_code IN ('booking_queued', 'booking_confirmed', 'new_time', 'back_in_queue')
           THEN substring(o.dedupe_key FROM '^(?:booking_queued:|booking_confirmed:|booking-confirmed:booking:|replan:[0-9]+:)([0-9]+)')::bigint
+        WHEN o.template_code = 'breakdown_delay'
+          THEN substring(o.dedupe_key FROM '^breakdown_delay:[0-9]+:([0-9]+)$')::bigint
         WHEN o.template_code IN ('job_continues', 'job_waits') THEN continuation.id
       END AS booking_id
       FROM notification_outbox o
@@ -27,7 +31,9 @@ export async function pendingMessages(db: Db, id?: number) {
     )
     SELECT o.id, o.to_phone AS phone, o.body, f.id AS "farmerId", f.link_version AS version,
            o.template_code IN ('dues_reminder','tool_overdue') AS reminder, o.template_code AS template, o.language,
-           o.booking_id AS "bookingId", i.id AS "invoiceId", tc.id AS "checkoutId"
+           o.booking_id AS "bookingId", i.id AS "invoiceId", tc.id AS "checkoutId",
+           CASE WHEN o.template_code IN ('breakdown_alert','mechanic_alert') THEN (SELECT mechanic_name FROM app_settings LIMIT 1) ELSE f.full_name END AS "recipientName",
+           o.template_code IN ('breakdown_alert','mechanic_alert') AS urgent
     FROM latest o
     LEFT JOIN booking b ON b.id = o.booking_id
     LEFT JOIN invoice i ON o.dedupe_key = 'bill_ready:' || i.id
@@ -49,6 +55,8 @@ export async function pendingMessages(db: Db, id?: number) {
           )
         WHEN o.template_code IN ('new_time','job_continues')
           THEN o.id = o.latest_id AND b.status = 'scheduled' AND b.farmer_id = f.id
+        WHEN o.template_code = 'breakdown_delay'
+          THEN b.status = 'scheduled' AND b.farmer_id = f.id
         WHEN o.template_code IN ('booking_queued','back_in_queue','job_waits')
           THEN o.id = o.latest_id AND b.status = 'queued' AND b.farmer_id = f.id
         WHEN o.template_code = 'bill_ready' THEN NOT i.is_void AND i.farmer_id = f.id
@@ -60,16 +68,17 @@ export async function pendingMessages(db: Db, id?: number) {
           SELECT 1 FROM app_settings WHERE mechanic_phone = o.to_phone)
         ELSE true
       END
-    ORDER BY o.created_at DESC, o.id DESC
+    ORDER BY (o.template_code IN ('breakdown_alert','mechanic_alert')) DESC, o.created_at DESC, o.id DESC
   `);
   const sms = await shortTexts(db, messages);
-  return messages.flatMap(({ id, phone, body, farmerId, version, reminder }) => {
+  return messages.flatMap(({ id, phone, body, farmerId, version, reminder, template, recipientName, urgent }) => {
+    const isMechanicAlert = template === "breakdown_alert" || template === "mechanic_alert";
     // Reject a revoked link even if the old number has been assigned to someone else.
-    if (body.includes("/f/")) {
+    if (!isMechanicAlert && body.includes("/f/")) {
       if (!farmerId || !version || !body.includes(farmerLink(farmerId, version))) return [];
-    } else if (reminder && farmerId && version) {
+    } else if (!isMechanicAlert && reminder && farmerId && version) {
       body += " " + farmerLink(farmerId, version);
     }
-    return [{ id, phone, body, sms: sms.get(id)! }];
+    return [{ id, phone, body, sms: sms.get(id)!, template, recipientName, urgent }];
   });
 }

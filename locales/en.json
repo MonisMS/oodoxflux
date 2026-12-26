@@ -39,8 +39,11 @@
   "messages": {
     "noLongerPending": "This message is no longer pending. The list has been refreshed.",
     "empty": "No messages waiting to be sent.",
+    "emptySent": "No sent messages yet.",
+    "emptyFailed": "No failed messages.",
     "loadError": "Messages could not load. Try again.",
     "retry": "Try again",
+    "retryError": "Could not queue the message again. Try again.",
     "saveError": "Could not mark the message as sent. Try again.",
     "open": "Open WhatsApp",
     "mark": "Mark as sent",
@@ -53,7 +56,13 @@
       "whatsapp": "Sent on WhatsApp",
       "sms": "Sent by SMS"
     },
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "urgent": "Urgent",
+    "tab": {
+      "queued": "Queued",
+      "sent": "Sent",
+      "failed": "Failed"
+    }
   },
   "app": {
     "name": "Dharti Agri Rentals",
@@ -495,7 +504,8 @@
       "moved_by_breakdown": "Moved by breakdown",
       "moved_by_leave": "Moved by operator leave"
     },
-    "number": "Number"
+    "number": "Number",
+    "updated": "Updated"
   },
   "soon": "This screen is being built.",
   "link": {
@@ -554,7 +564,9 @@
         "disputed": "You said something is wrong. The office will check and call you.",
         "agreed": "You said the work is right. Your bill comes next."
       }
-    }
+    },
+    "cancelReason": "Cancelled: {{reason}}",
+    "fieldPhoto": "Photos of the finished field"
   },
   "replan": {
     "title": "Re-plan",
@@ -735,7 +747,10 @@
       "send": "Send to the office",
       "cancel": "Go back",
       "agreed": "The farmer agreed. This job is done.",
-      "disputed": "The office will check this job and call the farmer."
+      "disputed": "The office will check this job and call the farmer.",
+      "signature": "Farmer's signature, or tick the box below",
+      "clearSign": "Clear",
+      "confirmBox": "The farmer has seen this and says it is right."
     },
     "errors": {
       "meter": "Enter the meter reading, such as 1204.5",
@@ -753,7 +768,8 @@
       "meterTooHigh": "That is too many hours for this job. Check the meter.",
       "stuckTooLong": "The stuck time is longer than the engine ran.",
       "meterUsed": "This is lower than the last reading.",
-      "meterNotMoved": "This is the same as the start meter."
+      "meterNotMoved": "This is the same as the start meter.",
+      "confirmRequired": "Ask the farmer to sign or tick the confirmation box"
     },
     "stepAgree": "Farmer's yes"
   },
@@ -827,7 +843,8 @@
       "why": "What is wrong?",
       "voidSave": "Cancel this bill",
       "no": "Bill number",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "minimum": "Minimum charge adjustment"
     },
     "cash": {
       "title": "Cash with operators",
@@ -1038,7 +1055,8 @@
       "saved": "{{name}} is booked. The message is ready to send.",
       "see": "See on the board",
       "cancel": "Cancel",
-      "wantsShort": "wants"
+      "wantsShort": "wants",
+      "maxPriority": "This farmer is already as high as they can go: number {{position}}."
     },
     "serviceDue": "Service due, not bookable",
     "allDay": "All day",
@@ -1199,7 +1217,12 @@
     "amount": "Amount",
     "total": "Total",
     "left": "Still to pay on this bill",
-    "allDue": "Still to pay on all bills"
+    "allDue": "Still to pay on all bills",
+    "depositTitle": "Tool deposit",
+    "depositHeld": "Deposit paid",
+    "depositUsed": "Taken for damage",
+    "depositShort": "Damage beyond the deposit, on this bill",
+    "depositRefund": "Deposit given back"
   },
   "diesel": {
     "title": "Diesel check",
@@ -1293,8 +1316,31 @@
       "days": "Enter 1 to 30 days",
       "condition": "Choose the condition",
       "damage": "Enter the damage in rupees",
-      "note": "Write what is damaged"
-    }
+      "note": "Write what is damaged",
+      "inspectionNote": "Explain the issue on this item",
+      "lostConfirm": "Confirm before returning the deposit for a lost tool"
+    },
+    "lostNote": "What happened to the tool?",
+    "lostConfirmLabel": "This tool is lost, and I am giving back the full {{amount}} deposit.",
+    "fromDeposit": "Taken from deposit",
+    "extraDamage": "Damage beyond the deposit, on the bill",
+    "checkOutTitle": "Check it before giving it out",
+    "checkInTitle": "Check what came back",
+    "checkOutWas": "When it went out",
+    "checkOk": "OK",
+    "checkIssue": "Problem",
+    "checkNotePlaceholder": "What is wrong with it?",
+    "check": {
+      "body": "Body / frame",
+      "blade_nozzle": "Blade / nozzle",
+      "tank_hose": "Tank / hose",
+      "accessories": "Accessories / charger",
+      "clean": "Clean"
+    },
+    "logCall": "Log call",
+    "lastContact": "Last contact",
+    "callNote": "Call note (e.g. promised tomorrow / not answering)",
+    "saveCall": "Save call"
   },
   "machines": {
     "title": "Service and parts",
@@ -1367,7 +1413,11 @@
     "untilService": "Until service",
     "stock": "In store",
     "priceShort": "Price",
-    "hours": "{{hours}} h"
+    "hours": "{{hours}} h",
+    "moveLater": "Move them",
+    "inProgress": "going on now",
+    "laterJobs_one": "{{count}} booked job is waiting for it.",
+    "laterJobs_other": "{{count}} booked jobs are waiting for it."
   },
   "business": {
     "title": "How the business is doing",
@@ -1378,7 +1428,7 @@
     "income": "Billed",
     "incomeHelp": "For work done in this period",
     "cost": "Running cost",
-    "costHelp": "Diesel, repairs, EMIs, pay and other costs",
+    "costHelp": "Diesel, repairs, pay and other costs, without loan EMIs",
     "left": "What is left",
     "leftHelp": "Billed minus running cost",
     "received": "Received",
@@ -1394,7 +1444,7 @@
     "costs": {
       "diesel": "diesel",
       "repairs": "repairs",
-      "other": "EMI and other"
+      "other": "other"
     },
     "tools": "Small tools",
     "otherIncome": "Other bills",
@@ -1421,7 +1471,12 @@
       "days": "Choose 1 to 90 days"
     },
     "spent": "Where the money went",
-    "noMoney": "Show {{count}} machines with no money of their own"
+    "noMoney": "Show {{count}} machines with no money of their own",
+    "payOverhead": "Operator pay",
+    "emiTitle": "Loan EMIs",
+    "emiPaidPeriod": "Paid in this period",
+    "emiOverdueLabel": "Late EMIs ({{count}})",
+    "emiSeparateNote": "Not part of the running cost above."
   },
   "accounts": {
     "title": "Operator accounts",
@@ -1538,7 +1593,7 @@
     },
     "payouts": "Payouts",
     "loans": "EMIs",
-    "loansHelp": "A paid EMI is added to that machine's running cost.",
+    "loansHelp": "Paid EMIs are saved with their machine. The Business page shows them apart from the running cost.",
     "newLoan": "Add a loan",
     "loanOf": "Loan of {{amount}}",
     "lastEmi": "last EMI",
@@ -1586,7 +1641,9 @@
     },
     "price": "Price",
     "hoursWage": "Hours and wage",
-    "loanHead": "Loan"
+    "loanHead": "Loan",
+    "meterStuck": "Meter {{meter}} hours, stuck {{stuck}} minutes",
+    "fromUnpaid": "Show unpaid days"
   },
   "reminders": {
     "title": "Reminders",
@@ -1614,6 +1671,7 @@
     "refused": "{{step}} for {{name}} needs a correction.",
     "fix": "Correct it",
     "notTaken": "This was not accepted.",
+    "agreeRefused": "Remove this entry to check the job again and confirm with the farmer.",
     "sendAgain": "Send again",
     "callOffice": "If the numbers are right, call the office before removing this.",
     "remove": "Remove this entry",
@@ -1841,7 +1899,9 @@
     "season": "Choose a nearer date",
     "exists": "This name is already used",
     "phoneUsed": "This number is already used",
-    "days30": "Enter 1 to 30 days"
+    "days30": "Enter 1 to 30 days",
+    "seasonStart": "Choose a date from 1 June, when the season starts",
+    "callerName": "Enter the name of the person who called"
   },
   "record": {
     "start": "Record voice",
@@ -1877,7 +1937,7 @@
     },
     "help": {
       "requests": "Each request is counted once, where it is now. The wider the band, the more requests.",
-      "money": "Bills count on the day the work was done. Diesel, repairs, EMI and pay count on the day they were spent.",
+      "money": "Bills count on the day the work was done. Diesel, repairs and pay count on the day they were spent. Loan EMIs are not counted.",
       "payments": "Bills made in these dates. A payment clears the farmer's oldest bill first.",
       "machines": "Working hours are 6 am to 8 pm every day. A rotavator or seed drill works together with its tractor, so both count."
     },
@@ -1942,7 +2002,6 @@
       "other_bills": "Other bills",
       "short": "Short by",
       "diesel": "Diesel",
-      "emi": "Loan EMI",
       "pay": "Operator pay",
       "repairs": "Repairs",
       "other": "Other costs",

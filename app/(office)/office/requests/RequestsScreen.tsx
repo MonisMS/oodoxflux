@@ -87,6 +87,7 @@ export function RequestsScreen({
   const [declineReason, setDeclineReason] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
   const [actionFields, setActionFields] = useState<Record<string, string>>({});
+  const [audioVersions, setAudioVersions] = useState<Record<number, number>>({});
   const audioInputRef = useRef<HTMLInputElement>(null);
   const lookupSeqRef = useRef(0);
   const listSeqRef = useRef(0);
@@ -192,12 +193,15 @@ export function RequestsScreen({
         if (rentalServiceId) body.rentalServiceId = rentalServiceId;
         if (channel === "group" && farmerGroupId) body.farmerGroupId = farmerGroupId;
         if (note.trim()) body.note = note.trim();
-      } else if (calledAt) body.calledAt = `${calledAt}:00+05:30`;
+      } else if (calledAt) {
+        body.calledAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(calledAt) ? `${calledAt}:00+05:30` : `${calledAt}+05:30`;
+      }
       const res = await call<{ request: RequestItem; merged: boolean }>("/api/requests", { body });
       let audioFailed = false;
       if (pendingAudio) {
         try {
           await uploadVoiceNote(res.request.id, pendingAudio);
+          setAudioVersions((prev) => ({ ...prev, [res.request.id]: (prev[res.request.id] ?? 0) + 1 }));
         } catch {
           audioFailed = true;
         }
@@ -233,6 +237,7 @@ export function RequestsScreen({
     setActionBusy(true);
     try {
       await uploadVoiceNote(reqId, file);
+      setAudioVersions((prev) => ({ ...prev, [reqId]: (prev[reqId] ?? 0) + 1 }));
       setBanner(t("requests.audioSaved"));
       await loadList(status, page);
     } catch (err) {
@@ -353,7 +358,7 @@ export function RequestsScreen({
                       </p>
                     )}
                     {item.hasVoiceNote && (
-                      <audio controls preload="none" src={`/api/requests/${item.id}/voice-note`} className="mt-2.5 h-10 w-full max-w-sm" />
+                      <audio key={audioVersions[item.id] ?? 0} controls preload="none" src={`/api/requests/${item.id}/voice-note?v=${audioVersions[item.id] ?? 0}`} className="mt-2.5 h-10 w-full max-w-sm" />
                     )}
                   </div>
 

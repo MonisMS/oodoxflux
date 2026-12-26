@@ -48,7 +48,7 @@ const nextDay = () => new Date(Date.now() + 5.5 * 3_600_000 + days++ * 86_400_00
 const used = [];
 /** Staff book a job for our operator. Work left open by an earlier test is closed first, unless `keepOpen`. */
 async function newJob({ service = "tractor_rotavator", machine = "TR-02", hours = 5, by = operatorId, keepOpen = false, more = {} } = {}) {
-  if (!keepOpen) await q("UPDATE job_card SET ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
+  if (!keepOpen) await q("UPDATE job_card SET started_at = least(started_at, now() - interval '1 hour'), ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
   const day = nextDay();
   const farmer = await one(
     `SELECT f.id AS "farmerId", fi.id AS "fieldId" FROM farmer f JOIN field fi ON fi.farmer_id = f.id JOIN village v ON v.id = fi.village_id
@@ -200,7 +200,7 @@ const finished = async (hours, more, options) => {
   const job = await ready();
   const meter = await engine(job);
   const input = work(job, 5, { acres: 3.25, stuckMinutes: 60, stuckReason: "Wet black soil", stuckEngineOn: true });
-  check("the farmer cannot agree before the job is finished", is(await act(job, "agree"), 409, "JOB_NOT_FINISHED"));
+  check("the farmer cannot agree before the job is finished", is(await act(job, "agree", { confirmed: true }), 409, "JOB_NOT_FINISHED"));
   const taps = await Promise.all([act(job, "finish", input), act(job, "finish", input)]);
   check("test 7: tapping Finish twice gives the same finished job", taps.every((r) => r.status === 200 && r.data.stage === "finished"), taps.map((r) => r.data));
   const again = await act(job, "finish", work(job, 7, { acres: 9 }));
@@ -209,8 +209,8 @@ const finished = async (hours, more, options) => {
   check("the booking is completed", (await one("SELECT status FROM booking WHERE id = $1", [job.id])).status === "completed");
   check("test 9: the machine's meter goes up by 5", same(await engine(job), meter + 5), [meter, await engine(job)]);
   check("it cannot be billed before the farmer agrees", saved?.ended_at && (await billable(job)) === undefined);
-  check("another operator cannot agree for the farmer", is(await act(job, "agree", {}, other), 404, "NOT_FOUND"));
-  const agreed = await Promise.all([act(job, "agree"), act(job, "agree")]);
+  check("another operator cannot agree for the farmer", is(await act(job, "agree", { confirmed: true }, other), 404, "NOT_FOUND"));
+  const agreed = await Promise.all([act(job, "agree", { confirmed: true }), act(job, "agree", { confirmed: true })]);
   check("the farmer agrees once, even with two taps", agreed.every((r) => r.status === 200 && r.data.stage === "agreed") && agreed[0].data.agreedAt === agreed[1].data.agreedAt, agreed.map((r) => r.data));
   const bill = await billable(job);
   check("test 9: 5 meter hours, 1 stuck with the engine on: 4 hours are billed", same(bill?.billable_quantity, 4) && same(bill.billable_amount, 4000), bill);
@@ -219,7 +219,7 @@ const finished = async (hours, more, options) => {
 }
 {
   const job = await finished(4, { stuckMinutes: 60, stuckReason: "Wet black soil", stuckEngineOn: false });
-  await act(job, "agree");
+  await act(job, "agree", { confirmed: true });
   check("stuck with the engine off: the meter never counted it, so all 4 hours are billed", same((await billable(job))?.billable_quantity, 4), [job.finish.data, await billable(job)]);
 }
 {
@@ -229,7 +229,7 @@ const finished = async (hours, more, options) => {
 {
   const job = await finished(3, { acres: 4 }, { service: "combine_harvester", machine: "CH-02", hours: 3, more: { estimatedQuantity: 4 } });
   check("no straw reaper is offered before the farmer agrees", (await straw(job)).length === 0);
-  await Promise.all([act(job, "agree"), act(job, "agree")]);
+  await Promise.all([act(job, "agree", { confirmed: true }), act(job, "agree", { confirmed: true })]);
   const offered = await straw(job);
   check("after a harvest there is one straw reaper request, for staff to call about", offered.length === 1 && offered[0].status === "new" && offered[0].service === "straw_reaper" && offered[0].booking === null, offered);
   check("and one message to the farmer", (await one("SELECT count(*)::int AS n FROM notification_outbox WHERE dedupe_key = $1", [`straw_reaper_offer:${job.id}`])).n === 1);
@@ -246,7 +246,7 @@ const finished = async (hours, more, options) => {
   const taps = await Promise.all([act(job, "dispute", input), act(job, "dispute", input)]);
   check("the farmer disputes the acres, once even with two taps", taps.every((r) => r.status === 200 && r.data.stage === "disputed" && r.data.dispute.about === "acres" && r.data.dispute.note === input.note), taps.map((r) => r.data));
   check("what the operator recorded is kept", same((await card(job))?.area_covered_acres, 3));
-  check("test 8: a disputed job cannot be agreed on the operator's phone", is(await act(job, "agree"), 409, "JOB_DISPUTED"));
+  check("test 8: a disputed job cannot be agreed on the operator's phone", is(await act(job, "agree", { confirmed: true }), 409, "JOB_DISPUTED"));
   check("test 8: a disputed job cannot be billed", taps[0].status === 200 && (await billable(job)) === undefined);
 }
 {
@@ -306,7 +306,7 @@ const start = (job, as = operator, meter = job.meter) => act(job, "start", { hou
   const done = await act(job, "finish", work(job, 1));
   const busy = async (table) => (await one(`SELECT count(*)::int AS n FROM ${table} WHERE booking_id = $1 AND NOT is_cancelled AND ends_at > now() + interval '1 minute'`, [job.id])).n;
   check("finishing early frees the machine and the operator", done.status === 200 && (await busy("machine_schedule")) === 0 && (await busy("operator_schedule")) === 0, [done.data, await busy("machine_schedule"), await busy("operator_schedule")]);
-  check("the finished job can still be opened and agreed", (await act(job, "agree")).data?.stage === "agreed");
+  check("the finished job can still be opened and agreed", (await act(job, "agree", { confirmed: true })).data?.stage === "agreed");
 }
 // ---------- "get forgotten" ----------
 {
@@ -322,18 +322,17 @@ const start = (job, as = operator, meter = job.meter) => act(job, "start", { hou
   const job = await newJob({ service: "combine_harvester", machine: "CH-02", hours: 5, more: { estimatedQuantity: 10 } });
   await moveTo(job, 1);
   await start(job);
-  const { data: open } = await get(job);
-  const stop = await send(operator, "POST", `/api/jobs/${open.cardId}/breakdown`, { machineId: job.machineId, meterEnd: job.meter + 1, acresDone: 4, note: "The belt snapped" });
+  const stop = await send(operator, "POST", `/api/jobs/${job.id}/breakdown`, { machineId: job.machineId, meterEnd: job.meter + 1, acresDone: 4, note: "The belt snapped" });
   check("the harvester stops after 4 acres and 6 are left", stop.status === 200 && stop.data.acresLeft === 6 && stop.data.next !== null, stop.data);
-  check("the farmer cannot agree before there is a photo", is(await act(job, "agree"), 409, "PHOTO_NEEDED"));
+  check("the farmer cannot agree before there is a photo", is(await act(job, "agree", { confirmed: true }), 409, "PHOTO_NEEDED"));
   await act(job, "photos", photo());
-  check("then the farmer agrees to the 4 acres", (await act(job, "agree")).data?.stage === "agreed");
+  check("then the farmer agrees to the 4 acres", (await act(job, "agree", { confirmed: true })).data?.stage === "agreed");
   check("a split harvest waits for its last part before the straw reaper", (await straw(job)).length === 0);
   const waiting = await newJob({ service: "combine_harvester", machine: "CH-01", hours: 1, more: { estimatedQuantity: 1 } });
   await q("UPDATE machine SET status = 'under_repair' WHERE code = 'CH-01'");
   check("a broken machine cannot start the next farmer's job", is(await start(waiting), 409, "MACHINE_BROKEN"), (await get(waiting)).data);
   await q("UPDATE machine SET status = 'available' WHERE code = 'CH-01'");
-  await q("UPDATE job_card SET ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
+  await q("UPDATE job_card SET started_at = least(started_at, now() - interval '1 hour'), ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
 
   const next = { id: stop.data.nextBookingId };
   const { phone } = await one("SELECT u.phone FROM operator_schedule os JOIN app_user u ON u.id = os.operator_id WHERE os.booking_id = $1 AND NOT os.is_cancelled", [next.id]);
@@ -342,7 +341,7 @@ const start = (job, as = operator, meter = job.meter) => act(job, "start", { hou
   await start(next, driver, meter);
   await act(next, "photos", photo(), driver);
   await act(next, "finish", { hourMeterEnd: meter + 3, acres: 6 }, driver);
-  await act(next, "agree", {}, driver);
+  await act(next, "agree", { confirmed: true }, driver);
   check("after the last part there is one straw reaper request", (await straw(job)).length + (await straw(next)).length === 1);
   const parts = [await billable(job), await billable(next)];
   check("test 6: the 4 and 6 acres come to 20,000 rupees", same(parts[0]?.billable_amount, 8000) && same(parts[1]?.billable_amount, 12000), parts);
@@ -353,10 +352,9 @@ const start = (job, as = operator, meter = job.meter) => act(job, "start", { hou
   const job = await newJob({ service: "combine_harvester", machine: "CH-02", hours: 5, more: { estimatedQuantity: 10 } });
   await moveTo(job, 1);
   await start(job);
-  const { data: open } = await get(job);
-  const stop = await send(operator, "POST", `/api/jobs/${open.cardId}/breakdown`, { machineId: job.machineId, meterEnd: job.meter + 1, acresDone: 4, note: "The belt snapped" });
+  const stop = await send(operator, "POST", `/api/jobs/${job.id}/breakdown`, { machineId: job.machineId, meterEnd: job.meter + 1, acresDone: 4, note: "The belt snapped" });
   await act(job, "photos", photo());
-  await act(job, "agree");
+  await act(job, "agree", { confirmed: true });
   const before = (await straw(job)).length;
   const cancelled = await send(staff, "POST", `/api/bookings/${stop.data?.nextBookingId}/cancel`, { reason: "A neighbour cut the rest" });
   check("when the rest of a split harvest is cancelled, the straw reaper is offered", cancelled.status === 200 && before === 0 && (await straw(job)).length === 1, [stop.data, cancelled.data, before]);
@@ -383,7 +381,7 @@ const start = (job, as = operator, meter = job.meter) => act(job, "start", { hou
     await q("UPDATE job_card SET started_at = started_at - interval '30 days', ended_at = ended_at - interval '30 days' WHERE operator_id = $1 OR machine_id = (SELECT id FROM machine WHERE code = 'TR-06')", [operatorId]);
     await q("SET session_replication_role = DEFAULT");
   };
-  await q("UPDATE job_card SET ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
+  await q("UPDATE job_card SET started_at = least(started_at, now() - interval '1 hour'), ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
   await cleared();
   const job = await newJob({ machine: "TR-06" });
   const begun = await late(job, "start", { hourMeterStart: job.meter }, 6 * HOUR);
@@ -409,7 +407,7 @@ const start = (job, as = operator, meter = job.meter) => act(job, "start", { hou
   const { data: open } = await get(old);
   check("the job carries what the breakdown form needs", open.stop?.acres > 0 && open.stop.machines[0]?.id === old.machineId, open.stop);
   for (const wrong of ["-50", "soon", ""]) {
-    await q("UPDATE job_card SET ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
+    await q("UPDATE job_card SET started_at = least(started_at, now() - interval '1 hour'), ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
     const now = await newJob({ machine: "TR-06" });
     await late(now, "start", { hourMeterStart: now.meter }, wrong);
     check(`a strange delay (${JSON.stringify(wrong)}) means now`, near(await hoursAgo(now, "started_at"), 0), await card(now));

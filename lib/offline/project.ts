@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api-client";
-import type { Job, JobDispute, JobFinish, JobFuel, JobStage, StopJob } from "@/shared/schemas/jobs";
+import { FUEL_METER_SLIP, type Job, type JobDispute, type JobFinish, type JobFuel, type JobStage, type StopJob } from "@/shared/schemas/jobs";
 
 // What a job looks like once the work saved on this phone is counted in. The server still checks everything when it
 // arrives: this only shows the operator the right next step, and catches typing slips while they are at the field.
@@ -80,6 +80,7 @@ export function checkEntry(job: Job, action: Action, body: unknown, otherJobRunn
   if (action === "fuel") {
     const meter = Number((body as JobFuel).hourMeter);
     if (meter < Number(job.hourMeterStart)) refuse("METER_ORDER", { hourMeter: "jobs.errors.meterOrder" });
+    if (meter > Number(job.hourMeterEnd ?? job.hourMeterStart) + FUEL_METER_SLIP) refuse("METER_TOO_HIGH", { hourMeter: "jobs.errors.meterTooHigh" });
   }
   if (action === "finish") {
     const work = body as JobFinish;

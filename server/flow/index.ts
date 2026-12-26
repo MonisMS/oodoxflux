@@ -29,7 +29,7 @@ const ORDER = [
   "call", "missed_call", "whatsapp_voice", "walk_in", "group", "system_followup", "direct", "short",
   "booked", "open", "declined", "paid", "owed", "worked", "driving", "in_service", "broken", "idle",
   "billed", "to_bill", "check", "disputed", "working", "scheduled", "queued", "cancelled", "called_back", "new",
-  "diesel", "emi", "pay", "repairs", "other", "left", "cash", "upi", "bank_transfer", "not_due", "late",
+  "diesel", "pay", "repairs", "other", "left", "cash", "upi", "bank_transfer", "not_due", "late",
 ];
 
 const onDay = (at: ReturnType<typeof sql>) => sql`(${at} AT TIME ZONE 'Asia/Kolkata')::date`;
@@ -133,8 +133,8 @@ async function money(db: Db, { from, to }: Span, filter: FlowFilter): Promise<Ma
       sql`SELECT 'f' || fl.id AS key, 'diesel' AS box, fl.amount::text AS amount, m.code AS title, ${none}, trim_scale(fl.litres)::text || ' L' AS note, ${onDay(sql`fl.filled_at`)}::text AS day, NULL::bigint AS "farmerId"
           FROM fuel_log fl JOIN machine m ON m.id = fl.machine_id WHERE ${within(onDay(sql`fl.filled_at`))} AND ${type}
           UNION ALL
-          SELECT 'e' || e.id, CASE e.category WHEN 'loan_emi' THEN 'emi' WHEN 'repair' THEN 'repairs' ELSE 'other' END, e.amount::text, coalesce(m.code, ''), ${none}, e.note, e.spent_on::text, NULL
-          FROM expense e LEFT JOIN machine m ON m.id = e.machine_id WHERE ${within(sql`e.spent_on`)} AND ${type}
+          SELECT 'e' || e.id, CASE e.category WHEN 'repair' THEN 'repairs' ELSE 'other' END, e.amount::text, coalesce(m.code, ''), ${none}, e.note, e.spent_on::text, NULL
+          FROM expense e LEFT JOIN machine m ON m.id = e.machine_id WHERE e.category <> 'loan_emi' AND ${within(sql`e.spent_on`)} AND ${type}
           UNION ALL
           SELECT 'r' || me.id, 'repairs', cost.amount::text, m.code, ${none}, me.description, ${onDay(sql`me.reported_at`)}::text, NULL
           FROM maintenance_event me JOIN machine m ON m.id = me.machine_id
@@ -150,7 +150,7 @@ async function money(db: Db, { from, to }: Span, filter: FlowFilter): Promise<Ma
   });
   const facts = [
     ...income.map((row) => fact(row, 0, [row.box, "billed"], `/office/khata/${row.farmerId}`)),
-    ...costs.map((row) => fact(row, 1, ["billed", row.box], row.box === "pay" || row.box === "emi" ? "/owner/rates" : row.box === "repairs" ? "/office/machines" : "/owner")),
+    ...costs.map((row) => fact(row, 1, ["billed", row.box], row.box === "pay" ? "/owner/rates" : row.box === "repairs" ? "/office/machines" : "/owner")),
   ];
   // Both sides must match: what is left goes out on the right, and a loss comes in on the left.
   const left = facts.reduce((sum, { at, value }) => sum + (at === 0 ? value : -value), 0);

@@ -111,9 +111,9 @@ export async function createGroup(tx: Tx, input: GroupCreateInput, actor: Actor)
 
 /** Marks the sarpanch's request as booked and returns when it came, so typing it in later costs the families no place. */
 async function takeGroupRequest(tx: Tx, requestId: number, groupId: number, actor: Actor) {
-  const [request] = await rows<{ status: string; channel: string; farmer_group_id: number | null; received_at: string }>(
+  const [request] = await rows<{ status: string; channel: string; farmer_group_id: number | null; received_at: string; caller_phone: string | null }>(
     tx,
-    sql`SELECT status, channel, farmer_group_id, received_at FROM booking_request WHERE id = ${requestId} FOR UPDATE`,
+    sql`SELECT status, channel, farmer_group_id, received_at, caller_phone FROM booking_request WHERE id = ${requestId} FOR UPDATE`,
   );
   if (!request) throw new AppError(404, "NOT_FOUND", "That request does not exist.");
   if (request.status === "booked" || request.status === "declined")
@@ -122,7 +122,7 @@ async function takeGroupRequest(tx: Tx, requestId: number, groupId: number, acto
     throw new AppError(409, "REQUEST_OF_OTHER_GROUP", "That request did not come from this group.");
   await tx.execute(sql`UPDATE booking_request
     SET status = 'booked', farmer_group_id = ${groupId}, handled_by = ${actor.id}, handled_at = now() WHERE id = ${requestId}`);
-  return { requestId, receivedAt: request.received_at };
+  return { requestId, receivedAt: request.received_at, callerPhone: request.caller_phone };
 }
 
 /**
@@ -205,6 +205,8 @@ export async function bookGroup(
           toolKind: row.toolKind,
           preferredDate: input.preferredDate,
           estimatedQuantity: row.estimatedQuantity,
+          bookedByName: input.bookedByName,
+          bookedByPhone: input.bookedByPhone ?? (input.bookedByName ? request?.callerPhone ?? undefined : undefined),
         },
         actor,
         firstAsked ? { requestId: request?.requestId ?? null, receivedAt: firstAsked } : undefined,

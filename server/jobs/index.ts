@@ -6,14 +6,12 @@ import { audit } from "../scheduling/bookings";
 import { lockSchedule } from "../scheduling/calendar";
 import { JOB_ACRES } from "../scheduling/stop-job";
 import type { User } from "../auth/session";
-import type { Job, JobDispute, JobFinish, JobFuel, JobStage, JobSummary } from "@/shared/schemas/jobs";
+import { FUEL_METER_SLIP, type Job, type JobDispute, type JobFinish, type JobFuel, type JobStage, type JobSummary } from "@/shared/schemas/jobs";
 
 // A job is one booking on an operator's day. Its record is the booking's job_card, made when the operator starts.
 // Repeating an action that is already done returns the job as it is, so a second tap or a resend is safe.
 
 export const MAX_PHOTOS = 10;
-/** No fill is this many engine hours past the job's last reading. More is a typing slip. */
-const FUEL_METER_SLIP = 24;
 const notFound = () => new AppError(404, "NOT_FOUND", "Not found.");
 
 const stage = sql`CASE WHEN jc.id IS NULL THEN 'scheduled' WHEN jc.ended_at IS NULL THEN 'started'
@@ -199,8 +197,20 @@ export async function addFuel(tx: Tx, id: number, fill: JobFuel, user: User, ago
   if (Number(fill.hourMeter) < Number(job.hourMeterStart))
     throw new AppError(400, "METER_ORDER", "The meter cannot be lower than at the start.", { hourMeter: "jobs.errors.meterOrder" });
   if (Number(fill.hourMeter) > Number(job.hourMeterEnd ?? job.hourMeterStart) + FUEL_METER_SLIP)
-    throw new AppError(400, "METER_TOO_HIGH", "That reading is too high for this job. Check the meter.", { hourMeter: "jobs.errors.meterStart" });
-  // The same litres, cost and meter reading on one job is a second tap, not a second fill.
+    throw new AppError(400, "METER_TOO_HIGH", "That reading is too high for this job. Check the meter.", { hourMeter: "jobs.errors.meterTooHigh" });
+  if (fill.key) {
+    const [seen] = await rows(
+      tx,
+      sql`SELECT 1 FROM audit_log WHERE action = 'fuel.logged' AND entity = 'booking' AND entity_id = ${id} AND details->>'key' = ${fill.key}`,
+    );
+    if (seen) return getJob(tx, id, user);
+    await tx.execute(sql`INSERT INTO fuel_log (machine_id, job_card_id, litres, amount, engine_hours_at_fill, filled_by, filled_at)
+      SELECT jc.machine_id, jc.id, ${fill.litres}::numeric, ${fill.amount}::numeric, ${fill.hourMeter}::numeric, ${user.id}, now() - make_interval(secs => ${ago})
+      FROM job_card jc WHERE jc.booking_id = ${id}`);
+    await audit(tx, user, "fuel.logged", "booking", id, { key: fill.key, litres: fill.litres, amount: fill.amount, hourMeter: fill.hourMeter });
+    return getJob(tx, id, user);
+  }
+  // Without a key, the same litres, cost and meter reading on one job is a second tap, not a second fill.
   await tx.execute(sql`INSERT INTO fuel_log (machine_id, job_card_id, litres, amount, engine_hours_at_fill, filled_by, filled_at)
     SELECT jc.machine_id, jc.id, ${fill.litres}::numeric, ${fill.amount}::numeric, ${fill.hourMeter}::numeric, ${user.id}, now() - make_interval(secs => ${ago})
     FROM job_card jc WHERE jc.booking_id = ${id} AND NOT EXISTS (
@@ -286,22 +296,39 @@ export function mustBeFinished(job: Job) {
 }
 
 /** The yes itself, from the farmer or from staff for them. A harvest is then offered a straw reaper. */
-export async function confirmWork(tx: Tx, job: Job, user: Who, how: { on: "operator_phone" | "farmer_phone" | "office"; reason?: string }): Promise<Job> {
+export async function confirmWork(
+  tx: Tx,
+  job: Job,
+  user: Who,
+  how: { on: "operator_phone" | "farmer_phone" | "office"; reason?: string; signaturePath?: string },
+): Promise<Job> {
   // A job stopped by a breakdown ends before its photo is taken.
   if (job.photos.length === 0) throw new AppError(409, "PHOTO_NEEDED", "Add a photo of the finished field first.");
-  await tx.execute(sql`UPDATE job_card SET farmer_confirmed_at = now() WHERE booking_id = ${job.id}`);
-  await audit(tx, actorOf(user), "job.agreed", "booking", job.id, how);
+  const method = how.on === "office" ? "office" : how.signaturePath ? "signature" : "checkbox";
+  await tx.execute(sql`UPDATE job_card SET farmer_confirmed_at = now(), farmer_confirm_method = ${method}, farmer_signature_path = ${how.signaturePath ?? null}
+    WHERE booking_id = ${job.id}`);
+  await audit(tx, actorOf(user), "job.agreed", "booking", job.id, { on: how.on, method, ...(how.reason && { reason: how.reason }) });
   await createStrawReaperRequest(tx, job.id, actorOf(user));
   return getJob(tx, job.id, user);
 }
 
+/** Looks before a signature is saved as a file. False when the farmer has agreed already. */
+export async function checkAgreeAllowed(db: Db, id: number, user: User): Promise<boolean> {
+  const job = await getJob(db, id, user);
+  mustBeFinished(job);
+  if (job.stage === "agreed") return false;
+  if (job.stage === "disputed") throw new AppError(409, "JOB_DISPUTED", "The farmer disputed this job. The office will settle it.");
+  if (job.photos.length === 0) throw new AppError(409, "PHOTO_NEEDED", "Add a photo of the finished field first.");
+  return true;
+}
+
 /** The farmer agrees on the operator's phone, or on their own. From here the job can be billed. */
-export async function agreeJob(tx: Tx, id: number, user: Who): Promise<Job> {
+export async function agreeJob(tx: Tx, id: number, user: Who, signaturePath?: string): Promise<Job> {
   const job = await lockJob(tx, id, user);
   mustBeFinished(job);
   if (job.stage === "agreed") return job;
   if (job.stage === "disputed") throw new AppError(409, "JOB_DISPUTED", "The farmer disputed this job. The office will settle it.");
-  return confirmWork(tx, job, user, { on: "farmerId" in user ? "farmer_phone" : "operator_phone" });
+  return confirmWork(tx, job, user, { on: "farmerId" in user ? "farmer_phone" : "operator_phone", signaturePath });
 }
 
 /** The farmer does not agree. The record stays as it is, and the office settles it before any bill. */

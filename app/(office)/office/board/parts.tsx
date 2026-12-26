@@ -22,11 +22,12 @@ export function useBoardAction() {
   const queries = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  async function run(work: () => Promise<unknown>): Promise<boolean> {
+  async function run<T = unknown>(work: () => Promise<T>, onResult?: (value: T) => void): Promise<boolean> {
     setBusy(true);
     setProblem("");
     try {
-      await work();
+      const value = await work();
+      onResult?.(value);
       return true;
     } catch (error) {
       setProblem(errorText(error));
@@ -42,7 +43,7 @@ export function useBoardAction() {
 
 /** Moving someone up and cancelling both need a written reason. */
 export function ReasonForm({ help, button, path, body, onDone, onClose }: {
-  help: string; button: string; path: string; body?: Record<string, unknown>; onDone: () => void; onClose: () => void;
+  help: string; button: string; path: string; body?: Record<string, unknown>; onDone: (result?: unknown) => void; onClose: () => void;
 }) {
   const { t } = useTranslation();
   const { busy, problem, setProblem, run } = useBoardAction();
@@ -50,7 +51,8 @@ export function ReasonForm({ help, button, path, body, onDone, onClose }: {
     event.preventDefault();
     const reason = String(new FormData(event.currentTarget).get("reason")).trim();
     if (reason.length < 5) return setProblem(t("board.reasonNeeded"));
-    if (await run(() => call(path, { body: { ...body, reason } }))) onDone();
+    let answer: unknown;
+    if (await run(() => call(path, { body: { ...body, reason } }), (value) => { answer = value; })) onDone(answer);
   }
   return (
     <form className="grid gap-4" noValidate onSubmit={(event) => void send(event)}>

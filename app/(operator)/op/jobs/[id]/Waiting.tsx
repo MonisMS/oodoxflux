@@ -62,17 +62,17 @@ function Refused({ entry }: { entry: Entry }) {
   }
   const errorOf = (name: string) => {
     const key = errors[name] ?? fields[name];
-    return key && t(key.startsWith("jobs.") || key.startsWith("stop.") ? key : `stop.err.${name}`, key);
+    return key && t(key.startsWith("jobs.") || key.startsWith("stop.") || key.startsWith("khata.") ? key : `stop.err.${name}`, key);
   };
   return (
     <Panel title={`${t(`offline.step.${entry.action}`)} · ${hours(entry.doneAt)}`}>
       <Problem text={`${t("offline.notTaken")} ${t(`api.${code}`, message)}`} />
-      <form className="grid gap-4" noValidate onSubmit={send}>
+      {entry.action === "agree" ? <p className="text-[1.0625rem] text-muted">{t("offline.agreeRefused")}</p> : <form className="grid gap-4" noValidate onSubmit={send}>
         {labels.map(([name, label]) => (
           <Field key={name} name={name} inputMode="decimal" label={t(label)} defaultValue={String(body[name] ?? "")} error={errorOf(name)} />
         ))}
         <button type="submit" className={next} disabled={busy}>{t(busy ? "auth.wait" : "offline.sendAgain")}</button>
-      </form>
+      </form>}
       <p className="text-[1.0625rem] text-muted">{t("offline.callOffice")}</p>
       <button type="button" className={`${other} text-danger!`} disabled={busy} onClick={() => (sure ? void run(() => discard(entry)) : setSure(true))}>
         {sure ? t("offline.removeSure", { count: removedWith(entry).length }) : t("offline.remove")}

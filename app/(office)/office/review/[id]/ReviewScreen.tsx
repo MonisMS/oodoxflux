@@ -132,8 +132,11 @@ function SettleForm({ data }: { data: ReviewJob }) {
   const minutes = Number(stuck) || 0;
   const changed = Number(acres) !== Number(job.acres) || Number(meterEnd) !== Number(job.hourMeterEnd) || minutes !== (job.stuckMinutes ?? 0)
     || (minutes > 0 && (stuckReason.trim() !== (job.stuckReason ?? "") || engineOn !== job.stuckEngineOn));
+  const validAcres = /^\d{1,7}(\.\d{1,2})?$/.test(acres.trim());
+  const validMeter = /^\d{1,7}(\.\d)?$/.test(meterEnd.trim());
+  const validPreview = validAcres && validMeter && Number.isFinite(minutes) && minutes >= 0;
   const before = workAmount(recordOf(data)).amount;
-  const after = workAmount({ ...recordOf(data), meterEnd, acres, stuckMinutes: minutes, stuckEngineOn: engineOn ?? true }).amount;
+  const after = validPreview ? workAmount({ ...recordOf(data), meterEnd, acres, stuckMinutes: minutes, stuckEngineOn: engineOn ?? true }).amount : NaN;
   const disputed = data.state === "disputed";
   function save(event: FormEvent) {
     event.preventDefault();

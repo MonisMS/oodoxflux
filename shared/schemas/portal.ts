@@ -43,6 +43,9 @@ export interface PortalBooking {
   /** The rest of a field where the machine broke down, and the part before it. */
   isRest: boolean;
   hasRest: boolean;
+  cancelReason: string | null;
+  /** Of the finished field. */
+  photoIds: number[];
 }
 
 export interface PortalInvoiceLine {

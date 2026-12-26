@@ -9,7 +9,7 @@ import { PayByUpi } from "@/components/PayByUpi";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
-import { rupees } from "@/shared/money";
+import { fromPaise, rupees, toPaise } from "@/shared/money";
 import { PAYMENT_METHODS, paymentSchema, voidSchema, type BillJob, type FarmerKhata, type Invoice, type KhataPayment, type PaymentMethod } from "@/shared/schemas/billing";
 import type { UpiAccount } from "@/shared/upi";
 import { Day, Problem, useErrorText, useKhataAction } from "../parts";
@@ -105,7 +105,7 @@ function JobsToBill({ farmerId, jobs }: { farmerId: number; jobs: BillJob[] }) {
   const hindi = i18n.language === "hi";
   const keyOf = (job: BillJob) => job.parts[0]!.bookingId;
   const chosen = jobs.filter((job) => job.ready && !left.includes(keyOf(job)));
-  const total = chosen.reduce((sum, job) => sum + Math.round(Number(job.total) * 100), 0) / 100;
+  const total = fromPaise(chosen.reduce((sum, job) => sum + toPaise(job.total), BigInt(0)));
   const make = () =>
     run(() => call("/api/invoices", { body: { farmerId, jobCardIds: chosen.flatMap((job) => job.parts.filter((part) => part.invoiceId === null).map((part) => part.jobCardId)) } }));
   return (

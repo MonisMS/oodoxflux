@@ -44,7 +44,8 @@ export function PaySection() {
           <Paged rows={pay.data.rows}>{(page) => (
             <table className="data">
               <thead><tr><th>{t("portal.operator")}</th><th>{t("rates.hoursWage")}</th><th className="num">{t("bill.amount")}</th><th className="md:w-1/4" /></tr></thead>
-              <tbody>{page.map((row) => <Operator key={`${row.operatorId}-${pay.data.range.from}-${pay.data.range.to}`} row={row} range={pay.data.range} stale={pay.isPlaceholderData} />)}</tbody>
+              <tbody>{page.map((row) => <Operator key={`${row.operatorId}-${pay.data.range.from}-${pay.data.range.to}`} row={row} range={pay.data.range} stale={pay.isPlaceholderData}
+                onSelectRange={(from) => setChosen({ from, to: maxTo < from ? from : maxTo })} />)}</tbody>
             </table>
           )}</Paged>
         ))}
@@ -63,20 +64,23 @@ export function PaySection() {
   );
 }
 
-function Operator({ row, range, stale }: { row: PayRow; range: PayRange; stale: boolean }) {
+function Operator({ row, range, stale, onSelectRange }: { row: PayRow; range: PayRange; stale: boolean; onSelectRange: (from: string) => void }) {
   const { t } = useTranslation();
   const { busy, problem, run, errorOf } = useAction(KEY);
   const toError = errorOf("to");
   return (
     <tr>
       <td className="font-medium">{row.name}</td>
-      <td className="text-muted">{t("rates.sum", { hours: row.hours, wage: rupees(row.wage) })}</td>
+      <td className="text-muted">{t("rates.sum", { hours: row.hours, wage: rupees(row.wage) })}<span className="block text-sm">{t("rates.meterStuck", { meter: row.meterHours, stuck: row.stuckMinutes })}</span></td>
       <td className="num end font-semibold">{rupees(row.amount)}</td>
       <td className="num">
         {row.state === "ready" ? (
           <button type="button" className={rowButton} disabled={busy || stale || row.hours <= 0}
             onClick={() => window.confirm(t("rates.sure", { amount: rupees(row.amount), name: row.name })) && void run(() => call("/api/pay", { body: { operatorId: row.operatorId, ...range, amount: row.amount } }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>
         ) : <span className="text-sm text-muted">{t(`rates.payState.${row.state}`)}</span>}
+        {row.state === "paid" && row.firstUnpaid && (
+          <button type="button" className={rowButton} onClick={() => onSelectRange(row.firstUnpaid!)}>{t("rates.fromUnpaid")}</button>
+        )}
         <Problem text={problem ?? toError} />
       </td>
     </tr>

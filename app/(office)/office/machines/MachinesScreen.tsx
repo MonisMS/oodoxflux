@@ -1,6 +1,7 @@
 "use client";
 import { Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
@@ -159,6 +160,12 @@ function Broken({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
       <p className="min-w-52 flex-1">
         <span className="font-semibold">{machine.code}</span> · {machineType(t, machine.type)}
         {machine.problem && <span className="block text-ink">{machine.problem.note} · <When at={machine.problem.reportedAt} /></span>}
+        {machine.laterJobs > 0 && (
+          <span className="block font-medium text-danger">
+            {t("machines.laterJobs", { count: machine.laterJobs })}{" "}
+            <Link href="/office/replan" className="underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-2">{t("machines.moveLater")}</Link>
+          </span>
+        )}
       </p>
       <button type="button" className={ui.secondary} aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("machines.repaired")}</button>
       <Sheet title={`${t("machines.repaired")}: ${machine.code}`} note={machine.problem?.note} open={open} onClose={() => setOpen(false)}>
@@ -198,7 +205,9 @@ function Engine({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
         {machine.plan && (
           <span className="mt-1 block text-sm">
             {t("machines.planned")} <When at={machine.plan.startsAt} />{" "}
-            <button type="button" className="font-semibold text-brand-700 hover:underline pointer-coarse:min-h-11" disabled={busy} onClick={() => void run(() => call(`/api/machines/${machine.id}/service-plan`, { method: "DELETE" }))}>{t("machines.cancelPlan")}</button>
+            {machine.plan.canCancel
+              ? <button type="button" className="font-semibold text-brand-700 hover:underline pointer-coarse:min-h-11" disabled={busy} onClick={() => void run(() => call(`/api/machines/${machine.id}/service-plan`, { method: "DELETE" }))}>{t("machines.cancelPlan")}</button>
+              : <span className="text-muted">({t("machines.inProgress")})</span>}
           </span>
         )}
         <Problem text={problem} />

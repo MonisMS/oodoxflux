@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { CalendarDate } from "@/components/CalendarDate";
 import { Badge, Empty, Section, Stats, type Tone, Paged } from "@/components/kit";
 import { PayByUpi } from "@/components/PayByUpi";
+import { JobPhotos } from "@/components/JobPhotos";
 import { Progress } from "@/components/Progress";
 import { When } from "@/components/When";
 import { ui } from "@/lib/ui";
@@ -48,7 +49,7 @@ export function FarmerPortalContent({ data, token, farmerId, upi, online }: { da
                 {b.queuePosition && <span className="block font-medium">{t("portal.queuePos", { pos: b.queuePosition })}</span>}
               </p>
             )}
-            <Progress steps={b.steps} />
+            {b.status === "cancelled" ? b.cancelReason && <p>{t("portal.cancelReason", { reason: b.cancelReason })}</p> : <Progress steps={b.steps} />}
             {b.answer && <p className={`font-medium ${b.answer === "disputed" ? "text-gold-700" : ""}`}>{t(`portal.steps.notes.${b.answer}`)}</p>}
             {b.status === "queued" && !b.waitingForRain && <p>{t("portal.steps.notes.received")}</p>}
             {b.isRest && <p>{t("portal.steps.isRest")}</p>}
@@ -59,6 +60,13 @@ export function FarmerPortalContent({ data, token, farmerId, upi, online }: { da
               {b.areaAcres ? `(${formatAcres(b.areaAcres)} ${t("farmers.units.acre")}) ` : ""}
               {(hindi && b.villageNameHi) || b.villageName} · {b.bookingCode}
             </p>
+            {/* The ones still to be checked show their photos above, beside the yes and no. */}
+            {b.photoIds.length > 0 && b.answer !== "waiting" && b.answer !== "disputed" && (
+              <details className="live-only">
+                <summary className="min-h-11 py-2.5 font-medium text-brand-700">{t("portal.fieldPhoto")}</summary>
+                <JobPhotos photos={b.photoIds.map((id) => ({ id, url: `/api/f/${encodeURIComponent(token)}/jobs/${b.id}/photos/${id}` }))} />
+              </details>
+            )}
             {b.operatorName && (
               <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <span>{t("portal.operator")}: {b.operatorName}</span>
@@ -162,7 +170,7 @@ export function FarmerPortalContent({ data, token, farmerId, upi, online }: { da
                             </li>
                           ))}
                         </ul>
-                        <p className="pb-2 text-sm text-muted">{inv.taxNote}</p>
+                        <p className="pb-2 text-sm text-muted">{t("khata.bill.noGst")}</p>
                       </details>
                       <Link href={`/f/${token}/bill/${inv.id}`} className={`${ui.ghost}`}>
                         <Printer aria-hidden className="size-4" /> {t("bill.print")}

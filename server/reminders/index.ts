@@ -24,7 +24,7 @@ const billKey = (farmer: ReturnType<typeof sql>) => sql`'dues-reminder:farmer:' 
 const toolKey = (checkout: ReturnType<typeof sql>) => sql`'tool-overdue:checkout:' || ${checkout} || ':'`;
 const remindedLately = (farmer: ReturnType<typeof sql>) => sql`EXISTS (SELECT 1 FROM notification_outbox o WHERE starts_with(o.dedupe_key, ${billKey(farmer)})
   AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date > ${today} - ${BILL_DAYS}::int)`;
-const remindedToday = (checkout: ReturnType<typeof sql>) => sql`EXISTS (SELECT 1 FROM notification_outbox o WHERE o.dedupe_key = ${toolKey(checkout)} || ${today})`;
+const remindToolWhere = sql`tc.returned_at IS NULL AND (now() AT TIME ZONE 'Asia/Kolkata')::date > (tc.due_back_at AT TIME ZONE 'Asia/Kolkata')::date`;
 
 /** Takes back a reminder that is not sent yet. Call it when a farmer pays or a bill is cancelled: its amount is now wrong. */
 export async function dropBillReminder(tx: Tx, farmerId: number): Promise<void> {
@@ -53,13 +53,15 @@ async function remindBill(tx: Tx, farmerId: number): Promise<boolean> {
   });
 }
 
+const remindedToday = (checkout: ReturnType<typeof sql>) => sql`EXISTS (SELECT 1 FROM notification_outbox o WHERE o.dedupe_key = ${toolKey(checkout)} || ${today})`;
+
 async function remindTool(tx: Tx, checkoutId: number): Promise<boolean> {
   await tx.execute(sql`SELECT 1 FROM tool_checkout WHERE id = ${checkoutId} FOR UPDATE`);
   const [late] = await rows<{ farmerId: number; kind: ToolKind; code: string; due: string; rate: string; day: string }>(
     tx,
     sql`SELECT tc.farmer_id AS "farmerId", t.kind, t.code, tc.due_back_at AS due, tc.daily_rate::text AS rate, ${today}::text AS day
         FROM tool_checkout tc JOIN tool t ON t.id = tc.tool_id
-        WHERE tc.id = ${checkoutId} AND tc.returned_at IS NULL AND tc.due_back_at < now() AND NOT ${remindedToday(sql`tc.id`)}`,
+        WHERE tc.id = ${checkoutId} AND ${remindToolWhere} AND NOT ${remindedToday(sql`tc.id`)}`,
   );
   if (!late) return false;
   await dropToolReminder(tx, checkoutId);
@@ -99,7 +101,7 @@ async function each(ids: number[], remind: (tx: Tx, id: number) => Promise<boole
 export async function sendReminders(): Promise<RemindersDone> {
   const db = getDb();
   const farmers = await rows<{ id: number }>(db, sql`SELECT fb.farmer_id AS id FROM ${lateBalance} AND NOT ${remindedLately(sql`fb.farmer_id`)} ORDER BY fb.balance_due DESC`);
-  const tools = await rows<{ id: number }>(db, sql`SELECT tc.id FROM tool_checkout tc WHERE tc.returned_at IS NULL AND tc.due_back_at < now() AND NOT ${remindedToday(sql`tc.id`)} ORDER BY tc.due_back_at`);
+  const tools = await rows<{ id: number }>(db, sql`SELECT tc.id FROM tool_checkout tc WHERE ${remindToolWhere} AND NOT ${remindedToday(sql`tc.id`)} ORDER BY tc.due_back_at`);
   const late = await each(tools.map((row) => row.id), remindTool);
   const bills = await each(farmers.map((row) => row.id), remindBill);
   return { bills: bills.added, tools: late.added, failed: bills.failed + late.failed };

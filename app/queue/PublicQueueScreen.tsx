@@ -23,6 +23,9 @@ export function PublicQueueScreen({ initialData }: { initialData: PublicQueueDat
     try {
       const next = await call<PublicQueueData>(`/api/public/queue?filter=${encodeURIComponent(key)}`);
       setData(next);
+      const url = new URL(window.location.href);
+      url.searchParams.set("filter", key);
+      window.history.replaceState(null, "", url.toString());
     } catch (err) {
       if (err instanceof ApiError) setError(err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message));
     } finally {
@@ -89,7 +92,7 @@ export function PublicQueueScreen({ initialData }: { initialData: PublicQueueDat
             </table>
           )}</Paged>
         )}
-        <p className="mt-6 max-w-2xl text-sm text-muted">{t("publicQueue.privacyNote")}</p>
+        <p className="mt-6 max-w-2xl text-sm text-muted">{t("publicQueue.privacyNote")} {t("publicQueue.updated")} <When at={data.updatedAt} />.</p>
       </main>
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Empty, Section, Segments, Sheet, Paged } from "@/components/kit";
+import { Empty, Notice, Section, Segments, Sheet, Paged } from "@/components/kit";
 import { ui } from "@/lib/ui";
 import type { QueueRow } from "@/shared/schemas/board";
 import { Day } from "../khata/parts";
@@ -17,6 +17,7 @@ export function WaitingList({ rows, onBooked, onPlanned }: { rows: QueueRow[]; o
   const name = useName();
   const [only, setOnly] = useState("");
   const [open, setOpen] = useState<{ id: number; what: "time" | "up" | "cancel" } | null>(null);
+  const [notice, setNotice] = useState("");
   const groups = new Map<string, QueueRow[]>();
   for (const row of rows) {
     const key = `${row.serviceId}-${row.toolKind ?? ""}`;
@@ -25,9 +26,10 @@ export function WaitingList({ rows, onBooked, onPlanned }: { rows: QueueRow[]; o
   const title = (row: QueueRow) => (row.toolKind ? t(`board.tool.${row.toolKind}`) : name(row.serviceName, row.serviceNameHi));
   const chosen = open && rows.find((row) => row.bookingId === open.id);
   const close = () => setOpen(null);
-  const ask = (row: QueueRow, what: "time" | "up" | "cancel") => () => setOpen({ id: row.bookingId, what });
+  const ask = (row: QueueRow, what: "time" | "up" | "cancel") => () => { setNotice(""); setOpen({ id: row.bookingId, what }); };
   return (
     <QueuePlan onSaved={onPlanned}>
+      {notice && <Notice role="status" tone="warn">{notice}</Notice>}
       {rows.length === 0 && <Empty>{t("board.queue.empty")}</Empty>}
       {groups.size > 1 && (
         <div>
@@ -93,12 +95,17 @@ export function WaitingList({ rows, onBooked, onPlanned }: { rows: QueueRow[]; o
           note={<>{chosen.farmerName}, {name(chosen.villageName, chosen.villageNameHi)} · {title(chosen)} · {t("board.queue.wants")} <Day day={chosen.preferredDate} /></>}
         >
           {open.what === "time" && (
-            <SlotForm bookingId={chosen.bookingId} serviceId={chosen.serviceId} villageId={chosen.villageId} day={chosen.preferredDate} hours={chosen.suggestedHours ?? 1} button={t("board.queue.save")}
+            <SlotForm bookingId={chosen.bookingId} serviceId={chosen.serviceId} villageId={chosen.villageId} crop={chosen.crop} day={chosen.preferredDate} hours={chosen.suggestedHours ?? 1} button={t("board.queue.save")}
               onDone={(day) => { close(); onBooked(day, chosen.farmerName); }} onClose={close} />
           )}
           {open.what === "up" && (
             <ReasonForm help={t("board.queue.upHelp", { name: chosen.farmerName })} button={t("board.queue.upSave")} path={`/api/bookings/${chosen.bookingId}/move-up`}
-              body={{ priority: Math.min(Math.max(...rows.filter((row) => row.serviceId === chosen.serviceId && row.toolKind === chosen.toolKind).map((row) => row.priority)) + 1, 9) }} onDone={close} onClose={close} />
+              body={{ priority: Math.min(Math.max(...rows.filter((row) => row.serviceId === chosen.serviceId && row.toolKind === chosen.toolKind).map((row) => row.priority)) + 1, 9) }}
+              onDone={(result) => {
+                const moved = result as { from: number; to: number };
+                close();
+                if (moved.from === moved.to) setNotice(t("board.queue.maxPriority", { position: moved.to }));
+              }} onClose={close} />
           )}
           {open.what === "cancel" && <ReasonForm help={t("board.cancelHelp")} button={t("board.cancelSave")} path={`/api/bookings/${chosen.bookingId}/cancel`} onDone={close} onClose={close} />}
         </Sheet>

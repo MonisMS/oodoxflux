@@ -139,9 +139,11 @@ const say = (token, id, answer) => send("POST", `/api/f/${token}/new-times/${id}
   const seen = await preview(event);
   const wanted = seen.data[0].new;
   const other = await book(day, "Rau", slot(day, 13, 2, { machineIds: wanted.machineIds, operatorId: wanted.operatorId }));
-  const theirs = await blocks(other.data.id);
+  // The drive to it may change when the job before it goes. Its work may not.
+  const work = () => q("SELECT machine_id, starts_at + make_interval(mins => travel_minutes::int) AS at, ends_at FROM machine_schedule WHERE booking_id = $1 AND NOT is_cancelled ORDER BY 1", [other.data.id]);
+  const theirs = await work();
   const done = await apply(event, itemsFrom(seen.data));
-  check("someone else's new booking is not overwritten", other.status === 200 && same(await blocks(other.data.id), theirs) && done.data.items[0].reason === "SLOT_TAKEN" && (await status(job.data.id)) === "queued", [other.data, done.data]);
+  check("someone else's new booking is not overwritten", other.status === 200 && same(await work(), theirs) && done.data.items[0].reason === "SLOT_TAKEN" && (await status(job.data.id)) === "queued", [other.data, done.data]);
   check("that farmer is told they are back in the queue", (await linkOf(job.data.id, "back_in_queue")).body.length > 0);
 }
 {

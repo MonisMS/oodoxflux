@@ -38,7 +38,7 @@ const act = (id, what, body = {}, more = {}) =>
   }).then(async (r) => ({ status: r.status, data: await r.json().catch(() => null) }));
 const photo = (n) => Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, n, n, n, 77, 0xff, 0xd9]);
 const me = Number((await one("SELECT id FROM app_user WHERE phone = '9000000030'")).id);
-await q("UPDATE job_card SET ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
+await q("UPDATE job_card SET started_at = least(started_at, now() - interval '1 hour'), ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
 const tractor = await machine("TR-04");
 const newJob = async () => {
   const booked = await book(nextDay(), "Rau");
@@ -156,7 +156,7 @@ check("the bill message is there in both languages", (await q("SELECT 1 FROM mes
   check("the plan says when the work is longer than a day", long?.fullHours === 20 && long.hours === 12, long);
 }
 {
-  await q("UPDATE job_card SET ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
+  await q("UPDATE job_card SET started_at = least(started_at, now() - interval '1 hour'), ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
   const id = await newJob();
   // The job was booked from 5 hours ago to 2 hours ago, and is still running.
   await q("UPDATE machine_schedule SET starts_at = now() - interval '5 hours', ends_at = now() - interval '2 hours', travel_minutes = 10 WHERE booking_id = $1", [id]);
@@ -173,7 +173,7 @@ check("the bill message is there in both languages", (await q("SELECT 1 FROM mes
   const day = (n) => new Date(Date.now() + 5.5 * 3_600_000 + n * 86_400_000).toISOString().slice(0, 10);
   const firstOn = `${day(0).slice(0, 7)}-05`;
   const added = await send("POST", "/api/loans", { machineId: tractor, lender: "Test bank", principal: "100000", emi: "5000", firstOn, lastOn: day(900) }, owner);
-  await q("UPDATE machine_loan SET starts_on = (starts_on - interval '4 months')::date WHERE id = $1", [added.data.id]);
+  await q("UPDATE machine_loan SET starts_on = (starts_on - interval '4 months')::date, first_tracked_due_on = (first_tracked_due_on - interval '4 months')::date WHERE id = $1", [added.data.id]);
   await q("UPDATE audit_log SET at = at - interval '4 months' WHERE action = 'loan.added' AND entity_id = $1", [added.data.id]);
   const due = async () => (await send("GET", "/api/rates", undefined, owner)).data.loans.find((loan) => loan.id === added.data.id)?.dueOn;
   const start = await due();

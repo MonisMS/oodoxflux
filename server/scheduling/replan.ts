@@ -26,6 +26,7 @@ interface Affected {
   service_name_hi: string | null;
   village_id: number;
   village_name: string;
+  village_name_hi: string | null;
   crop: string | null;
   starts_at: string;
   hours: number;
@@ -48,7 +49,7 @@ function findAffected(tx: Tx, event: ReplanEvent) {
   return rows<Affected & Record<string, unknown>>(
     tx,
     sql`SELECT j.id, j.farmer_id, fa.full_name AS farmer_name, fa.phone AS farmer_phone, j.rental_service_id AS service_id,
-               rs.code AS service_code, rs.name AS service_name, rs.name_hi AS service_name_hi, j.village_id, v.name AS village_name, j.crop,
+               rs.code AS service_code, rs.name AS service_name, rs.name_hi AS service_name_hi, j.village_id, v.name AS village_name, v.name_hi AS village_name_hi, j.crop,
                j.work_starts_at AS starts_at, (extract(epoch FROM j.ends_at - j.work_starts_at) / 3600)::float8 AS hours,
                j.machine_ids, j.machine_codes, os.operator_id, u.full_name AS operator_name
         FROM (
@@ -116,6 +117,9 @@ async function saveEvent(tx: Tx, event: ReplanEvent, actor: Actor, key: string |
           VALUES (${event.machineId}, 'breakdown', ${from}, ${event.endsAt}, ${event.note}) RETURNING id`,
     );
     machineBlock = block!.id;
+    if (Date.parse(from) <= Date.now()) {
+      await tx.execute(sql`UPDATE machine SET status = 'under_repair' WHERE id = ${event.machineId}`);
+    }
     if (!known) await tellMechanic(tx, { eventId: maintenance, machineId: event.machineId, code: machine.code, engineHours: machine.engine_hours, note: event.note, at: event.startsAt });
   }
   if (event.cause === "leave") {
@@ -279,7 +283,7 @@ async function findNewTimes(tx: Tx, event: ReplanEvent, affected: Affected[]): P
   const jobs: ReplanJob[] = [];
   for (const job of affected) {
     jobs.push({
-      bookingId: job.id, farmerName: job.farmer_name, farmerPhone: job.farmer_phone, villageName: job.village_name, serviceName: job.service_name, hours: job.hours,
+      bookingId: job.id, farmerName: job.farmer_name, farmerPhone: job.farmer_phone, villageName: job.village_name, villageNameHi: job.village_name_hi, serviceName: job.service_name, serviceNameHi: job.service_name_hi, hours: job.hours,
       old: { startsAt: new Date(job.starts_at).toISOString(), machines: job.machine_codes, operator: job.operator_name },
       new: await bookFirstFree(tx, search, job, new Date(job.starts_at)),
     });
@@ -384,7 +388,7 @@ export async function endReplan(tx: Tx, replanId: number, actor: Actor) {
   );
   if (!replan) throw new AppError(404, "NOT_FOUND", "That re-plan does not exist.");
   if (replan.over) throw new AppError(409, "ALREADY_ENDED", "This has already ended.");
-  await tx.execute(sql`UPDATE replan SET ended_at = now() WHERE id = ${replanId}`);
+  await tx.execute(sql`UPDATE replan SET ended_at = greatest(now(), starts_at) WHERE id = ${replanId}`);
   const cut = sql`SET is_cancelled = (starts_at >= now()), ends_at = CASE WHEN starts_at < now() THEN now() ELSE ends_at END`;
   if (replan.machine_block_id) await tx.execute(sql`UPDATE machine_schedule ${cut} WHERE id = ${replan.machine_block_id}`);
   if (replan.operator_block_id) await tx.execute(sql`UPDATE operator_schedule ${cut} WHERE id = ${replan.operator_block_id}`);
@@ -423,7 +427,7 @@ export function recentReplans(db: Db) {
                                           'reason', CASE WHEN i.answer = 'waiting' AND ${CURRENT} IS DISTINCT FROM i.new_starts_at THEN 'REPLACED' ELSE i.reason END) ORDER BY i.id)
                          FROM replan_item i JOIN booking b ON b.id = i.booking_id JOIN farmer f ON f.id = b.farmer_id WHERE i.replan_id = r.id), '[]') AS items
         FROM replan r LEFT JOIN machine m ON m.id = r.machine_id LEFT JOIN app_user u ON u.id = r.operator_id
-        ORDER BY r.id DESC LIMIT 10`,
+        ORDER BY (r.ended_at IS NULL AND r.ends_at > now()) DESC, r.id DESC LIMIT 20`,
   );
 }
 

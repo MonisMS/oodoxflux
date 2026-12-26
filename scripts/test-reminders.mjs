@@ -16,7 +16,7 @@ check("operators and visitors cannot send reminders", (await send("POST", "/api/
 check("the timer refuses strangers", (await Promise.all([undefined, "Bearer ", "Bearer undefined", "Bearer wrong-secret-wrong-secret"].map(cron))).every((r) => r.status === 401));
 
 // ---------- Who gets one ----------
-const demoTools = await q("SELECT id FROM tool_checkout WHERE returned_at IS NULL AND due_back_at < now()");
+const demoTools = await q(`SELECT id FROM tool_checkout WHERE returned_at IS NULL AND ${day} > (due_back_at AT TIME ZONE 'Asia/Kolkata')::date`);
 await q("DELETE FROM notification_outbox WHERE template_code = 'tool_overdue'");
 const [paidOff, ...owing] = await q(late);
 await pay(paidOff.id, Number(paidOff.due));
@@ -34,6 +34,9 @@ check("it has the right amount and no blanks", message.body.includes(`₹${Numbe
 const [tool] = await tools(demoTools[0].id);
 check("a tool reminder has its name, date and daily price", /\(\S+\)/.test(tool.body) && tool.body.includes("₹300") && !/[{}]|undefined|Invalid/.test(tool.body), tool);
 check("again today adds nothing", JSON.stringify((await run()).data) === JSON.stringify({ bills: 0, tools: 0, failed: 0 }));
+
+const lists = await Promise.all(["sent", "failed"].map((status) => send("GET", `/api/messages?status=${status}`)));
+check("the lists of sent and failed messages open", lists.every((r) => r.status === 200 && Array.isArray(r.data)) && lists[0].data.length > 0, lists.map((r) => [r.status, r.data.length ?? r.data]));
 
 // ---------- After a payment or a return ----------
 await pay(first.id, Number(first.due));

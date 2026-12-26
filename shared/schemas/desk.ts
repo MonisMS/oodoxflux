@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Spoken } from "../spoken";
-import { bookingCreateSchema, idSchema } from "./bookings";
+import { BOOKED_BY_NAME_REQUIRED, bookingFields, bookingCreateSchema, requireBookedByName, idSchema } from "./bookings";
 import { farmerCreateSchema, fieldCreateSchema } from "./farmers";
 import { requestCreateSchema } from "./requests";
 
@@ -59,7 +59,7 @@ export const priceSchema = z.object({ serviceId: idSchema, farmerId: idSchema.op
 export const DESK_CHANNELS = ["call", "whatsapp_voice", "walk_in"] as const;
 
 /** Everything staff fill in for one booking. A new farmer and a new field are saved in the same step. */
-export const deskBookingSchema = bookingCreateSchema
+export const deskBookingSchema = bookingFields
   .omit({ farmerId: true })
   .extend({
     farmerId: idSchema.optional(),
@@ -71,7 +71,8 @@ export const deskBookingSchema = bookingCreateSchema
     note: requestCreateSchema.shape.note,
   })
   .refine((input) => (input.farmerId === undefined) !== (input.newFarmer === undefined), { error: "Choose the farmer", path: ["farmerId"] })
-  .refine((input) => input.fieldId === undefined || input.newField === undefined, { error: "Choose one field", path: ["fieldId"] });
+  .refine((input) => input.fieldId === undefined || input.newField === undefined, { error: "Choose one field", path: ["fieldId"] })
+  .refine(requireBookedByName, BOOKED_BY_NAME_REQUIRED);
 export type DeskBooking = z.infer<typeof deskBookingSchema>;
 
 export interface DeskResult {

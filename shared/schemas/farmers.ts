@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { idSchema } from "./bookings";
+import { idSchema, PHONE_PATTERN } from "./bookings";
 
-export const PHONE_PATTERN = /^[6-9]\d{9}$/;
+export { PHONE_PATTERN };
 /** The 10 digits of an Indian mobile number, however it was pasted: +91 98765 43210, 098765 43210 or 98765-43210. */
 export function mobileDigits(value: string): string {
   const digits = value.replace(/\D/g, "").replace(/^0+/, "");

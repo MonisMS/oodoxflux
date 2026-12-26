@@ -20,12 +20,13 @@ export function NewTimes({ token, times }: { token: string; times: NewTime[] }) 
     setProblem("");
     try {
       await call(`/api/f/${token}/new-times/${id}`, { body: { answer } });
+      router.refresh();
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       setProblem(error.status === 0 ? t("errors.noConnection") : t(`api.${error.code}`, error.message));
+      if (error.code === "TIME_CHANGED") router.refresh();
     } finally {
       setBusy(false);
-      router.refresh();
     }
   }
 

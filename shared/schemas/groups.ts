@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { idSchema, parseStrictNumber } from "./bookings";
+import { BOOKED_BY_NAME_REQUIRED, bookedByNameSchema, bookedByPhoneSchema, idSchema, parseStrictNumber, requireBookedByName } from "./bookings";
 
 export const groupCreateSchema = z.object({
   name: z
@@ -27,8 +27,11 @@ export const groupBookingSchema = z.object({
   requestId: idSchema.optional(),
   serviceId: idSchema,
   preferredDate: z.iso.date({ error: "fieldErrors.date" }),
+  /** Who asked for all of them, such as the sarpanch. */
+  bookedByName: bookedByNameSchema,
+  bookedByPhone: bookedByPhoneSchema,
   rows: z.array(groupBookingRowSchema).min(1, { error: "fieldErrors.oneFamily" }).max(40, { error: "fieldErrors.families40" }),
-});
+}).refine(requireBookedByName, BOOKED_BY_NAME_REQUIRED);
 
 export type GroupCreateInput = z.infer<typeof groupCreateSchema>;
 export type GroupBookingInput = z.infer<typeof groupBookingSchema>;

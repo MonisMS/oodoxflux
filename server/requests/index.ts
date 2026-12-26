@@ -225,9 +225,9 @@ export async function logRequest(
 }
 
 export async function markCalledBack(tx: Tx, id: number, input: CallBackInput, actor: Actor): Promise<void> {
-  const [request] = await rows<{ id: number; status: string; callerPhone: string; farmerId: number | null }>(
+  const [request] = await rows<{ id: number; status: string; callerPhone: string; farmerId: number | null; farmerGroupId: number | null }>(
     tx,
-    sql`SELECT id, status, caller_phone AS "callerPhone", farmer_id AS "farmerId"
+    sql`SELECT id, status, caller_phone AS "callerPhone", farmer_id AS "farmerId", farmer_group_id AS "farmerGroupId"
         FROM booking_request
         WHERE id = ${id}
         FOR UPDATE`,
@@ -255,7 +255,7 @@ export async function markCalledBack(tx: Tx, id: number, input: CallBackInput, a
         fullName: input.fullName,
         phone: request.callerPhone,
         villageId: input.villageId,
-        farmerGroupId: input.farmerGroupId ?? null,
+        farmerGroupId: input.farmerGroupId ?? request.farmerGroupId ?? null,
         preferredLanguage: "hi",
       },
       actor,

@@ -58,7 +58,19 @@ check("a wrong bigha size is refused", (await Promise.all([0, 3, "x"].map((acres
 // ---------- Pay ----------
 const pay = async (from, to) => (await send("GET", `/api/pay${from ? `?from=${from}&to=${to}` : ""}`, undefined, owner)).data;
 const first = await pay();
-check("it starts after the last payout and ends yesterday", first.range.to === day(-1) && first.range.from === (await one("SELECT (max(period_end) + 1)::text AS d FROM operator_payout")).d, first.range);
+const expectedFrom = await one(
+  `SELECT least(coalesce(
+     (SELECT min((jc.started_at AT TIME ZONE 'Asia/Kolkata')::date)::text
+      FROM job_card jc JOIN app_user u ON u.id = jc.operator_id AND u.role = 'operator'
+      WHERE (jc.started_at AT TIME ZONE 'Asia/Kolkata')::date <= $1::text::date
+        AND NOT EXISTS (SELECT 1 FROM operator_payout p WHERE p.operator_id = jc.operator_id
+                        AND (jc.started_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN p.period_start AND p.period_end)),
+     (SELECT (max(period_end) + 1)::text FROM operator_payout),
+     substr($1::text, 1, 8) || '01'
+   ), $1::text) AS d`,
+  [day(-1)],
+);
+check("it starts at the earliest unpaid day (or after the last payout) and ends yesterday", first.range.to === day(-1) && first.range.from === expectedFrom.d, first.range);
 const unpaid = first.payouts.find((p) => !p.paidAt);
 await Promise.all([1, 2].map(() => post(`/api/pay/${unpaid.id}/paid`)));
 check("a waiting payout is marked as paid, once", (await one("SELECT paid_at FROM operator_payout WHERE id = $1", [unpaid.id])).paid_at !== null && (await one("SELECT count(*)::int AS n FROM audit_log WHERE action = 'pay.paid' AND entity_id = $1", [unpaid.id])).n === 1);
@@ -102,6 +114,11 @@ await post(`/api/loans/${added.data.id}/pay`, { dueOn: first10 });
 check("paid late, it still counts for its own month", (await mineLoan()).dueOn === lastOn, await mineLoan());
 await post(`/api/loans/${added.data.id}/pay`, { dueOn: lastOn });
 check("after the last EMI nothing is due", (await mineLoan()).dueOn === null && !(await mineLoan()).late);
+// Regression (C4): paying the first EMI 3+ months late must NOT skip the missed months in between.
+const oldLoan = await post("/api/loans", { machineId, lender: "Late bank", principal: 100000, emi: 5000, firstOn: "2026-01-05", lastOn: "2026-06-05" });
+await post(`/api/loans/${oldLoan.data.id}/pay`, { dueOn: "2026-01-05" });
+const afterLatePay = (await board()).loans.find((l) => l.id === oldLoan.data.id);
+check("paying an old EMI late does not erase missed EMIs", afterLatePay?.dueOn === "2026-02-05" && afterLatePay?.late === true, afterLatePay);
 check("an EMI on the 31st is refused, and so is a loan that ends before it starts", (await post("/api/loans", { machineId, lender: "Test bank", principal: 1000, emi: 100, firstOn: "2027-01-31", lastOn: "2028-01-10" })).status === 400 && (await post("/api/loans", { machineId, lender: "Test bank", principal: 1000, emi: 100, firstOn: "2027-01-10", lastOn: "2026-01-10" })).status === 400);
 
 // ---------- Subsidies ----------

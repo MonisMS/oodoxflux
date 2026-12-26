@@ -5,7 +5,7 @@ import { HandCoins, PiggyBank, Receipt, Wallet } from "lucide-react";
 import { PageHeader, Section, Stats, Tabs, Paged } from "@/components/kit";
 import { ui } from "@/lib/ui";
 import { dateText } from "@/shared/dates";
-import { rupees } from "@/shared/money";
+import { fromPaise, rupees, toPaise } from "@/shared/money";
 import { PERIODS, type BusinessReport, type MachineMoney } from "@/shared/schemas/business";
 
 /** Paise only make these numbers harder to read. The bills keep them. */
@@ -18,7 +18,8 @@ export function BusinessView({ report, path, actions }: { report: BusinessReport
   const day = (value: string) => dateText(new Date(`${value}T12:00:00+05:30`), i18n.language);
   const highest = Math.max(...report.machines.map((machine) => Number(machine.income)), 1);
   const mostOwed = Math.max(...report.owed.villages.map((village) => Number(village.amount)), 1);
-  const idle = report.machines.filter((machine) => machine.daysWorked === 0);
+  // A pulled implement works through its tractor, so its own days are not counted.
+  const idle = report.machines.filter((machine) => !machine.pulled && machine.daysWorked === 0);
   // A rotavator earns through its tractor, so most of its row is zero.
   const [allMachines, setAllMachines] = useState(false);
   const earning = report.machines.filter((machine) => Number(machine.income) !== 0 || Number(machine.left) !== 0);
@@ -88,7 +89,7 @@ export function BusinessView({ report, path, actions }: { report: BusinessReport
             <tfoot>
               <Extra label={t("business.tools")} income={report.toolIncome} />
               {Number(report.otherIncome) > 0 && <Extra label={t("business.otherIncome")} income={report.otherIncome} />}
-              <Extra label={t("business.pay")} cost={report.operatorPay} />
+              <Extra label={t("business.payOverhead")} cost={report.operatorPay} />
               <Extra label={t("business.shared")} cost={report.otherCost} />
               <Extra label={t("business.total")} income={report.income} cost={report.cost} left={report.left} strong />
             </tfoot>
@@ -100,6 +101,15 @@ export function BusinessView({ report, path, actions }: { report: BusinessReport
           </button>
         )}
       </Section>
+
+      {(toPaise(report.emiCost) > BigInt(0) || report.emiOverdueCount > 0) && (
+        <Section title={t("business.emiTitle")} note={t("business.emiSeparateNote")}>
+          <dl className="grid gap-4 sm:max-w-xl sm:grid-cols-2">
+            <div><dt className="text-sm text-muted">{t("business.emiPaidPeriod")}</dt><dd className="text-xl font-semibold">{whole(report.emiCost)}</dd></div>
+            {report.emiOverdueCount > 0 && <div><dt className="text-sm text-muted">{t("business.emiOverdueLabel", { count: report.emiOverdueCount })}</dt><dd className="text-xl font-semibold text-danger">{whole(report.emiOverdueAmount)}</dd></div>}
+          </dl>
+        </Section>
+      )}
 
       <Section title={t("business.idle", { count: idle.length })}>
         <p className="text-muted">{idle.length === 0 ? t("business.noneIdle") : idle.map((machine) => (machine.status === "under_repair" ? `${machine.code} (${t("machines.broken")})` : machine.code)).join(", ")}</p>
@@ -149,15 +159,15 @@ const Split = ({ share, left }: { share: number; left: number }) => (
 function MachineRow({ machine, highest, days }: { machine: MachineMoney; highest: number; days: number }) {
   const { t } = useTranslation();
   const income = Number(machine.income);
-  const parts = ([["diesel", machine.diesel], ["repairs", machine.repairs], ["other", machine.other]] as const).filter(([, amount]) => Number(amount) > 0);
-  const cost = parts.reduce((sum, [, amount]) => sum + Math.round(Number(amount) * 100), 0) / 100;
+  const parts = ([["diesel", machine.diesel], ["repairs", machine.repairs], ["other", machine.other]] as const).filter(([, amount]) => toPaise(amount) > BigInt(0));
+  const cost = fromPaise(parts.reduce((sum, [, amount]) => sum + toPaise(amount), BigInt(0)));
   return (
     <tr>
       <td><span className="font-medium">{machine.code}</span><span className="block text-sm text-muted">{t(`machineType.${machine.type.toLowerCase().replaceAll(" ", "_")}`, machine.type)}</span></td>
       <td className="md:pr-10!">{machine.pulled && income === 0 ? <span className="text-muted">{t("business.onTractor")}</span> : <><span className="text-muted md:hidden">{t("business.income")}: </span>{whole(income)}{income > 0 && <Split share={income / highest} left={Number(machine.left) / income} />}</>}</td>
       <td data-label={t("business.cost")} className="num">{whole(cost)}<span className="text-sm text-muted before:content-['_·_'] empty:hidden md:block md:before:content-none">{parts.map(([name, amount]) => t(`business.costs.${name}`) + (parts.length > 1 ? ` ${whole(amount)}` : "")).join(", ")}</span></td>
       <td className={`num end font-semibold ${Number(machine.left) < 0 ? "text-danger!" : ""}`}>{whole(machine.left)}<span className="block text-xs font-normal text-muted md:hidden">{t("business.left")}</span></td>
-      <td data-label={t("business.busy")} className="num md:whitespace-nowrap">{machine.daysWorked === 0 ? <span className="font-medium text-gold-700">{t("business.satIdle")}</span> : t("business.daysOf", { worked: machine.daysWorked, days })}<span className="text-sm text-muted before:content-['_·_'] empty:hidden md:block md:before:content-none">{machine.hours > 0 && t("business.hours", { hours: machine.hours })}</span></td>
+      <td data-label={t("business.busy")} className="num md:whitespace-nowrap">{machine.pulled ? "–" : machine.daysWorked === 0 ? <span className="font-medium text-gold-700">{t("business.satIdle")}</span> : t("business.daysOf", { worked: machine.daysWorked, days })}<span className="text-sm text-muted before:content-['_·_'] empty:hidden md:block md:before:content-none">{machine.hours > 0 && t("business.hours", { hours: machine.hours })}</span></td>
     </tr>
   );
 }

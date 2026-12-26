@@ -52,7 +52,7 @@ export const lockSchedule = (tx: Tx) => tx.execute(sql`SELECT pg_advisory_xact_l
 const at = (value: string) => new Date(value).getTime();
 
 /** Reads machines, operators and their blocks from the day before `from` to the day after `to`. */
-export async function loadCalendar(db: Db, from: Date, to: Date): Promise<Calendar> {
+export async function loadCalendar(db: Db, from: Date, to: Date, excludeBookingId?: number): Promise<Calendar> {
   const first = new Date(from.getTime() - DAY).toISOString();
   const last = new Date(to.getTime() + DAY).toISOString();
   const [depot] = await rows<{ latitude: number; longitude: number }>(
@@ -82,7 +82,8 @@ export async function loadCalendar(db: Db, from: Date, to: Date): Promise<Calend
     LEFT JOIN village v ON v.id = coalesce(fi.village_id, fa.village_id)`;
   // A job that runs over its time keeps its machine and operator busy until the operator finishes it.
   const end = sql`CASE WHEN b.status = 'in_progress' THEN greatest(s.ends_at, now() + interval '30 minutes') ELSE s.ends_at END`;
-  const within = sql`NOT s.is_cancelled AND s.starts_at < ${last}::timestamptz AND ${end} > ${first}::timestamptz`;
+  const within = sql`NOT s.is_cancelled AND s.starts_at < ${last}::timestamptz AND ${end} > ${first}::timestamptz
+    ${excludeBookingId === undefined ? sql`` : sql`AND s.booking_id IS DISTINCT FROM ${excludeBookingId}::bigint`}`;
   const machineBlocks = await rows<Row>(
     db,
     sql`SELECT s.machine_id AS owner, s.starts_at, s.starts_at + make_interval(mins => s.travel_minutes::int) AS work_starts_at,
@@ -115,7 +116,8 @@ export async function loadCalendar(db: Db, from: Date, to: Date): Promise<Calend
 
 /**
  * Minutes of driving to be at `place` by `start`, or why it does not fit. Looks both ways: from where the day's
- * last job was (or the depot), and on to the next job already promised that day.
+ * last job was (or the depot), and on to the next job already promised that day. Only the work of that next job is fixed:
+ * its drive starts from here now, and `recomputeNextTravel` saves the new drive.
  */
 function driveTo(blocks: Block[], depot: Place, place: Place, start: number, end: number): number | "booked" | "workshop" | "drive" {
   const today = indiaDayNumber(start);
@@ -124,11 +126,11 @@ function driveTo(blocks: Block[], depot: Place, place: Place, start: number, end
   const departure = start - travel * MINUTE;
   // Too late to set off in time.
   if (departure < Date.now()) return "drive";
-  if (blocks.some((b) => b.start < end && b.end > departure)) {
+  const next = blocks.find((b) => b.workStart >= end && b.place !== null && indiaDayNumber(b.workStart) === today);
+  if (blocks.some((b) => b !== next && b.start < end && b.end > departure)) {
     const during = blocks.find((b) => b.workStart < end && b.end > start);
     return !during ? "drive" : during.place ? "booked" : "workshop";
   }
-  const next = blocks.find((b) => b.start >= end && b.place !== null && indiaDayNumber(b.workStart) === today);
   if (next && end + travelMinutes(place, next.place!) * MINUTE > next.workStart) return "drive";
   return travel;
 }
@@ -142,6 +144,156 @@ function machineFor(m: Machine, depot: Place, place: Place, start: number, end: 
   return typeof travel === "number" ? travel : { code: m.code, why: travel };
 }
 const round = (hours: number) => Math.round(hours * 10) / 10;
+
+/**
+ * Shrinks any future scheduled `next` job's stored travel buffer that starts before `endIso`
+ * (while its work still starts at or after `endIso`), preventing GiST overlap before `recomputeNextTravel()` runs.
+ */
+export async function shrinkOverlappingBuffers(
+  tx: Tx,
+  targets: { machineIds: number[]; operatorId: number | null; endIso: string },
+): Promise<void> {
+  for (const machineId of [...new Set(targets.machineIds)]) {
+    await tx.execute(sql`UPDATE machine_schedule ms
+      SET starts_at = ms.starts_at + make_interval(mins => LEAST(ms.travel_minutes::int, ceil(extract(epoch FROM (${targets.endIso}::timestamptz - ms.starts_at)) / 60)::int)),
+          travel_minutes = ms.travel_minutes - LEAST(ms.travel_minutes::int, ceil(extract(epoch FROM (${targets.endIso}::timestamptz - ms.starts_at)) / 60)::int)
+      FROM booking b
+      WHERE b.id = ms.booking_id AND b.status = 'scheduled'
+        AND ms.machine_id = ${machineId} AND NOT ms.is_cancelled AND ms.kind = 'job'
+        AND ms.starts_at < ${targets.endIso}::timestamptz
+        AND ms.starts_at + make_interval(mins => ms.travel_minutes::int) >= ${targets.endIso}::timestamptz
+        AND ms.starts_at + make_interval(mins => ms.travel_minutes::int) > now()`);
+  }
+  if (targets.operatorId !== null) {
+    await tx.execute(sql`UPDATE operator_schedule os
+      SET starts_at = ${targets.endIso}::timestamptz
+      FROM booking b
+      WHERE b.id = os.booking_id AND b.status = 'scheduled'
+        AND os.operator_id = ${targets.operatorId} AND NOT os.is_cancelled AND os.kind = 'job'
+        AND os.starts_at < ${targets.endIso}::timestamptz
+        AND os.ends_at > ${targets.endIso}::timestamptz
+        AND EXISTS (
+          SELECT 1 FROM machine_schedule ms
+          WHERE ms.booking_id = os.booking_id AND NOT ms.is_cancelled
+            AND ms.starts_at + make_interval(mins => ms.travel_minutes::int) >= ${targets.endIso}::timestamptz
+        )`);
+  }
+}
+
+/**
+ * Under `lockSchedule(tx)`, recompute the stored travel buffer (`starts_at`, `travel_minutes`) for the next
+ * same-day job block on each affected machine and operator so stored buffers stay exact when an earlier job is
+ * inserted or freed.
+ */
+export async function recomputeNextTravel(
+  tx: Tx,
+  targets: { machineIds: number[]; operatorId: number | null; day: string; afterMs?: number },
+): Promise<void> {
+  const [depot] = await rows<{ latitude: number; longitude: number }>(
+    tx,
+    sql`SELECT depot_latitude::float8 AS latitude, depot_longitude::float8 AS longitude FROM app_settings`,
+  );
+  if (!depot) return;
+  const dayStart = sql`(${targets.day}::date)::timestamp AT TIME ZONE 'Asia/Kolkata'`;
+  const dayEnd = sql`(${targets.day}::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'`;
+  const changedBookings = new Set<number>();
+
+  for (const machineId of [...new Set(targets.machineIds)]) {
+    const blocks = await rows<{
+      id: number; booking_id: number | null; starts_at: string; work_starts_at: string; ends_at: string;
+      travel_minutes: number; status: string | null; latitude: number | null; longitude: number | null;
+    }>(
+      tx,
+      sql`SELECT ms.id, ms.booking_id, ms.starts_at,
+                 ms.starts_at + make_interval(mins => ms.travel_minutes::int) AS work_starts_at,
+                 ms.ends_at, ms.travel_minutes::int AS travel_minutes, b.status,
+                 v.latitude::float8 AS latitude, v.longitude::float8 AS longitude
+          FROM machine_schedule ms
+          LEFT JOIN booking b ON b.id = ms.booking_id
+          LEFT JOIN farmer fa ON fa.id = b.farmer_id
+          LEFT JOIN field fi ON fi.id = b.field_id
+          LEFT JOIN village v ON v.id = coalesce(fi.village_id, fa.village_id)
+          WHERE ms.machine_id = ${machineId} AND NOT ms.is_cancelled
+            AND ms.ends_at > ${dayStart} AND ms.starts_at < ${dayEnd}
+          ORDER BY ms.starts_at + make_interval(mins => ms.travel_minutes::int), ms.id`,
+    );
+    let prevPlace: Place = depot;
+    let prevEnd = 0;
+    for (const block of blocks) {
+      const workStart = at(block.work_starts_at);
+      const end = at(block.ends_at);
+      const place = block.latitude === null || block.longitude === null ? null : { latitude: block.latitude, longitude: block.longitude };
+      const isFutureScheduled =
+        block.booking_id !== null && block.status === "scheduled" && place !== null && workStart > Date.now()
+        && (targets.afterMs === undefined || workStart >= targets.afterMs);
+      if (isFutureScheduled) {
+        const nextTravel = travelMinutes(prevPlace, place);
+        const nextStart = workStart - nextTravel * MINUTE;
+        if (nextTravel !== block.travel_minutes && nextStart >= prevEnd) {
+          await tx.execute(sql`UPDATE machine_schedule SET starts_at = ${new Date(nextStart).toISOString()}, travel_minutes = ${nextTravel} WHERE id = ${block.id}`);
+          changedBookings.add(block.booking_id!);
+        }
+      }
+      if (place !== null) prevPlace = place;
+      prevEnd = Math.max(prevEnd, end);
+    }
+  }
+
+  const operators = new Set<number>(targets.operatorId !== null ? [targets.operatorId] : []);
+  if (changedBookings.size > 0) {
+    const ids = sql.join([...changedBookings].map((id) => sql`${id}`), sql`, `);
+    for (const row of await rows<{ operator_id: number }>(
+      tx,
+      sql`SELECT DISTINCT operator_id FROM operator_schedule WHERE booking_id IN (${ids}) AND NOT is_cancelled`,
+    )) {
+      operators.add(row.operator_id);
+    }
+  }
+
+  for (const operatorId of operators) {
+    const blocks = await rows<{
+      id: number; booking_id: number | null; starts_at: string; work_starts_at: string; ends_at: string;
+      machine_departure: string | null; status: string | null; latitude: number | null; longitude: number | null;
+    }>(
+      tx,
+      sql`SELECT os.id, os.booking_id, os.starts_at,
+                 coalesce((SELECT min(ms.starts_at + make_interval(mins => ms.travel_minutes::int)) FROM machine_schedule ms
+                           WHERE ms.booking_id = os.booking_id AND NOT ms.is_cancelled), os.starts_at) AS work_starts_at,
+                 (SELECT min(ms.starts_at) FROM machine_schedule ms
+                  WHERE ms.booking_id = os.booking_id AND NOT ms.is_cancelled) AS machine_departure,
+                 os.ends_at, b.status,
+                 v.latitude::float8 AS latitude, v.longitude::float8 AS longitude
+          FROM operator_schedule os
+          LEFT JOIN booking b ON b.id = os.booking_id
+          LEFT JOIN farmer fa ON fa.id = b.farmer_id
+          LEFT JOIN field fi ON fi.id = b.field_id
+          LEFT JOIN village v ON v.id = coalesce(fi.village_id, fa.village_id)
+          WHERE os.operator_id = ${operatorId} AND NOT os.is_cancelled
+            AND os.ends_at > ${dayStart} AND os.starts_at < ${dayEnd}
+          ORDER BY work_starts_at, os.id`,
+    );
+    let prevPlace: Place = depot;
+    let prevEnd = 0;
+    for (const block of blocks) {
+      const workStart = at(block.work_starts_at);
+      const end = at(block.ends_at);
+      const place = block.latitude === null || block.longitude === null ? null : { latitude: block.latitude, longitude: block.longitude };
+      const isFutureScheduled =
+        block.booking_id !== null && block.status === "scheduled" && place !== null && workStart > Date.now()
+        && (targets.afterMs === undefined || workStart >= targets.afterMs || changedBookings.has(block.booking_id));
+      if (isFutureScheduled) {
+        const opDep = workStart - travelMinutes(prevPlace, place) * MINUTE;
+        const machineDep = block.machine_departure ? at(block.machine_departure) : opDep;
+        const nextDep = Math.min(opDep, machineDep);
+        if (nextDep !== at(block.starts_at) && nextDep >= prevEnd) {
+          await tx.execute(sql`UPDATE operator_schedule SET starts_at = ${new Date(nextDep).toISOString()} WHERE id = ${block.id}`);
+        }
+      }
+      if (place !== null) prevPlace = place;
+      prevEnd = Math.max(prevEnd, end);
+    }
+  }
+}
 
 export interface ServiceNeeds {
   id: number;
@@ -235,7 +387,9 @@ export function checkSlot(
       const travel = driveTo(o.blocks, calendar.depot, place, from, end);
       if (typeof travel === "string") continue;
       const departure = Math.min(machineDeparture, from - travel * MINUTE);
-      if (o.blocks.some((b) => b.start < end && b.end > departure)) continue;
+      const today = indiaDayNumber(from);
+      const next = o.blocks.find((b) => b.workStart >= end && indiaDayNumber(b.workStart) === today);
+      if (o.blocks.some((b) => b !== next && b.start < end && b.end > departure)) continue;
       operators.push({ operatorId: o.id, name: o.name, departure });
     }
   }
@@ -284,11 +438,11 @@ export async function villagePlace(db: Db, villageId: number): Promise<Place> {
 /** Free machines and operators for one slot, with travel time. */
 export async function findAvailability(
   db: Db,
-  input: { serviceId: number; villageId: number; startsAt: Date; hours: number },
+  input: { serviceId: number; villageId: number; startsAt: Date; hours: number; excludeBookingId?: number },
 ): Promise<SlotCheck> {
   const end = new Date(input.startsAt.getTime() + input.hours * 60 * MINUTE);
   return checkSlot(
-    await loadCalendar(db, input.startsAt, end),
+    await loadCalendar(db, input.startsAt, end, input.excludeBookingId),
     await loadServiceNeeds(db, input.serviceId),
     await villagePlace(db, input.villageId),
     input.startsAt,

@@ -19,10 +19,14 @@ export async function machineBoard(db: Db): Promise<MachineBoard> {
     sql`SELECT m.id, m.code, mt.name AS type, mt.id AS "typeId", m.status,
                CASE WHEN mt.has_engine THEN m.engine_hours END::float8 AS meter, CASE WHEN mt.has_engine THEN m.last_service_engine_hours END::float8 AS "lastService",
                due.service_interval_hours AS interval, (-due.hours_overdue)::float8 AS "hoursLeft", budget.planned_hours::float8 AS "hoursBooked",
-               (SELECT json_build_object('startsAt', ms.starts_at, 'endsAt', ms.ends_at) FROM machine_schedule ms
+               (SELECT json_build_object('startsAt', ms.starts_at, 'endsAt', ms.ends_at, 'canCancel', ms.starts_at > now()) FROM machine_schedule ms
                 WHERE ms.machine_id = m.id AND ms.kind = 'service' AND NOT ms.is_cancelled AND ms.ends_at > now() ORDER BY ms.starts_at LIMIT 1) AS plan,
                (SELECT json_build_object('note', e.description, 'reportedAt', e.reported_at) FROM maintenance_event e
-                WHERE e.machine_id = m.id AND e.kind <> 'scheduled_service' AND e.resolved_at IS NULL AND m.status = 'under_repair' ORDER BY e.id DESC LIMIT 1) AS problem
+                WHERE e.machine_id = m.id AND e.kind <> 'scheduled_service' AND e.resolved_at IS NULL AND m.status = 'under_repair' ORDER BY e.id DESC LIMIT 1) AS problem,
+               CASE WHEN m.status = 'under_repair' THEN (
+                 SELECT count(*)::int FROM machine_schedule ms JOIN booking later ON later.id = ms.booking_id
+                 WHERE ms.machine_id = m.id AND NOT ms.is_cancelled AND later.status = 'scheduled' AND ms.ends_at > now()
+               ) ELSE 0 END AS "laterJobs"
         FROM machine m JOIN machine_type mt ON mt.id = m.machine_type_id
         LEFT JOIN machine_service_due due ON due.machine_id = m.id LEFT JOIN machine_service_budget budget ON budget.machine_id = m.id
         WHERE m.status <> 'retired' ORDER BY m.status <> 'under_repair', due.hours_overdue DESC NULLS LAST, m.code`,
@@ -139,8 +143,17 @@ async function lockPart(tx: Tx, id: number) {
 /** Parts bought. The newest price is used for the next list. The same `key` is saved only once. */
 export async function buyPart(tx: Tx, id: number, input: BuyPart, actor: Actor): Promise<void> {
   await lockPart(tx, id);
-  const [before] = await rows(tx, sql`SELECT 1 FROM audit_log WHERE action = 'part.bought' AND entity = 'spare_part' AND entity_id = ${id} AND details->>'key' = ${input.key}`);
-  if (before) return;
+  const [before] = await rows<{ quantity: number; unitCost: number }>(
+    tx,
+    sql`SELECT (details->>'quantity')::int AS quantity, (details->>'unitCost')::float8 AS "unitCost"
+        FROM audit_log WHERE action = 'part.bought' AND entity = 'spare_part' AND entity_id = ${id} AND details->>'key' = ${input.key}`,
+  );
+  if (before) {
+    if (before.quantity !== input.quantity || Number(before.unitCost) !== Number(input.unitCost)) {
+      throw new AppError(409, "IDEMPOTENCY_KEY_REUSED", "That purchase key was already used for a different order.");
+    }
+    return;
+  }
   await tx.execute(sql`INSERT INTO spare_part_movement (spare_part_id, kind, quantity, unit_cost, moved_by) VALUES (${id}, 'purchase', ${input.quantity}, ${input.unitCost}, ${actor.id})`);
   await tx.execute(sql`UPDATE spare_part SET unit_cost = ${input.unitCost} WHERE id = ${id}`);
   await audit(tx, actor, "part.bought", "spare_part", id, input);

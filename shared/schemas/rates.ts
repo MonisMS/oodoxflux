@@ -32,7 +32,8 @@ export const claimSchema = z.object({
   cost: money,
 });
 export const moveClaimSchema = z.discriminatedUnion("to", [
-  z.object({ to: z.enum(["submitted", "approved", "rejected"]) }),
+  z.object({ to: z.enum(["submitted", "approved"]) }),
+  z.object({ to: z.literal("rejected"), reason: z.string().trim().max(300).optional() }),
   z.object({ to: z.literal("received"), amount: money }),
 ]);
 
@@ -46,7 +47,11 @@ export type MoveClaim = z.infer<typeof moveClaimSchema>;
 export type ClaimStatus = "draft" | "submitted" | "approved" | "received" | "rejected";
 export type Price = { id: number; serviceId: number; groupId: number | null; group: string | null; rate: string; from: string; to: string | null; state: "past" | "now" | "planned" };
 export type Loan = { id: number; machine: string; lender: string; principal: string; emi: string; lastOn: string; /** Null when every EMI is paid. */ dueOn: string | null; late: boolean };
-export type Claim = { id: number; machine: string; scheme: string; percent: string; cost: string; amount: string; status: ClaimStatus; submittedOn: string | null; approvedOn: string | null; receivedOn: string | null; received: string | null };
+export type Claim = {
+  id: number; machine: string; scheme: string; percent: string; cost: string; amount: string; status: ClaimStatus;
+  submittedOn: string | null; approvedOn: string | null; receivedOn: string | null; received: string | null;
+  rejectedOn: string | null; rejectionReason: string | null;
+};
 export type RatesBoard = {
   today: string;
   services: { id: number; name: string; nameHi: string | null; unit: "hour" | "acre" | "day" }[];
@@ -57,9 +62,11 @@ export type RatesBoard = {
   machines: { id: number; code: string }[];
 };
 export type PayRow = {
-  operatorId: number; name: string; wage: string; hours: number; amount: string;
+  operatorId: number; name: string; wage: string; hours: number; meterHours: number; stuckMinutes: number; amount: string;
   /** paid: some of these days are already in a payout. working: a job from these days is not finished. */
   state: "ready" | "paid" | "working";
+  /** Earliest unpaid job day for this operator (H9). */
+  firstUnpaid: string | null;
 };
 export type Payout = { id: number; name: string; from: string; to: string; hours: number; amount: string; paidAt: string | null };
 export type PayBoard = { range: PayRange; rows: PayRow[]; payouts: Payout[] };

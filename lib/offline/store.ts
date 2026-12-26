@@ -181,20 +181,11 @@ type Answer = Job | FieldCash[] | StopJobResult;
 
 async function deliver(entry: Omit<Entry, "seq">, late: boolean): Promise<Answer> {
   const { jobId, action } = entry;
-  let path = `/api/jobs/${jobId}/${action}`;
-  if (action === "breakdown") {
-    // This address uses the job card's id, which exists once the start has arrived.
-    const job = await call<Job>(`/api/jobs/${jobId}`, { timeout: QUICK }).catch((error) => {
-      // A job stopped with no work done is cancelled, so its card is only in the phone's copy.
-      if (error instanceof ApiError && error.status === 404) return kept.get<Copy<Job>>(`job:${jobId}`).then((copy) => copy?.value);
-      throw error;
-    });
-    if (!job?.cardId) throw new ApiError(409, "JOB_NOT_STARTED", "Start the job first.");
-    path = `/api/jobs/${job.cardId}/breakdown`;
-  }
+  const path = `/api/jobs/${jobId}/${action}`;
   const answer = await call<Answer>(path, {
     method: "POST",
-    body: entry.photo ?? entry.body,
+    // An older app saved the farmer's yes without its proof.
+    body: entry.photo ?? entry.body ?? (action === "agree" ? { confirmed: true } : undefined),
     headers: late ? { "x-done-ago": String(Math.max(0, Math.round((Date.now() - entry.doneAt) / 1000))) } : undefined,
     timeout: late ? PATIENT : action === "photos" ? 2 * QUICK : QUICK,
   });

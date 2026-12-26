@@ -147,8 +147,7 @@ export function FarmerProfileScreen({
               <span className="mb-1.5 block">{t("auth.phone")}</span>
               <input name="phone" autoComplete="off"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                maxLength={10}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(-10))}
                 aria-invalid={Boolean(fields.phone)}
                 className={ui.input}
               />

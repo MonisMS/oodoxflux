@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+export const PHONE_PATTERN = /^[6-9]\d{9}$/;
+
+const blankToUndefined = (value: unknown) => (typeof value === "string" ? value.trim() || undefined : value);
+/** Who called for the farmer, such as the sarpanch. A phone number needs a name with it. */
+export const bookedByNameSchema = z.preprocess(blankToUndefined, z.string().max(120, { error: "fieldErrors.nameLong" }).optional());
+export const bookedByPhoneSchema = z.preprocess(blankToUndefined, z.string().regex(PHONE_PATTERN, { error: "fieldErrors.phone" }).optional());
+export const requireBookedByName = (value: { bookedByName?: string | undefined; bookedByPhone?: string | undefined }) => !value.bookedByPhone || Boolean(value.bookedByName);
+export const BOOKED_BY_NAME_REQUIRED = { error: "fieldErrors.callerName", path: ["bookedByName"] };
+
 const choose = { error: "fieldErrors.choose" };
 export const idSchema = z.coerce.number(choose).int(choose).positive(choose);
 
@@ -38,7 +47,8 @@ export const slotSchema = z.object({
   operatorId: idSchema.optional(),
 });
 
-export const bookingCreateSchema = z.object({
+/** Without the rule between two fields, so that a form with more fields can be made from it. */
+export const bookingFields = z.object({
   farmerId: idSchema,
   serviceId: idSchema,
   /** Needed for machine jobs, not for take-home tools. */
@@ -57,7 +67,11 @@ export const bookingCreateSchema = z.object({
   slot: slotSchema.optional(),
   /** The call or message this booking answers. The farmer keeps the time they first asked. */
   requestId: idSchema.optional(),
+  /** Person who called or booked on behalf of the farmer (e.g., sarpanch / group leader). */
+  bookedByName: bookedByNameSchema,
+  bookedByPhone: bookedByPhoneSchema,
 });
+export const bookingCreateSchema = bookingFields.refine(requireBookedByName, BOOKED_BY_NAME_REQUIRED);
 
 export const bookingUpdateSchema = z
   .object({
@@ -72,6 +86,7 @@ export const availabilitySchema = z.object({
   villageId: idSchema,
   startsAt: time("fieldErrors.time"),
   hours: hoursSchema,
+  excludeBookingId: idSchema.optional(),
 });
 export const cancelSchema = z.object({ reason });
 export const rescheduleSchema = z.object({ slot: slotSchema, reason: reason.optional() });

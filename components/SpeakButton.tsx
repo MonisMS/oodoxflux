@@ -119,7 +119,14 @@ export function SpeakButton({ help, name, villages, listenAt, big = false, onHea
     };
     live.current = recognition;
     setState("listening");
-    recognition.start();
+    try {
+      recognition.start();
+    } catch {
+      // Another page or tab may hold the microphone.
+      live.current = null;
+      setState("ready");
+      setProblem(t("speak.blocked"));
+    }
   }
 
   async function record() {

@@ -121,7 +121,7 @@ BEGIN
         SELECT x.*, sf.farmer_id, sf.field_id
         FROM (VALUES
             ('Hatod',  2, 'tractor_rotavator', 'TR-03', 'RV-03', '9000000032', 1, TIME '08:00', 3.0),
-            ('Hatod',  3, 'tractor_rotavator', 'TR-05', 'RV-05', '9000000038', 1, TIME '09:00', 2.0),
+            ('Hatod',  3, 'tractor_rotavator', 'TR-05', 'RV-05', '9000000031', 1, TIME '09:00', 2.0),
             ('Hatod',  4, 'tractor_rotavator', 'TR-01', 'RV-01', '9000000030', 1, TIME '15:00', 2.0),
             ('Sanwer', 2, 'tractor_rotavator', 'TR-06', 'RV-06', '9000000035', 1, TIME '08:00', 3.0),
             ('Sanwer', 3, 'tractor_rotavator', 'TR-03', 'RV-03', '9000000032', 1, TIME '14:00', 3.0),

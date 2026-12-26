@@ -178,7 +178,7 @@ export function ReplanScreen({ villages, machines, operators, from, to, broken, 
                       <tr key={job.bookingId}>
                         <td>
                           <span className="block font-medium">{job.farmerName}</span>
-                          <span className="block text-sm text-muted">{`#${job.bookingId} · ${job.serviceName} · ${job.villageName}`}</span>
+                          <span className="block text-sm text-muted">{`#${job.bookingId} · ${(i18n.language === "hi" && job.serviceNameHi) || job.serviceName} · ${(i18n.language === "hi" && job.villageNameHi) || job.villageName}`}</span>
                         </td>
                         <td><a className="inline-flex items-center whitespace-nowrap underline-offset-2 hover:underline max-md:underline pointer-coarse:min-h-11" href={`tel:+91${job.farmerPhone}`}>{job.farmerPhone}</a></td>
                         <td data-label={t("replan.old")} className="text-muted"><Time at={job.old.startsAt} who={[...job.old.machines, job.old.operator]} /></td>

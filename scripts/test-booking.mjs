@@ -50,6 +50,28 @@ import { base, book, check, code, farmerIn, finish, machine, nextDay, one, opera
   const both = await Promise.all([book(day, "", slot(day, 9, 2, only), x), book(day, "", slot(day, 11, 2, only), y)]);
   check("neighbouring jobs saved at the same second still leave time to drive", both.filter((r) => r.status === 200).length === 1, both.map((r) => r.data));
 }
+{
+  // The drive to Mhow at noon was counted from the depot. A job in Mhow just before it leaves nothing to drive.
+  const day = nextDay();
+  const only = { machineIds: [await machine("TR-01")], operatorId: operators[0] };
+  const noon = await book(day, "Mhow", slot(day, 12, 2, only));
+  const own = () => one(`SELECT ms.travel_minutes::int AS drive, ms.starts_at + make_interval(mins => ms.travel_minutes::int) AS work, os.starts_at AS "operatorFrom"
+    FROM machine_schedule ms JOIN operator_schedule os ON os.booking_id = ms.booking_id AND NOT os.is_cancelled WHERE ms.booking_id = $1 AND ms.machine_id = $2 AND NOT ms.is_cancelled`, [noon.data.id, only.machineIds[0]]);
+  const alone = await own();
+  const before = await book(day, "Mhow", slot(day, 10, 2, only));
+  const after = await own();
+  check("a job can be put before another in the same village, and the drive between them goes", before.status === 200 && alone.drive > 0 && after.drive === 0 && after.work.getTime() === alone.work.getTime() && after.operatorFrom.getTime() === alone.work.getTime(), [before.data, alone, after]);
+  await send("POST", `/api/bookings/${before.data.id}/cancel`, { reason: "Changed their mind" });
+  check("when it is cancelled the drive from the depot comes back", JSON.stringify(await own()) === JSON.stringify(alone), [await own(), alone]);
+}
+{
+  const day = nextDay();
+  const called = (more) => book(day, "Rau", more);
+  const wrong = [await called({ bookedByPhone: "9876543210" }), await called({ bookedByName: "Sarpanch", bookedByPhone: "123" })];
+  const right = await called({ bookedByName: " Sarpanch ", bookedByPhone: "9876543210" });
+  const saved = await one("SELECT booked_by_name AS name, booked_by_phone AS phone FROM booking WHERE id = $1", [right.data.id]);
+  check("who called for the farmer is saved, and a phone number needs a name", wrong.every((r) => r.status === 400) && saved.name === "Sarpanch" && saved.phone === "9876543210", [wrong.map((r) => r.data), saved]);
+}
 // ---------- Leave ----------
 {
   const day = nextDay();

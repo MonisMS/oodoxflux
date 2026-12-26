@@ -19,7 +19,7 @@ export async function addLeave(tx: Tx, operatorId: number, input: Leave, actor: 
   const jobs = await rows<{ booking_id: number; starts_at: string; hours: number; machine_ids: number[] }>(
     tx,
     sql`SELECT os.booking_id, min(ms.starts_at + make_interval(mins => ms.travel_minutes::int)) AS starts_at,
-               (min(extract(epoch FROM ms.ends_at - ms.starts_at) / 3600 - ms.travel_minutes / 60.0))::float8 AS hours,
+               min(schedule_work_hours(ms.starts_at, ms.ends_at, ms.travel_minutes))::float8 AS hours,
                array_agg(ms.machine_id) AS machine_ids
         FROM operator_schedule os
         JOIN booking b ON b.id = os.booking_id
@@ -76,7 +76,7 @@ export async function addLeave(tx: Tx, operatorId: number, input: Leave, actor: 
       { bookingId: booking.id, serviceId: booking.service_id, serviceCode: booking.service_code, villageId: booking.village_id, crop: booking.crop },
       { startsAt: new Date(starts_at).toISOString(), hours, machineIds: machine_ids },
     ).catch((error: unknown) => {
-      if (error instanceof AppError)
+      if (error instanceof AppError && (error.code === "SLOT_NOT_FREE" || error.code === "OPERATOR_NOT_FREE"))
         throw new AppError(409, "NO_OTHER_OPERATOR", `Nobody else can take booking #${booking.id}, so the leave was not saved. Re-plan that job first.`);
       throw error;
     });

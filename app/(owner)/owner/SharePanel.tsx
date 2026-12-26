@@ -39,7 +39,7 @@ export function SharePanel() {
                 <span className="text-sm text-muted">{t("business.share.until")} <When at={share.expiresAt} /></span>
               </span>
               <span className="flex flex-wrap gap-1.5">
-                <button type="button" className={ui.ghost} onClick={() => void navigator.clipboard.writeText(share.url).then(() => setCopied(share.token), () => setCopied(""))}>{copied === share.token ? t("business.share.copied") : t("business.share.copy")}</button>
+                <button type="button" className={ui.ghost} onClick={() => void navigator.clipboard?.writeText(share.url).then(() => setCopied(share.token), () => setCopied(""))}>{copied === share.token ? t("business.share.copied") : t("business.share.copy")}</button>
                 <a className={ui.ghost} href={`https://wa.me/?text=${encodeURIComponent(share.url)}`} target="_blank" rel="noreferrer">WhatsApp</a>
                 <button type="button" className={ui.ghost} disabled={busy} onClick={() => void run(() => call(`/api/shares/${share.token}`, { method: "DELETE" }))}>{t("business.share.stop")}</button>
               </span>
