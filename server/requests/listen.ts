@@ -6,7 +6,7 @@ import { AppError } from "../errors";
 import { indiaDay } from "@/shared/dates";
 import type { Listened } from "@/shared/schemas/desk";
 import { MAX_VOICE_NOTE_BYTES } from "@/shared/schemas/requests";
-import { leftOpen, plain, understand, type Open } from "@/shared/spoken";
+import { hideSpokenPhone, leftOpen, plain, understand, type Open } from "@/shared/spoken";
 import { audit } from "../scheduling/bookings";
 import { detectAudioMime } from "./voice-note";
 
@@ -200,7 +200,7 @@ export async function listen(db: Db, audio: Uint8Array<ArrayBuffer>, farmerId: n
   if (open.length === 0 || !process.env.GEMINI_API_KEY) return { heard, ...found };
   try {
     // The phone number is already read, so it stays here.
-    const said = found.phone ? heard.replace(/(?:\d[ -]?){9,11}\d/g, "(phone)") : heard;
+    const said = found.phone ? hideSpokenPhone(heard.replace(/(?:\d[ -]?){9,11}\d/g, "(phone)")) : heard;
     const more = await ask([{ type: "text", text: JSON.stringify(said) }], open.flatMap((one) => ASKS[one]), villages, fields, 8_000);
     // What the rules are sure of wins.
     return { ...more, ...found, heard };

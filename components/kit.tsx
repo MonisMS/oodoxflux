@@ -48,15 +48,17 @@ export function Section({ title, note, actions, children, className = "" }: {
 
 export type Tone = "neutral" | "good" | "warn" | "bad" | "info";
 
-/** A few key numbers in one row, each in its own colour. */
-export function Stats({ items }: { items: { label: ReactNode; value: ReactNode; note?: ReactNode; href?: string; tone?: Tone; icon?: LucideIcon }[] }) {
+/** A few key numbers in one row, each in its own colour. With onSelect the whole card is a button that filters what is below. */
+export function Stats({ items }: { items: { label: ReactNode; value: ReactNode; note?: ReactNode; href?: string; onSelect?: () => void; active?: boolean; tone?: Tone; icon?: LucideIcon }[] }) {
   return (
     <dl className="stats">
       {items.map((item, index) => (
         <div key={index} className="relative" data-tone={item.tone}>
           <dt>
             {item.icon && <item.icon size={17} aria-hidden className="mr-1.5 -mt-0.5 inline" />}
-            {item.href ? <Link href={item.href} className="after:absolute after:inset-0 hover:underline">{item.label}</Link> : item.label}
+            {item.href ? <Link href={item.href} className="after:absolute after:inset-0 hover:underline">{item.label}</Link>
+              : item.onSelect ? <button type="button" aria-pressed={item.active ?? false} onClick={item.onSelect} className="text-left after:absolute after:inset-0 after:rounded-[0.875rem] hover:underline">{item.label}</button>
+                : item.label}
           </dt>
           <dd className="value mt-1">{item.value}</dd>
           {item.note && <dd className="mt-0.5 text-sm">{item.note}</dd>}

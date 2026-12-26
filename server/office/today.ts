@@ -28,7 +28,9 @@ export async function officeToday(db: Db): Promise<OfficeToday> {
           'working', count(DISTINCT b.id) FILTER (WHERE b.status = 'in_progress'),
           'done', count(DISTINCT b.id) FILTER (WHERE b.status = 'completed'))
         FROM machine_schedule ms JOIN booking b ON b.id = ms.booking_id
-        WHERE ms.kind = 'job' AND NOT ms.is_cancelled AND (ms.ends_at AT TIME ZONE 'Asia/Kolkata')::date = ${today}) AS jobs,
+        WHERE ms.kind = 'job' AND NOT ms.is_cancelled 
+          -- Every job that touches today, like the table it opens. One that ends after midnight counts too.
+          AND ms.starts_at < (${today}::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata' AND ms.ends_at > ${today}::date::timestamp AT TIME ZONE 'Asia/Kolkata') AS jobs,
       (SELECT json_build_object('count', count(*), 'seconds', percentile_cont(0.5) WITHIN GROUP (ORDER BY (details ->> 'waitedSeconds')::int))
         FROM audit_log WHERE action = 'booking.approved' AND at > now() - interval '7 days') AS speed`,
     ),
