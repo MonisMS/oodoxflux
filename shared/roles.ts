@@ -26,7 +26,7 @@ const officeMenu = [
 
 /** Labels are keys in locales/. Hiding an item is not security: every page and API checks the role too. */
 export const MENU: Record<Role, { href: string; label: string }[]> = {
-  owner: [{ href: "/owner", label: "menu.business" }, { href: "/owner/rates", label: "menu.rates" }, { href: "/owner/people", label: "menu.people" }, ...officeMenu],
+  owner: [{ href: "/owner", label: "menu.business" }, { href: "/owner/rates", label: "menu.rates" }, { href: "/owner/people", label: "menu.people" }, { href: "/owner/accounts", label: "menu.accounts" }, ...officeMenu],
   staff: officeMenu,
   operator: [{ href: "/op", label: "menu.myJobs" }, { href: "/op/account", label: "menu.myAccount" }],
 };

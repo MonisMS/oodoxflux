@@ -1,6 +1,7 @@
 "use client";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
+  HandCoins,
   House,
   CalendarDays,
   CalendarPlus,
@@ -31,6 +32,7 @@ import { call } from "@/lib/api-client";
 import { forgetFarmerPages } from "@/lib/offline/pages";
 import { forgetJobs, waitingCount } from "@/lib/offline/store";
 import { MENU, type Role } from "@/shared/roles";
+import { AccountsWaiting } from "./AccountsWaiting";
 import { LanguageToggle, quiet } from "./LanguageToggle";
 import { Logo } from "./Logo";
 
@@ -38,7 +40,7 @@ const groups = {
   work: ["myJobs", "myAccount"],
   overview: ["office", "business", "flow"],
   plan: ["newBooking", "requests", "board", "replan", "review", "rain"],
-  people: ["farmers", "groups", "khata", "messages", "people"],
+  people: ["farmers", "groups", "khata", "messages", "accounts", "people"],
   fleet: ["tools", "machines", "rates"],
 };
 const icons: Record<string, LucideIcon> = {
@@ -57,6 +59,7 @@ const icons: Record<string, LucideIcon> = {
   "menu.groups": Users,
   "menu.people": UserCog,
   "menu.khata": Wallet,
+  "menu.accounts": HandCoins,
   "menu.messages": MessagesSquare,
   "menu.tools": Wrench,
   "menu.machines": Tractor,
@@ -108,6 +111,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
       >
         <Icon size={18} strokeWidth={1.9} aria-hidden />
         {t(item.label)}
+        {(item.label === "menu.accounts" || item.label === "menu.myAccount") && <AccountsWaiting />}
       </Link>
     );
   };

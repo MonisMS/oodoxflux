@@ -67,7 +67,7 @@ export function AccountEntries({ page, mine = false }: { page: AccountPage; mine
               <li key={entry.key} className="flex items-start justify-between gap-3 py-3">
                 <div>
                   <p className="font-medium">{t(`accounts.${who}.${entry.kind}`)}</p>
-                  <p className="text-sm text-muted">{entry.farmer && `${entry.farmer}, `}{entry.hours !== null && `${t("rates.hours", { hours: entry.hours })}, `}<When at={entry.at} /></p>
+                  <p className="text-sm text-muted">{entry.farmer && `${entry.farmer}, `}{entry.hours !== null && `${t("rates.hours", { hours: entry.hours })}, `}<When at={entry.at} />{entry.how && `, ${t(`portal.paymentMethods.${entry.how.method}`)}${entry.how.reference ? ` ${entry.how.reference}` : ""}`}</p>
                 </div>
                 <p className="text-right whitespace-nowrap">
                   <span className={`font-semibold ${Number(entry.amount) < 0 ? "text-gold-700" : "text-brand-700"}`}>{signed(entry.amount)}</span>

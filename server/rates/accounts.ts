@@ -49,6 +49,12 @@ const shown = (row: Row): OperatorAccount => {
 /** The operators who owe Dharti the most come first. */
 export const operatorAccounts = async (db: Db): Promise<OperatorAccount[]> => (await rows<Row>(db, accounts())).map(shown);
 
+/** For the owner: operators who asked for pay or say they gave cash. For an operator: the office asked them for cash. */
+export async function accountsWaiting(db: Db, user: User): Promise<number> {
+  if (user.role === "operator") return (await readAccount(db, user.id)).news?.kind === "officeAsks" ? 1 : 0;
+  return (await operatorAccounts(db)).filter((account) => account.news && account.news.kind !== "officeAsks").length;
+}
+
 async function readAccount(db: Db | Tx, id: number): Promise<Row> {
   const [account] = await rows<Row>(db, accounts(id));
   if (!account) throw new AppError(404, "NOT_FOUND", "Not found.");
@@ -73,7 +79,11 @@ export async function accountPage(db: Db, id: number): Promise<AccountPage> {
   const [entries, [totals]] = await Promise.all([
     rows<AccountEntry>(
       db,
-      sql`${ledger} SELECT key, to_json(at) #>> '{}' AS at, kind, amount::text, sum(amount) OVER (ORDER BY at, step, key)::text AS after, farmer, hours::float8 AS hours
+      sql`${ledger} SELECT key, to_json(at) #>> '{}' AS at, kind, amount::text, sum(amount) OVER (ORDER BY at, step, key)::text AS after, farmer, hours::float8 AS hours,
+              -- Only the difference changed hands, so only its side says how.
+              (SELECT json_build_object('method', al.details ->> 'method', 'reference', al.details ->> 'reference') FROM audit_log al
+               WHERE al.entity = 'app_user' AND al.entity_id = ${id} AND al.action = 'account.settled' AND al.at = line.at AND al.details ? 'method'
+                 AND CASE line.kind WHEN 'payGiven' THEN (al.details ->> 'balance')::numeric > 0 WHEN 'cashGiven' THEN (al.details ->> 'balance')::numeric < 0 ELSE false END LIMIT 1) AS how
           FROM line ORDER BY line.at DESC, step DESC, key DESC LIMIT 200`,
     ),
     rows<AccountPage["totals"]>(
@@ -111,5 +121,5 @@ export async function settleAccount(tx: Tx, id: number, input: SettleInput, user
     await payOperator(tx, { operatorId: id, from: account.first!, to: yesterday(), amount: due!.amount }, user);
   }
   for (const cash of held) await handOverCash(tx, cash.id, user);
-  await audit(tx, user, "account.settled", "app_user", id, { pay: account.pay, cash: account.cash, balance: account.balance });
+  await audit(tx, user, "account.settled", "app_user", id, { pay: account.pay, cash: account.cash, balance: account.balance, method: input.method, reference: input.method === "cash" ? null : input.reference });
 }
