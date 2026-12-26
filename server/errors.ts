@@ -32,6 +32,8 @@ export function toAppError(error: unknown): AppError | null {
     return new AppError(409, "SLOT_NOT_FREE", "That machine was just booked. Choose another time or machine.");
   if (pg.constraint === "operator_no_double_booking")
     return new AppError(409, "OPERATOR_NOT_FREE", "That operator is busy or on leave at this time.");
+  if (pg.constraint === "machine_within_service_hours")
+    return new AppError(409, "SERVICE_DUE", "That machine needs its service first. Choose another machine.");
   if (pg.constraint === "payment_upi_reference_key")
     return new AppError(409, "UPI_ALREADY_SAVED", "A payment with this UPI reference is already saved.");
   if (pg.code === "23505" || pg.code === "23P01")

@@ -24,20 +24,21 @@ Open http://localhost:3000. Demo logins, all with PIN `1234` on your laptop:
 | Owner | 9000000020 |
 | Staff | 9000000021 |
 | Operator | 9000000030 |
-| Farmer | 7000000001 |
+
+Farmers have no login. Each message to them has a private link, `/f/...`.
 
 After pulling a change to `db/migrations`, run `npm run db:reset` again. It erases your local data.
 
 ## Rules for new code
 
 - **Every page** starts with `await requirePage([...])`. The layout alone does not protect it.
-- **Every API** uses `api([...roles], ...)` from `server/api.ts`. Look at `app/api/farmers/[id]/login/route.ts`.
-- For farmers, filter by `user.farmerId`. For operators, filter by `user.id`. Never trust an id sent by the screen.
+- **Every API** uses `api([...roles], ...)` from `server/api.ts`. Look at `app/api/bookings/[id]/cancel/route.ts`.
+- For operators, filter by `user.id`. On a farmer's page, filter by the id from `readFarmerLink`. Never trust an id sent by the screen.
 - Several writes together go inside `withTransaction`.
 - Show an error with `throw new AppError(409, "CODE", "Message")`.
 - Put all text in `locales/en.json` and `locales/hi.json`.
 - Never run `drizzle-kit push`. Only Monis changes `db/migrations`.
-- To check that no login can open another's pages: `npm run test:access`, with the app running.
+- Tests, with the app running on your laptop: `npm run test:access` (who can open what) and `npm run test:booking` (booking rules). Run `npm run db:reset` afterwards.
 
 ## Send your work
 

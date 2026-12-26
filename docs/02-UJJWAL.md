@@ -19,8 +19,8 @@ Copy from `features/bookings/`: `BookingBoardPage`, `DayGrid`, `QueueTable`, `Bo
 - Travel time, repairs and leave each look different.
 - Refresh every 5 seconds with TanStack Query's `refetchInterval`, instead of the old live stream.
 - Moving someone up the queue needs a reason, and the reason is shown.
-- Suggest the job length: `acres × rental_service.engine_hours_per_acre`, rounded up. Staff can change it.
-- Use Monis's functions to book and move jobs.
+- Fill in the suggested job length. Staff can change it.
+- Use the ready APIs: `/api/schedule?date=`, `/api/queue`, `/api/availability`, `/api/bookings` and its `/reschedule`, `/cancel` and `/move-up`. `/api/queue` already gives `suggestedHours`.
 
 ### Operator job: `/op`
 
@@ -33,7 +33,7 @@ Server logic: `modules/job-cards/` and `modules/fuel/`.
 | During | Stuck minutes, reason, and whether the engine was on |
 | During | Diesel: litres and cost, linked to the machine **and** the job |
 | Finish | End meter, acres done, at least one photo of the finished field |
-| Agree | The farmer agrees or disputes on this phone or their own |
+| Agree | The farmer agrees or disputes **on the operator's phone** |
 
 - [ ] An operator sees only their own jobs. Check this on the server.
 - [ ] The end meter can't be lower than the start.
@@ -42,7 +42,7 @@ Server logic: `modules/job-cards/` and `modules/fuel/`.
 **Photos**
 - Shrink to about 1600 px on the phone. Vercel refuses uploads over 4.5 MB.
 - Save in Vercel Blob. The old code saves to a folder, which doesn't last on Vercel.
-- Show photos only to staff, that operator and that farmer.
+- Show photos only to staff, that operator, and that farmer through their private link.
 
 **No signal:** the old app keeps drafts on the phone (`features/jobs/offline/`). Move it only if the basics are done by hour 4. Otherwise keep the form filled in and let the operator retry.
 
@@ -71,6 +71,7 @@ Operator finishes → Farmer agrees ─────────────→ B
 - Hold the first part's bill until the second part is done.
 - Each line shows the job, date, machine, quantity, unit, rate and amount.
 - Show stuck time as a ₹0 line, so the farmer can see it wasn't charged.
+- When a bill is issued, call `queueMessage` with `bill_ready`, so the farmer gets the link.
 - Print "Hire of agricultural machinery: no GST charged".
 - To fix a wrong bill, void it with a reason and make a new one. Never edit an issued bill.
 

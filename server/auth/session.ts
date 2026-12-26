@@ -14,8 +14,6 @@ export interface User {
   id: number;
   fullName: string;
   role: Role;
-  /** Set for a farmer: every query for a farmer must filter by this. */
-  farmerId: number | null;
 }
 
 function secret() {
@@ -51,15 +49,14 @@ export const getUser = cache(async (): Promise<User | null> => {
   const key = secret();
   const payload = await jwtVerify(token, key, { algorithms: ["HS256"] }).then((r) => r.payload, () => null);
   if (!payload?.sub) return null;
-  const [row] = await rows<{ id: number; full_name: string; role: string; farmer_id: number | null }>(
+  const [row] = await rows<{ id: number; full_name: string; role: string }>(
     getDb(),
-    sql`SELECT u.id, u.full_name, u.role, fa.farmer_id
-        FROM app_user u LEFT JOIN farmer_account fa ON fa.user_id = u.id
+    sql`SELECT u.id, u.full_name, u.role FROM app_user u
         WHERE u.id = ${Number(payload.sub)} AND u.is_active AND u.session_version = ${Number(payload.v)}`,
   );
-  // The old schema also has a "partner" role. This app has no screens for it.
+  // The old schema also has partner and farmer logins. This app has neither.
   if (!row || !ROLES.includes(row.role as Role)) return null;
-  return { id: row.id, fullName: row.full_name, role: row.role as Role, farmerId: row.farmer_id };
+  return { id: row.id, fullName: row.full_name, role: row.role as Role };
 });
 
 /** For APIs and server functions: the user, or an error. */

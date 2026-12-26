@@ -13,7 +13,8 @@
     "db:seed": "node --env-file=.env.local scripts/db.mjs seed",
     "db:reset": "node --env-file=.env.local scripts/db.mjs reset",
     "db:types": "node --env-file=.env.local scripts/db-types.mjs",
-    "test:access": "node --env-file-if-exists=.env.local scripts/test-access.mjs"
+    "test:access": "node --env-file-if-exists=.env.local scripts/test-access.mjs",
+    "test:booking": "node --env-file=.env.local scripts/test-booking.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans-devanagari": "^6.0.0",

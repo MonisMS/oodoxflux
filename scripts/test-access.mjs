@@ -1,6 +1,6 @@
 // Checks logins and who may open what. Needs the demo data and a running app:
 //   npm run test:access            (or: npm run test:access -- https://your-app.vercel.app)
-// It signs up one test farmer, so do not run it on a database you want to keep clean.
+// It blocks operator 9000000039 for 15 minutes, by guessing wrong PINs on purpose.
 const base = process.argv[2] ?? "http://localhost:3000";
 const pin = process.env.DEMO_PIN || "1234";
 let failed = 0;
@@ -21,10 +21,10 @@ async function login(phone, secret = pin) {
   return { status: response.status, cookie: cookieOf(response), raw: response.headers.getSetCookie().join(), data: await response.json() };
 }
 
-const logins = { owner: "9000000020", staff: "9000000021", operator: "9000000030", farmer: "7000000001" };
-const homes = { owner: "/owner", staff: "/office", operator: "/op", farmer: "/my" };
-const office = ["", "/requests", "/board", "/replan", "/review", "/khata", "/tools", "/groups", "/rain"].map((p) => `/office${p}`);
-const pages = { ...Object.fromEntries(office.map((p) => [p, ["owner", "staff"]])), "/owner": ["owner"], "/owner/rates": ["owner"], "/op": ["operator"], "/my": ["farmer"], "/my/book": ["farmer"], "/my/bookings": ["farmer"] };
+const logins = { owner: "9000000020", staff: "9000000021", operator: "9000000030" };
+const homes = { owner: "/owner", staff: "/office", operator: "/op" };
+const office = ["", "/requests", "/farmers", "/board", "/replan", "/review", "/khata", "/tools", "/machines", "/messages", "/groups", "/rain"].map((p) => `/office${p}`);
+const pages = { ...Object.fromEntries(office.map((p) => [p, ["owner", "staff"]])), "/owner": ["owner"], "/owner/rates": ["owner"], "/op": ["operator"] };
 
 const cookies = {};
 for (const [role, phone] of Object.entries(logins)) {
@@ -44,18 +44,12 @@ for (const [page, allowed] of Object.entries(pages)) {
 }
 check("public queue opens without a login", (await send("/queue")).status === 200);
 
-const giveLogin = (cookie) => send("/api/farmers/2/login", { cookie, body: { pin: "4321" } });
-check("visitor API call is refused with 401", (await giveLogin("")).status === 401);
-check("farmer API call is refused with 403", (await giveLogin(cookies.farmer)).status === 403);
-check("operator API call is refused with 403", (await giveLogin(cookies.operator)).status === 403);
-check("staff can give a farmer a login", (await giveLogin(cookies.staff)).status === 200);
-const kamla = await login("7000000002", "4321");
-check("that farmer signs in with the new PIN", kamla.status === 200);
-await giveLogin(cookies.staff);
-check("a new PIN ends the old session", (await send("/my", { cookie: kamla.cookie })).headers.get("location") === "/login");
-check("staff giving a login to an unknown farmer gets 404", (await send("/api/farmers/99999999/login", { cookie: cookies.staff, body: { pin: "4321" } })).status === 404);
+const board = (cookie) => send("/api/schedule?date=2027-01-15", { cookie });
+check("visitor API call is refused with 401", (await board("")).status === 401);
+check("operator API call is refused with 403", (await board(cookies.operator)).status === 403);
+check("staff API call works", (await board(cookies.staff)).status === 200);
 
-const [name, token] = cookies.farmer.split("=");
+const [name, token] = cookies.operator.split("=");
 const parts = token.split(".");
 const claims = JSON.parse(Buffer.from(parts[1], "base64url"));
 const forged = Buffer.from(JSON.stringify({ ...claims, sub: "1" })).toString("base64url");
@@ -70,13 +64,9 @@ const unknown = await login("9888888888", "0000");
 check("wrong PIN and unknown phone look the same", wrong.status === 401 && JSON.stringify(wrong.data) === JSON.stringify(unknown.data));
 check("bad input gets 400", (await login("12", "1")).status === 400);
 
-const phone = `8${String(Date.now()).slice(-9)}`;
-const person = { fullName: "Test Farmer", phone, villageId: 1, pin: "2468" };
-const twice = await Promise.all([1, 2].map(() => send("/api/auth/sign-up", { body: person })));
-check("signing up twice at once makes one account", twice.map((r) => r.status).sort().join() === "200,409", twice.map((r) => r.status).join());
-check("a new farmer can sign in", (await login(phone, "2468")).status === 200);
-check("a known farmer's number cannot be claimed", (await send("/api/auth/sign-up", { body: { ...person, phone: "7000000003" } })).status === 409);
-check("a staff number cannot be claimed", (await send("/api/auth/sign-up", { body: { ...person, phone: logins.staff } })).status === 409);
+check("there is no farmer sign-up", (await send("/api/auth/sign-up", { body: {} })).status === 404);
+check("there are no farmer pages", (await send("/my", { cookie: cookies.staff })).status === 404);
+check("a made-up farmer link is not found", (await send("/f/1-1-aaaaaaaaaaaaaaaaaaaaaa")).status === 404);
 
 const guesses = await Promise.all(Array.from({ length: 12 }, () => login("9000000039", "0000")));
 check("repeated wrong PINs are blocked", guesses.filter((g) => g.status === 401).length === 8 && guesses.filter((g) => g.status === 429).length === 4, guesses.map((g) => g.status).join());

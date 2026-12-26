@@ -4,7 +4,8 @@
 --   * rain per village, for the 100 mm sowing rule
 --   * a job finished by a second machine, as a linked booking
 --   * stuck time with the engine off
---   * the mechanic's phone, login attempts
+--   * the mechanic's phone, the depot, login attempts, private farmer links
+--   * which tool a waiting farmer wants
 -- =====================================================================
 BEGIN;
 
@@ -127,8 +128,33 @@ WHERE jc.farmer_confirmed_at IS NOT NULL;
 CREATE TABLE app_settings (
     id             boolean PRIMARY KEY DEFAULT true CHECK (id),
     mechanic_name  text NOT NULL CHECK (length(trim(mechanic_name)) > 0),
-    mechanic_phone text NOT NULL CHECK (mechanic_phone ~ '^[6-9][0-9]{9}$')
+    mechanic_phone text NOT NULL CHECK (mechanic_phone ~ '^[6-9][0-9]{9}$'),
+    -- Where machines and operators start the day.
+    depot_latitude  numeric(9,6) NOT NULL CHECK (depot_latitude BETWEEN -90 AND 90),
+    depot_longitude numeric(9,6) NOT NULL CHECK (depot_longitude BETWEEN -180 AND 180)
 );
+
+-- ---------- Private farmer links ----------
+ALTER TABLE farmer ADD COLUMN link_version integer NOT NULL DEFAULT 1 CHECK (link_version > 0);
+
+-- ---------- Tools: sprayers and pumps wait in separate lines ----------
+ALTER TABLE booking ADD COLUMN tool_kind tool_kind;
+
+CREATE OR REPLACE VIEW booking_queue AS
+SELECT b.id AS booking_id,
+       b.rental_service_id,
+       row_number() OVER (PARTITION BY b.rental_service_id, b.tool_kind
+                          ORDER BY b.queue_priority DESC, b.queued_at, b.id) AS queue_position,
+       b.farmer_id,
+       f.village_id,
+       b.preferred_date,
+       b.queued_at,
+       b.queue_priority,
+       b.queue_override_reason,
+       b.tool_kind
+FROM booking b
+JOIN farmer f ON f.id = b.farmer_id
+WHERE b.status = 'queued';
 
 -- ---------- Wrong PINs, counted here because the app runs on many servers ----------
 CREATE TABLE login_attempt (

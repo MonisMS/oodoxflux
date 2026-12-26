@@ -1,0 +1,305 @@
+import "server-only";
+import { rows, sql, type Tx } from "../db";
+import { AppError } from "../errors";
+import { queueMessage } from "../messages";
+import { rainTotal, SOWING_RAIN_MM } from "../rain";
+import { dateText, indiaDay, indiaHour, timeText } from "@/shared/dates";
+import type { BookingCreate, BookingUpdate, Slot } from "@/shared/schemas/bookings";
+import { checkSlot, loadCalendar, loadServiceNeeds, lockSchedule, villagePlace } from "./calendar";
+
+// Every function here takes `tx`: call it inside withTransaction, so a half-saved booking can never exist.
+
+export interface Actor {
+  id: number;
+}
+export const WORK_DAY = { start: 6, end: 20 }; // ASSUMPTION: 6 am to 8 pm
+
+export async function audit(tx: Tx, actor: Actor, action: string, entity: string, id: number, details: object) {
+  await tx.execute(sql`INSERT INTO audit_log (actor_id, action, entity, entity_id, details)
+    VALUES (${actor.id}, ${action}, ${entity}, ${id}, ${JSON.stringify(details)}::jsonb)`);
+}
+
+export interface Placed {
+  machines: { machineId: number; code: string; travelMinutes: number }[];
+  operatorId: number | null;
+  startsAt: string;
+  endsAt: string;
+}
+
+/**
+ * Books every machine the job needs, and an operator, or refuses. Call lockSchedule(tx) before this. The job's old
+ * slot must already be freed. It does not change the booking's status or tell the farmer.
+ */
+export async function placeInSlot(
+  tx: Tx,
+  job: { bookingId: number; serviceId: number; serviceCode: string; villageId: number; crop: string | null },
+  slot: Slot,
+): Promise<Placed> {
+  const start = new Date(slot.startsAt);
+  const end = new Date(start.getTime() + slot.hours * 3_600_000);
+  if (start.getTime() < Date.now()) throw new AppError(400, "PAST_TIME", "Choose a time that has not passed.", { startsAt: "Choose a later time" });
+  if (indiaHour(start) < WORK_DAY.start || indiaHour(start) + slot.hours > WORK_DAY.end)
+    throw new AppError(400, "OUTSIDE_WORK_DAY", "Work must start after 6 am and finish by 8 pm.", { startsAt: "Between 6 am and 8 pm" });
+  if (job.serviceCode === "seed_drill" && job.crop === "soybean") {
+    const mm = await rainTotal(tx, job.villageId, indiaDay(start));
+    if (mm < SOWING_RAIN_MM)
+      throw new AppError(409, "WAITING_FOR_RAIN", `Soybean waits for ${SOWING_RAIN_MM} mm of rain. This village has ${mm} mm so far. Keep the booking in the queue.`);
+  }
+  const { pick, problems } = checkSlot(
+    await loadCalendar(tx, start, end),
+    await loadServiceNeeds(tx, job.serviceId),
+    await villagePlace(tx, job.villageId),
+    start,
+    slot.hours,
+    slot,
+  );
+  if (!pick) throw new AppError(409, "SLOT_NOT_FREE", `${problems.join(". ")}.`, { startsAt: problems.join(". ") });
+  for (const machine of pick.machines) {
+    await tx.execute(sql`INSERT INTO machine_schedule (machine_id, kind, booking_id, starts_at, ends_at, travel_minutes)
+      VALUES (${machine.machineId}, 'job', ${job.bookingId}, ${new Date(start.getTime() - machine.travelMinutes * 60_000).toISOString()},
+              ${end.toISOString()}, ${machine.travelMinutes})`);
+  }
+  if (pick.operatorId !== null) {
+    await tx.execute(sql`INSERT INTO operator_schedule (operator_id, kind, booking_id, starts_at, ends_at)
+      VALUES (${pick.operatorId}, 'job', ${job.bookingId}, ${new Date(pick.departure).toISOString()}, ${end.toISOString()})`);
+  }
+  return { machines: pick.machines, operatorId: pick.operatorId, startsAt: start.toISOString(), endsAt: end.toISOString() };
+}
+
+/** Tells the farmer the booking is saved and their place in the queue. */
+async function tellQueued(tx: Tx, bookingId: number) {
+  const [row] = await rows<{ farmer_id: number; name: string; name_hi: string | null; day: string; queue_position: number }>(
+    tx,
+    sql`SELECT q.farmer_id, rs.name, rs.name_hi, q.preferred_date::text AS day, q.queue_position
+        FROM booking_queue q JOIN rental_service rs ON rs.id = q.rental_service_id WHERE q.booking_id = ${bookingId}`,
+  );
+  if (!row) return null;
+  await queueMessage(tx, {
+    farmerId: row.farmer_id,
+    template: "booking_queued",
+    key: `booking_queued:${bookingId}`,
+    values: (language) => ({
+      service_name: (language === "hi" && row.name_hi) || row.name,
+      date: dateText(new Date(`${row.day}T12:00:00+05:30`), language),
+      queue_position: String(row.queue_position),
+    }),
+  });
+  return row.queue_position;
+}
+
+/** Tells the farmer when, where and who is coming. A new time or a new operator sends a new message. */
+export async function tellScheduled(tx: Tx, bookingId: number) {
+  const [row] = await rows<{
+    farmer_id: number; name: string; name_hi: string | null; field: string | null; acres: string | null;
+    starts_at: string; operator_id: number | null; operator_name: string | null; operator_phone: string | null;
+  }>(
+    tx,
+    sql`SELECT b.farmer_id, rs.name, rs.name_hi, fi.label AS field, trim_scale(fi.area_acres)::text AS acres,
+               (SELECT min(ms.starts_at + make_interval(mins => ms.travel_minutes::int)) FROM machine_schedule ms
+                WHERE ms.booking_id = b.id AND NOT ms.is_cancelled) AS starts_at,
+               u.id AS operator_id, u.full_name AS operator_name, u.phone AS operator_phone
+        FROM booking b JOIN rental_service rs ON rs.id = b.rental_service_id
+        LEFT JOIN field fi ON fi.id = b.field_id
+        LEFT JOIN operator_schedule os ON os.booking_id = b.id AND NOT os.is_cancelled
+        LEFT JOIN app_user u ON u.id = os.operator_id
+        WHERE b.id = ${bookingId}`,
+  );
+  const start = new Date(row!.starts_at);
+  await queueMessage(tx, {
+    farmerId: row!.farmer_id,
+    template: "booking_confirmed",
+    key: `booking_confirmed:${bookingId}:${start.toISOString()}:${row!.operator_id ?? "none"}`,
+    values: (language) => ({
+      service_name: (language === "hi" && row!.name_hi) || row!.name,
+      date: dateText(start, language),
+      time: timeText(start, language),
+      field_label: row!.field ?? "",
+      acres: row!.acres ?? "",
+      operator_name: row!.operator_name ?? "",
+      operator_phone: row!.operator_phone ?? "",
+    }),
+  });
+}
+
+/** The price for this farmer on this day. A farmer group's agreed rate wins over the normal one. */
+async function rateFor(tx: Tx, serviceId: number, groupId: number | null, day: string): Promise<string> {
+  const [rate] = await rows<{ rate: string }>(
+    tx,
+    sql`SELECT rate FROM rate_card WHERE rental_service_id = ${serviceId}
+          AND (farmer_group_id IS NULL OR farmer_group_id = ${groupId})
+          AND valid_from <= ${day}::date AND (valid_to IS NULL OR valid_to >= ${day}::date)
+        ORDER BY farmer_group_id NULLS LAST LIMIT 1`,
+  );
+  if (!rate) throw new AppError(400, "NO_RATE", "No price is set for that service on that date.", { preferredDate: "No price for this date" });
+  return rate.rate;
+}
+
+async function seasonFor(tx: Tx, day: string): Promise<number> {
+  const [season] = await rows<{ id: number }>(tx, sql`SELECT id FROM season WHERE ${day}::date BETWEEN starts_on AND ends_on`);
+  if (!season) throw new AppError(400, "NO_SEASON", "That date is outside every season.", { preferredDate: "Choose a date inside a season" });
+  return season.id;
+}
+
+/** Marks the call or message as booked and returns when the farmer first asked, so waiting for a call back costs no place. */
+async function takeRequest(tx: Tx, requestId: number, farmerId: number, actor: Actor): Promise<string> {
+  const [request] = await rows<{ status: string; farmer_id: number | null; received_at: string }>(
+    tx,
+    sql`SELECT status, farmer_id, received_at FROM booking_request WHERE id = ${requestId} FOR UPDATE`,
+  );
+  if (!request) throw new AppError(404, "NOT_FOUND", "That request does not exist.");
+  if (request.status === "booked" || request.status === "declined")
+    throw new AppError(409, "REQUEST_HANDLED", "That request has already been handled.");
+  if (request.farmer_id !== null && request.farmer_id !== farmerId)
+    throw new AppError(409, "REQUEST_OF_OTHER_FARMER", "That request came from another farmer.");
+  await tx.execute(sql`UPDATE booking_request
+    SET status = 'booked', farmer_id = ${farmerId}, handled_by = ${actor.id}, handled_at = now() WHERE id = ${requestId}`);
+  return request.received_at;
+}
+
+export interface BookingResult {
+  id: number;
+  status: "queued" | "scheduled";
+  rate: string;
+  queuePosition: number | null;
+  placed: Placed | null;
+}
+
+/** Adds a booking to the queue or, when a slot is given, books it. The farmer's message is saved with it. */
+export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor): Promise<BookingResult> {
+  await lockSchedule(tx);
+  const [farmer] = await rows<{ village_id: number; farmer_group_id: number | null }>(
+    tx,
+    sql`SELECT village_id, farmer_group_id FROM farmer WHERE id = ${input.farmerId}`,
+  );
+  if (!farmer) throw new AppError(404, "NOT_FOUND", "That farmer does not exist.", { farmerId: "Choose a farmer" });
+  const [service] = await rows<{ code: string; billing_unit: string; is_take_home: boolean }>(
+    tx,
+    sql`SELECT code, billing_unit, is_take_home FROM rental_service WHERE id = ${input.serviceId}`,
+  );
+  if (!service) throw new AppError(404, "NOT_FOUND", "That service does not exist.", { serviceId: "Choose a service" });
+  if (input.preferredDate < indiaDay(new Date()))
+    throw new AppError(400, "PAST_DATE", "Choose today or a later day.", { preferredDate: "Choose today or a later day" });
+
+  let villageId = farmer.village_id;
+  let quantity = input.estimatedQuantity;
+  const missing: Record<string, string> = {};
+  if (service.is_take_home) {
+    if (!input.toolKind) missing.toolKind = "Choose the tool";
+    if (input.slot) throw new AppError(400, "TOOLS_ARE_LENT", "Tools are handed out from the Tools screen, not scheduled.");
+  } else {
+    if (!input.fieldId) missing.fieldId = "Choose the field";
+    if (!input.crop) missing.crop = "Choose the crop";
+    if (input.fieldId) {
+      const [field] = await rows<{ village_id: number; acres: number }>(
+        tx,
+        sql`SELECT village_id, area_acres::float8 AS acres FROM field WHERE id = ${input.fieldId} AND farmer_id = ${input.farmerId}`,
+      );
+      if (!field) throw new AppError(400, "WRONG_FIELD", "That field does not belong to this farmer.", { fieldId: "Choose this farmer's field" });
+      // The drive is to the field, which can be in another village than the farmer's home.
+      villageId = field.village_id;
+      if (service.billing_unit === "acre") quantity ??= field.acres;
+    }
+  }
+  if (quantity === undefined) missing.estimatedQuantity = `Enter the ${service.billing_unit}s`;
+  if (Object.keys(missing).length > 0) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", missing);
+
+  // A second tap on the button, or two staff answering the same farmer.
+  const fieldId = service.is_take_home ? null : input.fieldId!;
+  const toolKind = service.is_take_home ? input.toolKind! : null;
+  const [same] = await rows<{ id: number }>(
+    tx,
+    sql`SELECT id FROM booking WHERE farmer_id = ${input.farmerId} AND rental_service_id = ${input.serviceId}
+          AND preferred_date = ${input.preferredDate}::date AND status IN ('queued', 'scheduled')
+          AND field_id IS NOT DISTINCT FROM ${fieldId}::bigint AND tool_kind IS NOT DISTINCT FROM ${toolKind}::tool_kind`,
+  );
+  if (same) throw new AppError(409, "SAME_BOOKING", `This is already saved as booking #${same.id}.`);
+
+  const rate = await rateFor(tx, input.serviceId, farmer.farmer_group_id, input.preferredDate);
+  const seasonId = await seasonFor(tx, input.preferredDate);
+  const askedAt = input.requestId ? await takeRequest(tx, input.requestId, input.farmerId, actor) : null;
+  const [created] = await rows<{ id: number }>(
+    tx,
+    sql`INSERT INTO booking (booking_request_id, farmer_id, field_id, rental_service_id, season_id, crop, tool_kind,
+                             preferred_date, queued_at, quoted_rate, estimated_quantity, created_by)
+        VALUES (${input.requestId ?? null}, ${input.farmerId}, ${fieldId}, ${input.serviceId}, ${seasonId},
+                ${service.is_take_home ? null : input.crop!}::crop, ${toolKind}::tool_kind, ${input.preferredDate}::date,
+                coalesce(${askedAt}::timestamptz, now()), ${rate}, ${quantity}, ${actor.id})
+        RETURNING id`,
+  );
+  const id = created!.id;
+  if (!input.slot) return { id, status: "queued", rate, queuePosition: await tellQueued(tx, id), placed: null };
+
+  const job = { bookingId: id, serviceId: input.serviceId, serviceCode: service.code, villageId, crop: input.crop ?? null };
+  const placed = await placeInSlot(tx, job, input.slot);
+  await tx.execute(sql`UPDATE booking SET status = 'scheduled' WHERE id = ${id}`);
+  await tellScheduled(tx, id);
+  return { id, status: "scheduled", rate, queuePosition: null, placed };
+}
+
+/** Locks a booking that has not started. Refuses a finished, started or cancelled one. */
+export async function lockOpenBooking(tx: Tx, bookingId: number) {
+  const [b] = await rows<{
+    id: number; status: string; service_id: number; service_code: string; village_id: number; crop: string | null; take_home: boolean; started: boolean;
+  }>(
+    tx,
+    sql`SELECT b.id, b.status, b.rental_service_id AS service_id, rs.code AS service_code, rs.is_take_home AS take_home, b.crop,
+               coalesce(fi.village_id, fa.village_id) AS village_id,
+               EXISTS (SELECT 1 FROM job_card jc WHERE jc.booking_id = b.id) AS started
+        FROM booking b JOIN farmer fa ON fa.id = b.farmer_id JOIN rental_service rs ON rs.id = b.rental_service_id
+        LEFT JOIN field fi ON fi.id = b.field_id WHERE b.id = ${bookingId} FOR UPDATE OF b`,
+  );
+  if (!b) throw new AppError(404, "NOT_FOUND", "That booking does not exist.");
+  if (b.status === "cancelled") throw new AppError(409, "ALREADY_CANCELLED", "That booking is cancelled.");
+  if (b.started || (b.status !== "queued" && b.status !== "scheduled"))
+    throw new AppError(409, "JOB_STARTED", "The job has started, so it can no longer be changed.");
+  return b;
+}
+
+/** Frees the machines and operator of a booking. The old rows stay as history. */
+export async function freeSlot(tx: Tx, bookingId: number) {
+  await tx.execute(sql`UPDATE machine_schedule SET is_cancelled = true WHERE booking_id = ${bookingId} AND NOT is_cancelled`);
+  await tx.execute(sql`UPDATE operator_schedule SET is_cancelled = true WHERE booking_id = ${bookingId} AND NOT is_cancelled`);
+}
+
+/** Gives a waiting booking a slot, or moves a booked one. If the new slot is refused, the old one stays. */
+export async function rescheduleBooking(tx: Tx, bookingId: number, slot: Slot, actor: Actor, reason?: string): Promise<Placed> {
+  await lockSchedule(tx);
+  const booking = await lockOpenBooking(tx, bookingId);
+  if (booking.take_home) throw new AppError(400, "TOOLS_ARE_LENT", "Tools are handed out from the Tools screen, not scheduled.");
+  await freeSlot(tx, bookingId);
+  const placed = await placeInSlot(
+    tx,
+    { bookingId, serviceId: booking.service_id, serviceCode: booking.service_code, villageId: booking.village_id, crop: booking.crop },
+    slot,
+  );
+  await tx.execute(sql`UPDATE booking SET status = 'scheduled' WHERE id = ${bookingId}`);
+  await audit(tx, actor, "booking.moved", "booking", bookingId, { reason: reason ?? null, from: booking.status, slot });
+  await tellScheduled(tx, bookingId);
+  return placed;
+}
+
+/** Cancels with a reason. The database frees its slot. Staff phone the farmer, so no message is sent. */
+export async function cancelBooking(tx: Tx, bookingId: number, reason: string, actor: Actor) {
+  await lockSchedule(tx);
+  const booking = await lockOpenBooking(tx, bookingId);
+  await tx.execute(sql`UPDATE booking SET status = 'cancelled', cancel_reason = ${reason} WHERE id = ${bookingId}`);
+  await audit(tx, actor, "booking.cancelled", "booking", bookingId, { reason, from: booking.status });
+}
+
+/** Corrects the day, crop or size before the job starts. The agreed price and the queue place stay. */
+export async function updateBooking(tx: Tx, bookingId: number, input: BookingUpdate, actor: Actor) {
+  await lockSchedule(tx);
+  const booking = await lockOpenBooking(tx, bookingId);
+  if (booking.status === "scheduled" && (input.preferredDate !== undefined || input.crop !== undefined))
+    throw new AppError(409, "USE_RESCHEDULE", "This booking has a time. Move the job instead.");
+  if (input.preferredDate && input.preferredDate < indiaDay(new Date()))
+    throw new AppError(400, "PAST_DATE", "Choose today or a later day.", { preferredDate: "Choose today or a later day" });
+  const seasonId = input.preferredDate ? await seasonFor(tx, input.preferredDate) : null;
+  await tx.execute(sql`UPDATE booking SET
+      season_id = coalesce(${seasonId}::int, season_id),
+      preferred_date = coalesce(${input.preferredDate ?? null}::date, preferred_date),
+      crop = coalesce(${booking.take_home ? null : (input.crop ?? null)}::crop, crop),
+      estimated_quantity = coalesce(${input.estimatedQuantity ?? null}::numeric, estimated_quantity)
+    WHERE id = ${bookingId}`);
+  await audit(tx, actor, "booking.edited", "booking", bookingId, input);
+}

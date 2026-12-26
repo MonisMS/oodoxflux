@@ -21,7 +21,7 @@ async function respond(work: () => Promise<unknown>): Promise<Response> {
   }
 }
 
-/** An API anyone may call: login, sign-up and the public queue only. */
+/** An API anyone may call: login, the public queue and a farmer's private link only. */
 export const publicApi =
   <C>(work: (request: Request, context: C) => Promise<unknown>) =>
   (request: Request, context: C) =>
@@ -29,22 +29,28 @@ export const publicApi =
 
 /**
  * An API for some logins. Return plain data; throw AppError for a message.
- * This checks the role. Check yourself that the record belongs to this farmer or operator.
+ * This checks the role. Check yourself that the record belongs to this operator.
  */
 export const api =
   <C>(allowed: readonly Role[], work: (args: { request: Request; user: User; context: C }) => Promise<unknown>) =>
   (request: Request, context: C) =>
     respond(async () => work({ request, context, user: await requireUser(allowed) }));
 
-/** Reads and checks a JSON body. */
-export async function readBody<S extends z.ZodType>(request: Request, schema: S): Promise<z.infer<S>> {
-  const body: unknown = await request.json().catch(() => null);
-  const result = schema.safeParse(body);
+function check<S extends z.ZodType>(schema: S, value: unknown): z.infer<S> {
+  const result = schema.safeParse(value);
   if (result.success) return result.data;
   const fields: Record<string, string> = {};
   for (const issue of result.error.issues) fields[issue.path.join(".")] ??= issue.message;
   throw new AppError(400, "CHECK_FORM", "Check the form and try again.", fields);
 }
+
+/** Reads and checks a JSON body. */
+export const readBody = async <S extends z.ZodType>(request: Request, schema: S): Promise<z.infer<S>> =>
+  check(schema, await request.json().catch(() => null));
+
+/** Reads and checks what follows the ? in the address. */
+export const readQuery = <S extends z.ZodType>(request: Request, schema: S): z.infer<S> =>
+  check(schema, Object.fromEntries(new URL(request.url).searchParams));
 
 /** The id in the address, such as /api/jobs/12. */
 export async function readId(params: Promise<Record<string, string | string[] | undefined>>, name = "id"): Promise<number> {

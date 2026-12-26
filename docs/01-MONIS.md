@@ -14,78 +14,29 @@ Read `00-TEAM-PLAN.md` first.
 
 You own the Vercel account, so **you do the merges**. Keep each one small.
 
-## Hour 0–1: setup
+## ✅ Done: setup and logins
 
-- [ ] Create the Next.js app with TypeScript and Tailwind.
-- [ ] Copy `db/migrations/` and `db/seeds/` from odoo-makeaton.
-- [ ] Before the first load, change `acres_per_bigha` from `0.2500` to `0.2750` in `0001_reference_data.sql`. Then check that the demo fields still look right.
-- [ ] Write `scripts/db.mjs` using the `pg` package, with `migrate`, `seed` and `reset`. The original needs `psql`, which this laptop lacks. Run each file one statement at a time, not as one query: `0011` adds the `farmer` role and then uses it, which fails inside a single query.
-- [ ] Keep the safety check that refuses to `reset` a database that isn't on localhost, unless a setting allows it.
-- [ ] Set up Drizzle with one shared `pg` pool. Use Neon's **pooled** link for the app and the **direct** link for migrations.
-- [ ] Run `drizzle-kit pull` to create the types.
-- [ ] Build login and `requireUser(roles)`.
-- [ ] Get all four logins working on the live link.
+- The database loads with `npm run db:reset`. Types come from `npm run db:types`.
+- Three logins: owner, staff, operator. The server checks the role on every page and API.
+- Farmers have no login. `server/farmers/link.ts` makes and checks their private links.
+- Still to do: get the logins working on the live link. Set `DEMO_PIN` before seeding Neon, because 1234 is refused online.
 
-**Then tell the team they can start.**
+## ✅ Done: booking rules
 
-### Login details
+Code: `server/scheduling/`. Test: `npm run test:booking`.
 
-- One page: phone and PIN. The server reads the role and opens the right home page.
-- Copy the checks from `modules/auth/auth.service.ts` and `lib/rate-limit.ts`. That limiter counts in memory, which doesn't hold across Vercel's servers, so keep the count in the database.
-- Use one signed cookie: `httpOnly`, `secure`, `sameSite=lax`, valid for 12 hours. Skip their refresh tokens.
-- On every request, check that the user is still active.
-- **Refuse the `partner` role at login.** Don't only hide its screens.
-- Farmers can sign up. If the phone number already belongs to a farmer record, staff must approve it, because we have no SMS check.
-- Demo logins from the seed data: owner `9000000020`, staff `9000000021`, operators `9000000030` to `9000000039`, all with PIN `1234`. For the public link, use different PINs.
+- A job books its tractor, attachment and operator together, or nothing.
+- Travel time counts both ways, for machines **and** operators, starting from the depot.
+- Bookings are saved one at a time, so two people can't take the same slot.
+- A farmer keeps the time they first asked. Moving up needs a reason.
+- Group rates win over normal rates. The price is fixed when booked.
+- Soybean sowing waits for 100 mm of rain.
+- Every booking saves a Hindi or English message in the same step.
+- Not done: any operator can be given any machine. Keep combine drivers separate only if there's time.
 
-## Hour 1–4: booking
+The new tables are in `db/migrations/0019_replan_rain_and_splits.sql`. **Once Neon has been loaded, never edit an old migration. Add `0020` instead.**
 
-Move these from `modules/bookings/`:
-
-| File | Notes |
-|---|---|
-| `bookings.service.ts` | `createBooking`, `placeBookingInSlot` |
-| `availability.service.ts` | Free machines and drivers |
-| `travel.ts` | 30 km/h between villages |
-| `changes.service.ts` | Cancel, edit, reschedule |
-| `leave.service.ts` | Driver leave |
-| `queue.service.ts`, `schedule.service.ts` | Move these too, so Ujjwal can build the board |
-
-Check these while moving them:
-
-- [ ] Two database rules still exist: `machine_no_double_booking` and `operator_no_double_booking`.
-- [ ] Error code `23P01` (overlap) becomes a friendly `409`, not a crash.
-- [ ] A service books **all** its parts together: tractor, drill and driver.
-- [ ] `placeBookingInSlot` picks machines by itself. Add an option to ask for **specific** machines and a driver. Re-plan needs it.
-- [ ] The first job of the day has no travel time. Add the depot as the starting point.
-- [ ] Any driver can be given any machine. If time allows, keep combine drivers separate.
-- [ ] The two demo combines are overdue for service, so they refuse jobs. Ask Neo to fix the demo data.
-
-### New migration
-
-Write this in hour 1 so nobody waits for you.
-
-```
-replan               id, cause (rain | breakdown | leave), machine_id, operator_id,
-                     starts_at, ends_at, note, created_by, created_at
-replan_village       replan_id, village_id
-replan_item          id, replan_id, booking_id, old_starts_at, new_starts_at,
-                     result (moved | queued | failed), reason,
-                     answer (waiting | accepted | another_time), answered_at
-                     UNIQUE (replan_id, booking_id)
-rainfall             village_id, rained_on, mm, entered_by
-                     UNIQUE (village_id, rained_on)
-booking              + continues_booking_id (unique, points to booking)
-job_card             + stuck_engine_on boolean, default true
-app_settings         mechanic_name, mechanic_phone
-```
-
-Two existing database rules also need a change:
-
-- **Minimum charge:** a trigger copies it to every booking. Make it `0` when `continues_booking_id` is set, or the farmer pays the minimum twice.
-- **`job_card_billable` view:** remove stuck time from the meter hours only when `stuck_engine_on` is true. If the engine was off, the meter never counted that hour.
-
-## Hour 4–8: re-plan
+## Next: re-plan
 
 One screen for rain, breakdown and leave.
 
@@ -115,7 +66,7 @@ It returns, for each booking: farmer, village, old slot, new slot, machines, dri
 5. If there was no free slot, set the booking back to `queued` and keep `queued_at` unchanged.
 6. Save the `replan` rows, an audit record and the farmer messages in the same transaction.
 
-**Farmer's answer:** the new slot is held straight away.
+**Farmer's answer:** it comes from the private link page that Ansh builds. The new slot is held straight away.
 - **OK** keeps it.
 - **Another time** frees the slot and puts the farmer back in their old queue place.
 - **No reply** stays "waiting", and staff phone them.
