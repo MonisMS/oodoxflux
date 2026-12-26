@@ -13,11 +13,12 @@ import { ui } from "@/lib/ui";
 import { formatAcres, formatMoney } from "@/shared/format";
 import type { FarmerPortalData, PortalBookingStatus } from "@/shared/schemas/portal";
 import type { UpiAccount } from "@/shared/upi";
+import { PayOnline } from "./PayOnline";
 
 const TONE: Record<PortalBookingStatus, Tone> = { queued: "neutral", scheduled: "good", in_progress: "info", completed: "neutral", cancelled: "neutral" };
 const tab = "data-[state=active]:border-brand-600! data-[state=active]:font-semibold! data-[state=active]:text-ink!";
 
-export function FarmerPortalContent({ data, token, farmerId, upi }: { data: FarmerPortalData; token: string; farmerId: number; upi: UpiAccount | null }) {
+export function FarmerPortalContent({ data, token, farmerId, upi, online }: { data: FarmerPortalData; token: string; farmerId: number; upi: UpiAccount | null; online: { test: boolean } | null }) {
   const [view, setView] = useState("jobs");
   const { t, i18n } = useTranslation();
   const hindi = i18n.language === "hi";
@@ -124,6 +125,7 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
           )}
         </Tabs.Content>
         <Tabs.Content value="bills" className="grid gap-8 pt-6">
+          {online && <PayOnline token={token} amount={data.summary.balanceDue} test={online.test} />}
           {upi && owes && <PayByUpi account={upi} farmerId={farmerId} amount={data.summary.balanceDue} tap />}
           <Stats
             items={[

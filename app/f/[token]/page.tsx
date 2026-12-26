@@ -5,6 +5,7 @@ import { Logo } from "@/components/Logo";
 import { DemoBack } from "@/components/DemoBack";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { SavedCopy } from "@/components/SavedCopy";
+import { onlinePay } from "@/server/billing/online";
 import { upiAccount } from "@/server/billing/upi";
 import { getDb } from "@/server/db";
 import { readFarmerLink } from "@/server/farmers/link";
@@ -58,7 +59,7 @@ export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">
             <CheckJobs token={token} jobs={jobs} />
             <AskForMachine token={token} options={options} listens={canListen()} waiting={portalData.asks.length > 0} />
           </div>
-          <FarmerPortalContent data={portalData} token={token} farmerId={farmer.id} upi={upiAccount()} />
+          <FarmerPortalContent data={portalData} token={token} farmerId={farmer.id} upi={upiAccount()} online={onlinePay()} />
         </div>
       </main>
     </div>
