@@ -187,6 +187,34 @@ check("office home shows how long it took", /speed/.test(await (await fetch(`${b
   check("a time today leaves half an hour to set off, on the half hour", soon.data.job && Date.parse(soon.data.job.startsAt) >= Date.now() + 30 * 60_000 && Date.parse(soon.data.job.startsAt) % 1_800_000 === 0, soon.data);
   check("only the office can ask for times", (await send("POST", "/api/bookings/suggest", {}, operatorCookie)).status === 403 && (await send("POST", "/api/bookings/desk", {}, operatorCookie)).status === 403);
 }
+// 6. A sarpanch's request is for the whole group
+{
+  const phone = newPhone();
+  const group = (await send("POST", "/api/groups", { name: `Desk group ${phone}`, villageId: rau })).data;
+  const leader = (await send("POST", "/api/bookings/desk", { ...work, preferredDate: nextDay(), newFarmer: { fullName: "Sarpanch", phone, villageId: rau }, newField })).data;
+  const farmer = await one("SELECT farmer_id::int AS id, field_id::int AS field FROM booking WHERE id = $1", [leader.id]);
+  const called = new Date(Date.now() - 7_200_000).toISOString();
+  const noted = await send("POST", "/api/requests", { channel: "group", callerPhone: phone, farmerGroupId: group.id, calledAt: called });
+  check("a group request is saved", noted.status === 201, noted);
+  const asking = { id: noted.data.request.id };
+  await send("POST", "/api/bookings/desk", { ...work, preferredDate: nextDay(), farmerId: farmer.id, fieldId: farmer.field });
+  const open = await one("SELECT status FROM booking_request WHERE id = $1", [asking.id]);
+  check("the sarpanch's own booking leaves the group's request open", open.status === "new", open);
+  const all = await send("POST", `/api/groups/${group.id}/book`, { serviceId: services.tractor_rotavator, preferredDate: nextDay(), requestId: asking.id, rows: [{ farmerId: farmer.id, fieldId: farmer.field, crop: "wheat", estimatedQuantity: 1 }] });
+  const kept = await one("SELECT b.queued_at = r.received_at AS same, r.status FROM booking b JOIN booking_request r ON r.id = b.booking_request_id WHERE r.id = $1", [asking.id]);
+  check("booking the group answers it, and the families keep its place", all.status < 300 && kept?.same && kept.status === "booked", [all, kept]);
+}
+// 7. What if it rains
+{
+  await send("POST", "/api/bookings/desk", { serviceId: services.seed_drill, crop: "soybean", estimatedQuantity: 4, preferredDate: nextDay(), newFarmer: { fullName: "Sowing Farmer", phone: newPhone(), villageId: rau }, newField });
+  const villageIds = (await q("SELECT DISTINCT f.village_id::int AS id FROM booking b JOIN field f ON f.id = b.field_id JOIN rental_service rs ON rs.id = b.rental_service_id WHERE b.status = 'queued' AND rs.code = 'seed_drill' AND b.crop = 'soybean'")).map((v) => v.id);
+  const count = async () => (await one("SELECT (SELECT count(*) FROM machine_schedule)::int + (SELECT count(*) FROM audit_log)::int + (SELECT count(*) FROM booking WHERE status = 'scheduled')::int AS n")).n;
+  const before = await count();
+  const plan = await send("POST", "/api/rain/what-if", { villageIds, rainDay: tomorrow });
+  check("the rain plan lists everyone who waits to sow", plan.status === 200 && plan.data.rows.length > 0 && plan.data.rows.some((row) => row.job), plan.data);
+  check("and saves nothing", (await count()) === before);
+  check("only the office sees it", (await send("POST", "/api/rain/what-if", { villageIds, rainDay: tomorrow }, operatorCookie)).status === 403);
+}
 google.close();
 google.closeAllConnections();
 await finish();
