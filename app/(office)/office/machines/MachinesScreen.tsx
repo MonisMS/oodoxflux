@@ -1,5 +1,5 @@
 "use client";
-import { Plus } from "lucide-react";
+import { Plus, Wrench } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -205,12 +205,17 @@ function Engine({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
   const { busy, problem, run } = useAction(KEY);
   const left = machine.hoursLeft!;
   const free = freeHours(machine);
-  const [tone, bar] = left <= 0 ? ["bad", "bg-danger"] as const : free <= SOON ? ["warn", "bg-gold"] as const : ["neutral", "bg-brand-600"] as const;
-  const badge = <Badge tone={tone}>{left <= 0 ? t("machines.overdue", { hours: -left }) : t("machines.left", { hours: left })}</Badge>;
+  const needsService = free <= 0;
+  const [tone, bar] = needsService ? ["bad", "bg-danger"] as const : free <= SOON ? ["warn", "bg-gold"] as const : ["neutral", "bg-brand-600"] as const;
+  const badge = <Badge tone={tone}>{left < 0 ? t("machines.overdue", { hours: -left }) : t("machines.left", { hours: left })}</Badge>;
+  const action = needsService ? ui.secondary : ui.ghost;
   return (
     <tr>
       <td className="max-md:col-span-2!">
-        <span className="font-medium">{machine.code}</span>
+        <span className="flex flex-wrap items-center gap-2 font-medium">
+          {machine.code}
+          {needsService && <Badge tone="bad"><Wrench size={14} aria-hidden />{t("machines.serviceNeeded")}</Badge>}
+        </span>
         <span className="block text-sm text-muted">{machineType(t, machine.type)}</span>
         <span className="block text-sm text-muted md:hidden">{t("machines.meter", { hours: machine.meter, last: machine.lastService })}</span>
       </td>
@@ -236,8 +241,8 @@ function Engine({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
       <td className="num wide-only whitespace-nowrap">{t("machines.hours", { hours: machine.lastService })}</td>
       <td className="num">
         <span className="inline-flex gap-1.5 max-md:mt-1.5">
-          <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen("plan")}>{t(machine.plan ? "machines.changePlan" : "machines.plan")}</button>
-          <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen("done")}>{t("machines.done")}</button>
+          <button type="button" className={action} aria-haspopup="dialog" onClick={() => setOpen("plan")}>{t(machine.plan ? "machines.changePlan" : "machines.plan")}</button>
+          <button type="button" className={action} aria-haspopup="dialog" onClick={() => setOpen("done")}>{t("machines.done")}</button>
         </span>
         <Sheet title={`${t(open === "done" ? "machines.done" : "machines.plan")}: ${machine.code}`} note={t("machines.meter", { hours: machine.meter, last: machine.lastService })} open={open !== ""} onClose={() => setOpen("")}>
           {open === "plan" && <PlanForm machine={machine} close={() => setOpen("")} />}
