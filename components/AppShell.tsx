@@ -19,6 +19,7 @@ import {
   Menu,
   X,
   LogOut,
+  Waypoints,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -33,7 +34,7 @@ import { LanguageToggle, quiet } from "./LanguageToggle";
 import { Logo } from "./Logo";
 
 const groups = {
-  overview: ["office", "business"],
+  overview: ["office", "business", "flow"],
   plan: ["requests", "board", "replan", "review", "rain"],
   people: ["farmers", "groups", "khata", "messages", "people"],
   fleet: ["tools", "machines", "rates"],
@@ -41,6 +42,7 @@ const groups = {
 const icons: Record<string, LucideIcon> = {
   "menu.office": House,
   "menu.business": ChartColumn,
+  "menu.flow": Waypoints,
   "menu.requests": ClipboardList,
   "menu.board": CalendarDays,
   "menu.replan": CalendarSync,

@@ -5,6 +5,7 @@ import { seasonStart } from "../rain/queries";
 import { indiaDay } from "@/shared/dates";
 import type {
   FarmerPortalData,
+  PortalAsk,
   PortalBooking,
   PortalInvoice,
   PortalInvoiceLine,
@@ -24,7 +25,21 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
   const today = indiaDay(new Date());
   const start = seasonStart(today);
 
-  const [bookingRows, summaryRows, invoiceRows, paymentRows] = await Promise.all([
+  const [askRows, bookingRows, summaryRows, invoiceRows, paymentRows] = await Promise.all([
+    // A call from their number counts too, before staff have written down who it was. An answer of no stays for two weeks.
+    typedRows<PortalAsk>(
+      db,
+      sql`SELECT br.id, rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", br.status,
+                 (br.received_at AT TIME ZONE 'Asia/Kolkata')::date::text AS "askedOn",
+                 (SELECT a.details->>'preferredDate' FROM audit_log a
+                  WHERE a.entity = 'booking_request' AND a.entity_id = br.id AND a.action = 'request.from_link' LIMIT 1) AS "preferredDate"
+          FROM booking_request br
+          LEFT JOIN rental_service rs ON rs.id = br.rental_service_id
+          WHERE (br.farmer_id = ${farmerId} OR (br.farmer_id IS NULL AND br.caller_phone = (SELECT phone FROM farmer WHERE id = ${farmerId})))
+            AND (br.status IN ('new', 'called_back') OR (br.status = 'declined' AND br.handled_at > now() - interval '14 days'))
+          ORDER BY br.received_at DESC, br.id DESC
+          LIMIT 10`,
+    ),
     typedRows<{
       id: number;
       serviceName: string;
@@ -42,6 +57,8 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       operatorName: string | null;
       operatorPhone: string | null;
       queuePosition: number | null;
+      billed: boolean;
+      paid: boolean;
       rainMm: number;
     }>(
       db,
@@ -58,6 +75,7 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
                  op.full_name AS "operatorName",
                  op.phone AS "operatorPhone",
                  bq.queue_position AS "queuePosition",
+                 bill.upto IS NOT NULL AS billed, coalesce(bill.upto <= fb.total_paid, false) AS paid,
                  (SELECT coalesce(sum(rf.mm), 0)::float8
                   FROM rainfall rf
                   WHERE rf.village_id = v.id
@@ -67,6 +85,17 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
           JOIN farmer f ON f.id = b.farmer_id
           LEFT JOIN field fl ON fl.id = b.field_id
           JOIN village v ON v.id = coalesce(fl.village_id, f.village_id)
+          LEFT JOIN farmer_balance fb ON fb.farmer_id = b.farmer_id
+          -- Payments clear the oldest bill first, so a bill is paid once everything up to it is covered.
+          LEFT JOIN LATERAL (
+            SELECT max(line.upto) AS upto FROM (
+              SELECT i.id, sum(sum(il.amount)) OVER (ORDER BY i.issued_on, i.id) AS upto,
+                     bool_or(il.job_card_id IN (SELECT id FROM job_card WHERE booking_id = b.id)
+                          OR il.tool_checkout_id IN (SELECT id FROM tool_checkout WHERE booking_id = b.id)) AS mine
+              FROM invoice i JOIN invoice_line il ON il.invoice_id = i.id
+              WHERE i.farmer_id = ${farmerId} AND NOT i.is_void GROUP BY i.id
+            ) line WHERE line.mine
+          ) bill ON true
           LEFT JOIN booking_queue bq ON bq.booking_id = b.id AND bq.farmer_id = ${farmerId}
           LEFT JOIN LATERAL (
             SELECT u.full_name, u.phone
@@ -172,12 +201,14 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       operatorName: row.operatorName,
       operatorPhone: row.operatorPhone,
       queuePosition: row.queuePosition,
+      steps: row.paid ? 6 : row.billed ? 5 : row.status === "completed" ? 4 : row.status === "queued" ? 2 : 3,
       waitingForRain,
       rainMm: waitingForRain ? Math.round(row.rainMm * 10) / 10 : null,
     };
   });
 
   return {
+    asks: askRows,
     bookings,
     summary: summaryRows[0] ?? {
       totalBilled: "0.00",

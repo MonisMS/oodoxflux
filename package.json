@@ -21,6 +21,7 @@
     "test:jobs": "node --env-file=.env.local scripts/test-jobs.mjs",
     "test:tools": "node --env-file=.env.local scripts/test-tools.mjs",
     "test:machines": "node --env-file=.env.local scripts/test-machines.mjs",
+    "test:flow": "node --env-file=.env.local scripts/test-flow.mjs",
     "test:business": "node --env-file=.env.local scripts/test-business.mjs",
     "test:rates": "node --env-file=.env.local scripts/test-rates.mjs",
     "test:reminders": "node --env-file=.env.local scripts/test-reminders.mjs",

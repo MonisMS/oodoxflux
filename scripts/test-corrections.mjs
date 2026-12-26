@@ -13,6 +13,8 @@ const owner = (await send("POST", "/api/auth/login", { phone: "9000000020", pin:
   const [before, money] = [await khata(), await report()];
   const paid = await send("POST", "/api/payments", { farmerId: farmer, amount: "50000", method: "cash", key: crypto.randomUUID() });
   check("a payment typed with an extra zero is saved", paid.status === 200 && cents((await khata()).farmer.due) === cents(before.farmer.due) - 5_000_000, paid.data);
+  const owed = async () => (await send("GET", "/api/flow/payments?from=2026-01-01&to=2026-12-31")).data.nodes?.find((n) => n.id === "owed")?.value;
+  const owedPaid = await owed();
   const cancel = (reason, as) => send("POST", `/api/payments/${paid.data.id}/cancel`, { reason }, as);
   check("cancelling it needs a reason", (await cancel("")).status === 400);
   check("an operator cannot cancel it", (await cancel("typed wrong", operatorCookie)).status === 403);
@@ -20,6 +22,8 @@ const owner = (await send("POST", "/api/auth/login", { phone: "9000000020", pin:
   const taps = await Promise.all([1, 2, 3].map(() => cancel("typed 50000 for 5000")));
   const after = await khata();
   check("staff cancel it, once", taps.every((r) => r.status === 200) && (await q("SELECT 1 FROM audit_log WHERE action = 'payment.cancelled' AND entity_id = $1", [paid.data.id])).length === 1, taps.map((r) => r.data));
+  const owedAfter = await owed();
+  check("the Flow page counts it as owed again", owedPaid > 0 && owedAfter > owedPaid, { owedPaid, owedAfter });
   check("the farmer owes the money again", cents(after.farmer.due) === cents(before.farmer.due) && cents(after.farmer.paid) === cents(before.farmer.paid), after.farmer);
   check("the bills are paid as before", JSON.stringify(after.invoices.map((bill) => bill.paid)) === JSON.stringify(before.invoices.map((bill) => bill.paid)));
   check("it stays in the list with its reason", after.payments.find((p) => p.id === paid.data.id)?.cancelReason === "typed 50000 for 5000", after.payments[0]);

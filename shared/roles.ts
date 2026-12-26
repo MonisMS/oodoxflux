@@ -9,6 +9,7 @@ export const HOME: Record<Role, string> = { owner: "/owner", staff: "/office", o
 
 const officeMenu = [
   { href: "/office", label: "menu.office" },
+  { href: "/office/flow", label: "menu.flow" },
   { href: "/office/requests", label: "menu.requests" },
   { href: "/office/farmers", label: "menu.farmers" },
   { href: "/office/board", label: "menu.board" },
