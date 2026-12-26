@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
+import { dateText } from "@/shared/dates";
 import { formatAcres, formatMoney } from "@/shared/format";
 import type {
   FarmerProfile,
@@ -255,7 +256,7 @@ export function FarmerProfileScreen({
                     # {b.id} · {(i18n.language === "hi" && b.serviceNameHi) || b.serviceName}
                   </p>
                   <p className="text-sm text-muted">
-                    {[b.fieldLabel, b.preferredDate, `${formatAcres(b.estimatedQuantity)} ${b.billingUnit}`].filter(Boolean).join(" · ")}
+                    {[b.fieldLabel, dateText(new Date(`${b.preferredDate}T12:00:00+05:30`), i18n.language), `${formatAcres(b.estimatedQuantity)} ${t(`khata.unit.${b.billingUnit}`)}`].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-800">

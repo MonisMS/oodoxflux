@@ -183,6 +183,8 @@ export async function logRequest(
             AND channel = ${input.channel}::request_channel
             -- What a farmer asked on their own link stays its own request.
             AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.entity = 'booking_request' AND a.entity_id = booking_request.id AND a.action = 'request.from_link')
+            -- A request keeps one recording, so a second voice note is a request of its own.
+            AND (channel <> 'whatsapp_voice' OR voice_note_path IS NULL)
             ${
               input.rentalServiceId === undefined
                 ? sql``
