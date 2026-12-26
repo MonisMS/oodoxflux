@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
-import { Badge, Notice, PageHeader, Section, Sheet, Paged } from "@/components/kit";
+import { Badge, Notice, PageHeader, Section, Sheet, Paged, Tabs } from "@/components/kit";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
 import { machineType } from "@/lib/machine-text";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
+import { useUrlTab } from "@/lib/useUrlTab";
 import { indiaDay, indiaHour } from "@/shared/dates";
 import type { MachineBoard, MachineRow, PartRow } from "@/shared/schemas/machines";
 import { Problem, useErrorText } from "../khata/parts";
@@ -27,6 +28,9 @@ const inputTime = (at: number) => {
 };
 const fromInput = (value: FormDataEntryValue | null) => (value ? `${value}:00+05:30` : "");
 
+/** Hours left before the service, after the jobs already booked. */
+const freeHours = (machine: MachineRow) => (machine.hoursLeft ?? 0) - (machine.hoursBooked ?? 0);
+
 export function MachinesScreen() {
   const { t } = useTranslation();
   const errorText = useErrorText();
@@ -34,11 +38,18 @@ export function MachinesScreen() {
   const data = board.data;
   // The office home links to one part of this page, which is only here once it has loaded.
   const loaded = data !== undefined;
+  const [tab, setTab] = useUrlTab("show", ["service", "parts"], "service");
+  const linkedTo = useRef(false);
   useEffect(() => {
-    if (loaded && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
-  }, [loaded]);
+    if (!loaded || linkedTo.current) return;
+    linkedTo.current = true;
+    if (window.location.hash === "#parts") setTab("parts");
+    else if (window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [loaded, setTab]);
   const broken = data?.machines.filter((machine) => machine.status === "under_repair") ?? [];
-  const engines = data?.machines.filter((machine) => machine.interval !== null) ?? [];
+  // The next service first, counting the hours already booked.
+  const engines = (data?.machines.filter((machine) => machine.interval !== null) ?? []).sort((a, b) => freeHours(a) - freeHours(b));
+  const low = data?.parts.filter((part) => part.low).length ?? 0;
   const others = data?.machines.filter((machine) => machine.interval === null) ?? [];
   return (
     <div className="grid gap-8">
@@ -49,11 +60,15 @@ export function MachinesScreen() {
         <>
           {broken.length > 0 && (
             <div id="broken" className="scroll-mt-4"><Section title={<>{t("machines.broken")} <span className="font-normal text-muted">{broken.length}</span></>}>
-              <Paged rows={broken} size={6}>{(page) => <div className="grid gap-2">{page.map((machine) => <Broken key={machine.id} machine={machine} parts={data.parts} />)}</div>}</Paged>
+              <Paged rows={broken} size={3}>{(page) => <div className="grid gap-2">{page.map((machine) => <Broken key={machine.id} machine={machine} parts={data.parts} />)}</div>}</Paged>
             </Section></div>
           )}
-          <div id="service" className="scroll-mt-4"><Section title={t("machines.service")} note={t("machines.serviceHelp")}>
-            <Paged rows={engines}>{(page) => (
+          <Tabs label={t("machines.title")} value={tab} onSelect={setTab} items={[
+            { value: "service", label: t("machines.serviceTab"), count: engines.length },
+            { value: "parts", label: <>{t("machines.parts")}{low > 0 && <span className="ml-2 align-middle"><Badge tone="bad">{t("machines.lowParts", { count: low })}</Badge></span>}</> },
+          ]} />
+          {tab === "service" && <div id="service" className="scroll-mt-4"><Section note={t("machines.serviceHelp")} title={t("machines.service")}>
+            <Paged rows={engines} size={8}>{(page) => (
               <table className="data">
                 <thead>
                   <tr>
@@ -67,9 +82,9 @@ export function MachinesScreen() {
                 <tbody>{page.map((machine) => <Engine key={machine.id} machine={machine} parts={data.parts} />)}</tbody>
               </table>
             )}</Paged>
-            <p className="mt-3 text-sm text-muted">{t("machines.noEngine")} {others.map((machine) => machine.code).join(", ")}</p>
-          </Section></div>
-          <div id="parts" className="scroll-mt-4"><PartsSection board={data} /></div>
+            <p className="mt-3 text-sm text-muted">{t("machines.noEngine")} {others.map((machine) => machine.code).sort().join(", ")}</p>
+          </Section></div>}
+          {tab === "parts" && <PartsSection board={data} />}
         </>
       )}
     </div>
@@ -168,7 +183,7 @@ function Broken({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
         {machine.laterJobs > 0 && (
           <span className="block font-medium text-danger">
             {t("machines.laterJobs", { count: machine.laterJobs })}{" "}
-            <Link href="/office/replan" className="underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-2">{t("machines.moveLater")}</Link>
+            <Link href={`/office/replan?machine=${machine.id}`} className="underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-2">{t("machines.moveLater")}</Link>
           </span>
         )}
       </p>
@@ -189,7 +204,7 @@ function Engine({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
   const [open, setOpen] = useState<"" | "plan" | "done">("");
   const { busy, problem, run } = useAction(KEY);
   const left = machine.hoursLeft!;
-  const free = left - (machine.hoursBooked ?? 0);
+  const free = freeHours(machine);
   const [tone, bar] = left <= 0 ? ["bad", "bg-danger"] as const : free <= SOON ? ["warn", "bg-gold"] as const : ["neutral", "bg-brand-600"] as const;
   const badge = <Badge tone={tone}>{left <= 0 ? t("machines.overdue", { hours: -left }) : t("machines.left", { hours: left })}</Badge>;
   return (
@@ -221,7 +236,7 @@ function Engine({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
       <td className="num wide-only whitespace-nowrap">{t("machines.hours", { hours: machine.lastService })}</td>
       <td className="num">
         <span className="inline-flex gap-1.5 max-md:mt-1.5">
-          <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen("plan")}>{t("machines.plan")}</button>
+          <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen("plan")}>{t(machine.plan ? "machines.changePlan" : "machines.plan")}</button>
           <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen("done")}>{t("machines.done")}</button>
         </span>
         <Sheet title={`${t(open === "done" ? "machines.done" : "machines.plan")}: ${machine.code}`} note={t("machines.meter", { hours: machine.meter, last: machine.lastService })} open={open !== ""} onClose={() => setOpen("")}>

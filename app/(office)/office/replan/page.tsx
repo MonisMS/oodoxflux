@@ -26,7 +26,8 @@ export default async function ReplanPage({ searchParams }: PageProps<"/office/re
   const now = new Date();
   const evening = fromIndia(indiaDay(now), indiaHour(now) < 18 ? 20 : 44);
   // "Move its later jobs" opens this page with the machine chosen.
-  const chosen = broken.find((b) => String(b.machineId) === machine);
+  const known = machines.find((m) => String(m.id) === machine);
+  const chosen = broken.find((b) => String(b.machineId) === machine) ?? (known && { machineId: known.id, note: "" });
   return (
     <ReplanScreen key={chosen?.machineId ?? 0} broken={chosen && { machineId: String(chosen.machineId), note: chosen.note }} villages={villages} machines={machines} operators={operators} from={forInput(now)} to={forInput(evening)}
       breakdowns={<FieldBreakdowns breakdowns={broken} />} recent={<RecentReplans replans={recent} />} />

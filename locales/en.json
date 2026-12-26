@@ -1562,7 +1562,11 @@
     "moveLater": "Move them",
     "inProgress": "going on now",
     "laterJobs_one": "{{count}} booked job is waiting for it.",
-    "laterJobs_other": "{{count}} booked jobs are waiting for it."
+    "laterJobs_other": "{{count}} booked jobs are waiting for it.",
+    "changePlan": "Change plan",
+    "lowParts_one": "{{count}} low",
+    "lowParts_other": "{{count}} low",
+    "serviceTab": "Service"
   },
   "business": {
     "title": "How the business is doing",

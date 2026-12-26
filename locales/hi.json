@@ -1562,7 +1562,11 @@
     "moveLater": "उनका समय बदलें",
     "inProgress": "अभी चल रही है",
     "laterJobs_one": "{{count}} बुक काम इसका इंतज़ार कर रहा है।",
-    "laterJobs_other": "{{count}} बुक काम इसका इंतज़ार कर रहे हैं।"
+    "laterJobs_other": "{{count}} बुक काम इसका इंतज़ार कर रहे हैं।",
+    "changePlan": "योजना बदलें",
+    "lowParts_one": "{{count}} कम",
+    "lowParts_other": "{{count}} कम",
+    "serviceTab": "सर्विस"
   },
   "business": {
     "title": "धंधा कैसा चल रहा है",
