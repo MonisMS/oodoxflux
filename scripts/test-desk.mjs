@@ -187,7 +187,33 @@ check("office home shows how long it took", /speed/.test(await (await fetch(`${b
   check("a time today leaves half an hour to set off, on the half hour", soon.data.job && Date.parse(soon.data.job.startsAt) >= Date.now() + 30 * 60_000 && Date.parse(soon.data.job.startsAt) % 1_800_000 === 0, soon.data);
   check("only the office can ask for times", (await send("POST", "/api/bookings/suggest", {}, operatorCookie)).status === 403 && (await send("POST", "/api/bookings/desk", {}, operatorCookie)).status === 403);
 }
-// 6. A sarpanch's request is for the whole group
+// 6. Several machines in one go: each is a request of its own, so each gets its own time
+{
+  const on = nextDay();
+  const sendAll = (body) => send("POST", `/api/f/${token}/requests`, { fieldId: field.id, crop: "wheat", preferredDate: on, ...body }, "");
+  const works = [{ serviceId: services.tractor_rotavator, machines: 2, estimatedQuantity: 4 }, { serviceId: services.combine_harvester, machines: 1, estimatedQuantity: 3 }];
+  const all = await sendAll({ works });
+  const list = (await send("GET", "/api/requests?status=new")).data.items;
+  const tractors = (all.data.ids ?? []).map((id) => list.find((r) => r.id === id)).filter((r) => r?.asked.serviceId === services.tractor_rotavator);
+  check("2 tractors and a harvester are three requests", all.status === 200 && all.data.ids.length === 3 && tractors.length === 2, all.data);
+  check("the two tractors share the 4 hours", tractors.every((r) => r.asked.estimatedQuantity === 2 && r.asked.machines === 2) && tractors.map((r) => r.asked.machine).sort().join() === "1,2", tractors);
+  const second = await sendAll({ works });
+  check("sending it again adds nothing", second.data.again === true && second.data.ids.join() === all.data.ids.join(), second.data);
+  const approveOne = async (r) => { const free = await suggest({ preferredDate: on }); return send("POST", "/api/bookings/desk", { ...work, farmerId, fieldId: field.id, preferredDate: on, requestId: r.id, slot: slotOf(free.data) }); };
+  const [one1, two2] = [await approveOne(tractors[0]), await approveOne(tractors[1])];
+  check("staff give both tractors a time", one1.status === 200 && two2.status === 200 && one1.data.id !== two2.data.id, [one1.data, two2.data]);
+  const used = await q("SELECT machine_id FROM machine_schedule WHERE booking_id = ANY($1) AND NOT is_cancelled", [[one1.data.id, two2.data.id]]);
+  check("they are different machines", used.length === 4 && new Set(used.map((r) => r.machine_id)).size === 4, used);
+  check("approving one of them again is refused", (await approveOne(tractors[1])).status === 409);
+  check("a third is refused", is(await send("POST", "/api/bookings/desk", { ...work, farmerId, fieldId: field.id, preferredDate: on }), 409, "SAME_BOOKING"));
+  check("asking again for tractors already booked says so", is(await sendAll({ works: [works[0]] }), 409, "ALREADY_BOOKED"));
+  const count = async () => (await one("SELECT count(*)::int AS n FROM booking_request WHERE farmer_id = $1", [farmerId])).n;
+  const had = await count();
+  check("nothing chosen, or too many of one, is refused", is(await sendAll({ works: [] }), 400, "CHECK_FORM") && is(await sendAll({ works: [{ ...works[0], machines: 4 }] }), 400, "CHECK_FORM"));
+  check("3 harvesters are refused, because we own 2", is(await sendAll({ preferredDate: nextDay(), works: [{ ...works[1], machines: 3 }] }), 400, "CHECK_FORM") && (await count()) === had);
+  check("when one part is wrong, none is saved", is(await sendAll({ preferredDate: nextDay(), works: [works[0], { serviceId: services.small_tools }] }), 400, "CHECK_FORM") && (await count()) === had);
+}
+// 7. A sarpanch's request is for the whole group
 {
   const phone = newPhone();
   const group = (await send("POST", "/api/groups", { name: `Desk group ${phone}`, villageId: rau })).data;
@@ -204,7 +230,7 @@ check("office home shows how long it took", /speed/.test(await (await fetch(`${b
   const kept = await one("SELECT b.queued_at = r.received_at AS same, r.status FROM booking b JOIN booking_request r ON r.id = b.booking_request_id WHERE r.id = $1", [asking.id]);
   check("booking the group answers it, and the families keep its place", all.status < 300 && kept?.same && kept.status === "booked", [all, kept]);
 }
-// 7. What if it rains
+// 8. What if it rains
 {
   await send("POST", "/api/bookings/desk", { serviceId: services.seed_drill, crop: "soybean", estimatedQuantity: 4, preferredDate: nextDay(), newFarmer: { fullName: "Sowing Farmer", phone: newPhone(), villageId: rau }, newField });
   const villageIds = (await q("SELECT DISTINCT f.village_id::int AS id FROM booking b JOIN field f ON f.id = b.field_id JOIN rental_service rs ON rs.id = b.rental_service_id WHERE b.status = 'queued' AND rs.code = 'seed_drill' AND b.crop = 'soybean'")).map((v) => v.id);

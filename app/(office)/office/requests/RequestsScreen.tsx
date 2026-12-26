@@ -317,7 +317,7 @@ export function RequestsScreen({
                       ].filter(Boolean).map((part) => `${part} · `)}
                       <span className="whitespace-nowrap"><When at={item.receivedAt} /></span>
                     </p>
-                    {item.serviceName && <p className="mt-1.5 font-medium">{(i18n.language === "hi" && item.serviceNameHi) || item.serviceName}</p>}
+                    {item.serviceName && <p className="mt-1.5 font-medium">{(i18n.language === "hi" && item.serviceNameHi) || item.serviceName}{item.asked?.machines && <> · {t("ask.part", { machine: item.asked.machine, machines: item.asked.machines })}</>}</p>}
                     {item.asked && (
                       <p>
                         {[

@@ -79,7 +79,26 @@ export const linkRequestSchema = z.object({
   /** Their own words: typed, or written down from what they said. */
   note: z.string().trim().max(500, { error: "Keep the note under 500 characters" }).optional(),
 });
-export type LinkRequest = z.infer<typeof linkRequestSchema>;
+/** One farmer's request for one machine. `machine` 1 and 2 of `machines` 2 are two requests, so each gets its own time. */
+export type LinkRequest = z.infer<typeof linkRequestSchema> & { machine?: number; machines?: number };
+
+/** ASSUMPTION: nobody needs more than 3 of the same machine on one day. */
+export const MOST_MACHINES = 3;
+/** Several kinds of work for one field and day, each with how many machines. One kind may also be sent on its own. */
+export const linkAskSchema = z.preprocess(
+  (body) => (body && typeof body === "object" && "serviceId" in body && !("works" in body) ? { ...body, works: [body] } : body),
+  linkRequestSchema.omit({ serviceId: true, toolKind: true, estimatedQuantity: true }).extend({
+    works: z
+      .array(
+        linkRequestSchema.pick({ serviceId: true, toolKind: true, estimatedQuantity: true }).extend({
+          machines: z.coerce.number({ error: "Choose how many" }).int({ error: "Choose how many" }).min(1, { error: "Choose how many" }).max(MOST_MACHINES, { error: `At most ${MOST_MACHINES}` }).default(1),
+        }),
+      )
+      .min(1, { error: "Choose what you need" })
+      .max(8, { error: "That is too many at once" }),
+  }),
+);
+export type LinkAsk = z.infer<typeof linkAskSchema>;
 
 export type RequestCreateInput = z.infer<typeof requestCreateSchema>;
 export type RequestListQuery = z.infer<typeof requestListQuerySchema>;

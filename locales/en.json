@@ -1520,8 +1520,12 @@
   },
   "ask": {
     "button": "What do you need?",
-    "service": "Which work?",
-    "tool": "Which tool?",
+    "service": "Which machines do you need?",
+    "pickAll": "Tick everything you need.",
+    "machines": "How many machines?",
+    "fewer": "One less",
+    "more": "One more",
+    "part": "Machine {{machine}} of {{machines}}",
     "field": "Which field?",
     "otherField": "Another field (the office will ask)",
     "crop": "Which crop?",
@@ -1541,15 +1545,15 @@
       "note": "Keep the note short",
       "estimatedQuantity": "Enter a number up to 500"
     },
-    "sayHelp": "For example: “Harvest 5 acres of wheat, tomorrow.”",
+    "sayHelp": "For example: “Harvest 5 acres of wheat tomorrow, and 2 tractors.”",
     "byHand": "Fill it in myself",
     "checkTitle": "Is this right?",
     "heard": "We heard:",
     "words": "Your words",
     "howMuch": {
-      "hour": "How many hours? (optional)",
-      "acre": "How many acres? (optional)",
-      "day": "How many days? (optional)"
+      "hour": "Hours in total (optional)",
+      "acre": "Acres in total (optional)",
+      "day": "For how many days? (optional)"
     }
   },
   "check": {

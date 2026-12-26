@@ -224,16 +224,21 @@ export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor, 
   if (quantity === undefined) missing.estimatedQuantity = `Enter the ${service.billing_unit}s`;
   if (Object.keys(missing).length > 0) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", missing);
 
-  // A second tap on the button, or two staff answering the same farmer.
+  // A second tap on the button, or two staff answering the same farmer. A farmer who asked for two machines gets two.
   const fieldId = service.is_take_home ? null : input.fieldId!;
   const toolKind = service.is_take_home ? input.toolKind! : null;
-  const [same] = await rows<{ id: number }>(
+  const [wanted] = await rows<{ machines: number | null }>(
+    tx,
+    sql`SELECT (details ->> 'machines')::int AS machines FROM audit_log
+        WHERE entity = 'booking_request' AND entity_id = ${input.requestId ?? null}::bigint AND action = 'request.from_link' LIMIT 1`,
+  );
+  const same = await rows<{ id: number }>(
     tx,
     sql`SELECT id FROM booking WHERE farmer_id = ${input.farmerId} AND rental_service_id = ${input.serviceId}
           AND preferred_date = ${input.preferredDate}::date AND status IN ('queued', 'scheduled')
           AND field_id IS NOT DISTINCT FROM ${fieldId}::bigint AND tool_kind IS NOT DISTINCT FROM ${toolKind}::tool_kind`,
   );
-  if (same) throw new AppError(409, "SAME_BOOKING", `This is already saved as booking #${same.id}.`);
+  if (same.length >= (wanted?.machines ?? 1)) throw new AppError(409, "SAME_BOOKING", `This is already saved as booking #${same[0]!.id}.`);
 
   const rate = await rateFor(tx, input.serviceId, farmer.farmer_group_id, input.preferredDate);
   const seasonId = await seasonFor(tx, input.preferredDate);
