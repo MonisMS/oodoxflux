@@ -15,6 +15,5 @@ export default async function OfficeHome() {
     rows<{ waiting: number }>(db, sql`SELECT count(*) AS waiting FROM booking_queue`),
     officeToday(db),
   ]);
-  const ready = villages.filter((village) => village.readyForSowing).length;
-  return <Overview name={user.fullName} ready={ready} villages={villages.length} today={today} waiting={queue.waiting} todo={todo} />;
+  return <Overview name={user.fullName} villages={villages} today={today} waiting={queue.waiting} todo={todo} />;
 }

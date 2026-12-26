@@ -4,7 +4,7 @@ import { ArrowRight, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Empty, Notice, PageHeader, Section, Segments, Tabs } from "@/components/kit";
+import { Empty, Notice, PageHeader, Section, Segments, Tabs, Paged } from "@/components/kit";
 import { Sankey } from "@/components/Sankey";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -143,16 +143,18 @@ export function FlowScreen({ owner, villages, services, types }: { owner: boolea
                 <p className="mt-4 text-sm text-muted">{t(`flow.help.${tab}`)}</p>
                 <details className="mt-2">
                   <summary className="min-h-11 py-2.5 font-medium text-brand-700">{t("flow.table")}</summary>
-                  <ul className="divide-y divide-line border-y border-line">
-                    {flow.links.map((link) => (
-                      <li key={`${link.from}>${link.to}`}>
-                        <button type="button" className="flex min-h-11 w-full items-center justify-between gap-4 text-left hover:bg-canvas" onClick={() => openPart(`${link.from}>${link.to}`)}>
-                          <span className="flex min-w-0 flex-wrap items-center gap-x-2">{name(link.from)} <ArrowRight size={15} aria-hidden className="text-muted" /> {name(link.to)}</span>
-                          <b className="font-semibold">{amount(link.value)}</b>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                  <Paged rows={flow.links}>{(page) => (
+                    <ul className="divide-y divide-line border-y border-line">
+                      {page.map((link) => (
+                        <li key={`${link.from}>${link.to}`}>
+                          <button type="button" className="flex min-h-11 w-full items-center justify-between gap-4 text-left hover:bg-canvas" onClick={() => openPart(`${link.from}>${link.to}`)}>
+                            <span className="flex min-w-0 flex-wrap items-center gap-x-2">{name(link.from)} <ArrowRight size={15} aria-hidden className="text-muted" /> {name(link.to)}</span>
+                            <b className="font-semibold">{amount(link.value)}</b>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}</Paged>
                 </details>
               </div>
               <FlowDetails tab={tab} flow={flow} part={active ?? FIRST[tab].find((part) => known(part)) ?? null} pinned={open ? pinned : null} address={address} name={name} amount={amount} color={colorOf} onClose={clear} onOpen={openPart} />

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const choose = { error: "Choose from the list" };
+const choose = { error: "fieldErrors.choose" };
 export const idSchema = z.coerce.number(choose).int(choose).positive(choose);
 
 const STRICT_NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
@@ -16,22 +16,22 @@ export function parseStrictNumber(value: unknown): unknown {
   return Number.NaN;
 }
 const reason = z
-  .string({ error: "Give a reason" })
+  .string({ error: "fieldErrors.reason" })
   .trim()
-  .min(5, { error: "Give a reason of at least a few words" })
-  .max(300, { error: "Keep the reason under 300 characters" });
+  .min(5, { error: "fieldErrors.reason" })
+  .max(300, { error: "fieldErrors.noteLong" });
 const time = (message: string) => z.iso.datetime({ offset: true, error: message });
 const day = (message: string) => z.iso.date({ error: message });
 
 export const hoursSchema = z.coerce
-  .number({ error: "Enter the hours needed" })
-  .min(0.5, { error: "A job needs at least half an hour" })
-  .max(12, { error: "A job is at most 12 hours" })
-  .multipleOf(0.5, { error: "Use steps of half an hour" });
+  .number({ error: "fieldErrors.hours" })
+  .min(0.5, { error: "fieldErrors.hours" })
+  .max(12, { error: "fieldErrors.hours" })
+  .multipleOf(0.5, { error: "fieldErrors.hours" });
 
 export const slotSchema = z.object({
   /** When work starts in the field. The drive is added before it. */
-  startsAt: time("Enter the start time"),
+  startsAt: time("fieldErrors.time"),
   hours: hoursSchema,
   /** Leave these out and the app picks what is nearest and free. */
   machineIds: z.array(idSchema).max(5).optional(),
@@ -43,15 +43,15 @@ export const bookingCreateSchema = z.object({
   serviceId: idSchema,
   /** Needed for machine jobs, not for take-home tools. */
   fieldId: idSchema.optional(),
-  crop: z.enum(["soybean", "wheat", "other"], { error: "Choose the crop" }).optional(),
+  crop: z.enum(["soybean", "wheat", "other"], { error: "fieldErrors.crop" }).optional(),
   /** Needed for take-home tools. */
-  toolKind: z.enum(["battery_sprayer", "water_pump"], { error: "Choose the tool" }).optional(),
-  preferredDate: day("Enter the date the farmer wants"),
+  toolKind: z.enum(["battery_sprayer", "water_pump"], { error: "fieldErrors.tool" }).optional(),
+  preferredDate: day("fieldErrors.date"),
   /** Hours, acres or days, as the service is billed. Left out for an acre service, the field's size is used. */
   estimatedQuantity: z.coerce
-    .number({ error: "Enter the hours, acres or days" })
-    .positive({ error: "Enter more than zero" })
-    .max(500, { error: "That is too large" })
+    .number({ error: "fieldErrors.quantity" })
+    .positive({ error: "fieldErrors.moreThanZero" })
+    .max(500, { error: "fieldErrors.tooLarge" })
     .optional(),
   /** Leave out to join the queue. */
   slot: slotSchema.optional(),
@@ -65,31 +65,31 @@ export const bookingUpdateSchema = z
     crop: bookingCreateSchema.shape.crop,
     estimatedQuantity: bookingCreateSchema.shape.estimatedQuantity,
   })
-  .refine((changes) => Object.values(changes).some((value) => value !== undefined), { error: "Change at least one detail" });
+  .refine((changes) => Object.values(changes).some((value) => value !== undefined), { error: "fieldErrors.noChange" });
 
 export const availabilitySchema = z.object({
   serviceId: idSchema,
   villageId: idSchema,
-  startsAt: time("Enter the start time"),
+  startsAt: time("fieldErrors.time"),
   hours: hoursSchema,
 });
 export const cancelSchema = z.object({ reason });
 export const rescheduleSchema = z.object({ slot: slotSchema, reason: reason.optional() });
 export const queueJumpSchema = z.object({
-  priority: z.coerce.number().int().min(1, { error: "Choose 1 to 9" }).max(9, { error: "Choose 1 to 9" }),
+  priority: z.coerce.number().int().min(1, { error: "fieldErrors.priority" }).max(9, { error: "fieldErrors.priority" }),
   reason,
 });
 export const leaveSchema = z
   .object({
-    from: time("Enter when the leave starts"),
-    to: time("Enter when the leave ends"),
-    note: z.string().trim().max(200, { error: "Keep the note under 200 characters" }).optional(),
+    from: time("fieldErrors.time"),
+    to: time("fieldErrors.time"),
+    note: z.string().trim().max(200, { error: "fieldErrors.noteLong" }).optional(),
     /** Give the operator's booked jobs to other free operators instead of refusing. */
     reassign: z.boolean().default(false),
   })
-  .refine((leave) => new Date(leave.to) > new Date(leave.from), { error: "The leave must end after it starts", path: ["to"] });
+  .refine((leave) => new Date(leave.to) > new Date(leave.from), { error: "fieldErrors.leaveEnd", path: ["to"] });
 export const queueQuerySchema = z.object({ serviceId: idSchema.optional() });
-export const dayQuerySchema = z.object({ date: day("Enter a date") });
+export const dayQuerySchema = z.object({ date: day("fieldErrors.date") });
 
 export type Slot = z.infer<typeof slotSchema>;
 export type BookingCreate = z.infer<typeof bookingCreateSchema>;

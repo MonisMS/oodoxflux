@@ -73,7 +73,7 @@ export async function stopJob(tx: Tx, jobCardId: number, input: StopJob, user: U
     throw new AppError(409, "JOB_FINISHED", "This job is already finished.");
   }
   if (input.machineId !== job.machine_id && !job.machine_ids.includes(input.machineId))
-    throw new AppError(400, "WRONG_MACHINE", "That machine is not on this job.", { machineId: "Choose a machine on this job" });
+    throw new AppError(400, "WRONG_MACHINE", "That machine is not on this job.", { machineId: "fieldErrors.choose" });
   if (input.meterEnd < job.meter_start)
     throw new AppError(400, "METER_ORDER", "The reading cannot be lower than at the start.", { meterEnd: `It was ${job.meter_start} at the start` });
   const left = round(job.acres - input.acresDone);

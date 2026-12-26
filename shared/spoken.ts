@@ -29,6 +29,20 @@ const NUMBERS: Record<string, number> = {
   आधा: 0.5, डेढ: 1.5, ढाई: 2.5,
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, half: 0.5,
 };
+/** Digits as people say them in a phone number. */
+const DIGITS: Record<string, string> = {
+  zero: "0", oh: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9",
+  शून्य: "0", जीरो: "0", ज़ीरो: "0", एक: "1", दो: "2", तीन: "3", चार: "4", पांच: "5", पाँच: "5", छह: "6", छः: "6", छे: "6", सात: "7", आठ: "8", नौ: "9",
+};
+const ONE_DIGIT = `(?:(?:double|triple|डबल|ट्रिपल)\\s+)?(?:${Object.keys(DIGITS).join("|")}|\\d)(?![\\p{L}\\p{M}])`;
+const SPOKEN_NUMBER = new RegExp(`(?<![\\p{L}\\p{M}\\d])${ONE_DIGIT}(?:[\\s,.-]*${ONE_DIGIT}){5,}`, "giu");
+const digitsOf = (run: string) =>
+  [...run.toLowerCase().matchAll(/(?:(double|triple|डबल|ट्रिपल)\s+)?([\p{L}\p{M}]+|\d)/gu)]
+    .map(([, times, digit]) => (DIGITS[digit!] ?? digit!).repeat(!times ? 1 : /^(double|डबल)$/.test(times) ? 2 : 3)).join("");
+const IS_PHONE = /^(?:91)?[6-9]\d{9}$/;
+/** The text without a phone number that was said as words, such as "nine eight seven…". */
+export const hideSpokenPhone = (said: string) => said.normalize("NFC").replace(SPOKEN_NUMBER, (run) => (IS_PHONE.test(digitsOf(run)) ? "(phone) " : run));
+
 const UNITS: [RegExp, NonNullable<Spoken["quantity"]>["unit"]][] = [
   [/^(एकड|acres?$)/, "acre"], [/^(बीघ|bighas?$)/, "bigha"], [/^(घंट|hours?$|hrs?$)/, "hour"], [/^(दिन|days?$)/, "day"],
 ];
@@ -137,6 +151,8 @@ export function understand(said: string, villages: Place[], fields: { id: number
   const words = text.split(" ");
   const result: Spoken = {};
   const phones = [...new Set(text.replace(/(\d)[ -]+(?=\d)/g, "$1").match(/(?<!\d)(?:91)?[6-9]\d{9}(?!\d)/g) ?? [])].map((phone) => phone.slice(-10));
+  // Some callers' numbers are written down as words: "nine eight seven…". Anything but ten digits is left for staff.
+  if (phones.length === 0) phones.push(...new Set((said.normalize("NFC").match(SPOKEN_NUMBER) ?? []).map(digitsOf).filter((run) => IS_PHONE.test(run)).map((run) => run.slice(-10))));
   if (phones.length === 1) result.phone = phones[0]!;
 
   const tool = only(text, TOOLS);

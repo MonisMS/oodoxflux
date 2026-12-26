@@ -18,7 +18,7 @@ export interface Entry {
   body?: unknown;
   photo?: Blob;
   doneAt: number;
-  /** Set when the server refused it. Nothing after it is sent until it is put right. */
+  /** Set when the server refused it. Nothing more for that job is sent until it is put right. */
   refused?: { code: string; message: string; fields: Record<string, string> };
 }
 

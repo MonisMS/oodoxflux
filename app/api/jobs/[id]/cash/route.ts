@@ -1,4 +1,4 @@
-import { api, readBody, readId } from "@/server/api";
+import { api, doneAgo, readBody, readId } from "@/server/api";
 import { listFieldCash, takeFieldCash } from "@/server/billing/field-cash";
 import { getDb, withTransaction } from "@/server/db";
 import { fieldCashSchema } from "@/shared/schemas/billing";
@@ -10,5 +10,5 @@ export const GET = api<Context>(["operator"], async ({ user, context }) => listF
 export const POST = api<Context>(["operator"], async ({ request, user, context }) => {
   const id = await readId(context.params);
   const input = await readBody(request, fieldCashSchema);
-  return withTransaction((tx) => takeFieldCash(tx, id, input, user));
+  return withTransaction((tx) => takeFieldCash(tx, id, input, user, doneAgo(request)));
 });

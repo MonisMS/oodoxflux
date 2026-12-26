@@ -245,7 +245,12 @@ export async function bookFirstFree(
   const service = needs.get(job.service_id) ?? (await loadServiceNeeds(tx, job.service_id));
   needs.set(job.service_id, service);
   const place = await villagePlace(tx, job.village_id);
+  // Times the farmer already said no to, and those around them, are not offered again.
+  const refused = (
+    await rows<{ at: string }>(tx, sql`SELECT new_starts_at AS at FROM replan_item WHERE booking_id = ${job.id} AND answer = 'another_time' AND new_starts_at IS NOT NULL`)
+  ).map((row) => Date.parse(row.at));
   for (const { start, pick } of freeTimes(search, service, place, job, from, mayLeave)) {
+    if (refused.some((at) => Math.abs(at - start.getTime()) < 3 * 3_600_000)) continue;
     const machineIds = pick.machines.map((m) => m.machineId);
     const slot = { startsAt: start.toISOString(), hours: job.hours, machineIds, ...(pick.operatorId === null ? {} : { operatorId: pick.operatorId }) };
     // Really book it, so the database's own rules agree. A step of its own, so a refusal undoes only this try.

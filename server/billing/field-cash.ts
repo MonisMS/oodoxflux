@@ -6,7 +6,7 @@ import { audit } from "../scheduling/bookings";
 import type { User } from "../auth/session";
 import { toPaise } from "@/shared/money";
 import type { FieldCash, FieldCashInput } from "@/shared/schemas/billing";
-import { recordPayment } from "./index";
+import { countedCash, recordPayment } from "./index";
 
 // Cash a farmer gives the operator in the field. The farmer has paid, so it counts in their account at once.
 // The office still sees it as "with the operator" until the operator hands it over.
@@ -16,11 +16,11 @@ export async function listFieldCash(db: Db, bookingId: number, user: User): Prom
   return rows<FieldCash>(
     db,
     sql`SELECT id, amount::text, to_json(collected_at) #>> '{}' AS "collectedAt", handed_over_at IS NOT NULL AS "handedOver"
-        FROM field_cash WHERE job_card_id = ${cardId} ORDER BY id`,
+        FROM field_cash fc WHERE job_card_id = ${cardId} AND ${countedCash} ORDER BY id`,
   );
 }
 
-export async function takeFieldCash(tx: Tx, bookingId: number, input: FieldCashInput, user: User): Promise<FieldCash[]> {
+export async function takeFieldCash(tx: Tx, bookingId: number, input: FieldCashInput, user: User, ago = 0): Promise<FieldCash[]> {
   // Two taps run one after the other.
   const [booking] = await rows<{ farmer_id: number }>(tx, sql`SELECT farmer_id FROM booking WHERE id = ${bookingId} FOR UPDATE`);
   const job = await getJob(tx, bookingId, user);
@@ -46,9 +46,9 @@ export async function takeFieldCash(tx: Tx, bookingId: number, input: FieldCashI
   }
   const [cash] = await rows<{ id: number }>(
     tx,
-    sql`INSERT INTO field_cash (job_card_id, amount, collected_by) VALUES (${job.cardId}, ${input.amount}::numeric, ${user.id}) RETURNING id`,
+    sql`INSERT INTO field_cash (job_card_id, amount, collected_by, collected_at) VALUES (${job.cardId}, ${input.amount}::numeric, ${user.id}, now() - make_interval(secs => ${ago})) RETURNING id`,
   );
-  await recordPayment(tx, { farmerId: booking!.farmer_id, amount: input.amount, method: "cash", reference: `FIELD CASH ${cash!.id}`, key: input.key }, user);
+  await recordPayment(tx, { farmerId: booking!.farmer_id, amount: input.amount, method: "cash", reference: `FIELD CASH ${cash!.id}`, key: input.key }, user, ago);
   return listFieldCash(tx, bookingId, user);
 }
 

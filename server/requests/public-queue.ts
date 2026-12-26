@@ -163,7 +163,7 @@ export async function listPublicQueue(db: Db, requestedFilter?: string): Promise
           b.queue_priority DESC,
           b.queued_at ASC,
           b.id ASC
-        LIMIT 100`,
+        LIMIT 500`,
   );
 
   const entries: PublicQueueEntry[] = rawRows.map((row) => {

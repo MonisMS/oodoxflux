@@ -36,7 +36,7 @@ export function FieldForm({
     setError("");
     setFields({});
     if (!villageId) {
-      setFields({ villageId: t("farmers.chooseVillage") });
+      setFields({ villageId: "farmers.chooseVillage" });
       return;
     }
     setBusy(true);
@@ -74,7 +74,7 @@ export function FieldForm({
             aria-invalid={Boolean(fields.label)}
             className={ui.input}
           />
-          {fields.label && <span className="mt-1 block text-danger">{fields.label}</span>}
+          {fields.label && <span className="mt-1 block text-danger">{t(fields.label)}</span>}
         </label>
         <div className="text-sm font-medium">
           <label htmlFor={`field-village-${farmerId}`} className="mb-1.5 block">
@@ -87,7 +87,7 @@ export function FieldForm({
             onChange={setVillageId}
             invalid={Boolean(fields.villageId)}
           />
-          {fields.villageId && <span className="mt-1 block text-danger">{fields.villageId}</span>}
+          {fields.villageId && <span className="mt-1 block text-danger">{t(fields.villageId)}</span>}
         </div>
       </div>
 
@@ -103,7 +103,7 @@ export function FieldForm({
             aria-invalid={Boolean(fields.enteredArea)}
             className={ui.input}
           />
-          {fields.enteredArea && <span className="mt-1 block text-danger">{fields.enteredArea}</span>}
+          {fields.enteredArea && <span className="mt-1 block text-danger">{t(fields.enteredArea)}</span>}
         </label>
 
         <div className="text-sm font-medium">

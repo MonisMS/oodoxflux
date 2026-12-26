@@ -1,4 +1,5 @@
 import "server-only";
+import { countedCash } from "../billing";
 import { rows, sql, type Db } from "../db";
 import { pendingMessages } from "../messages/pending";
 import type { OfficeToday } from "@/shared/schemas/office";
@@ -19,7 +20,7 @@ export async function officeToday(db: Db): Promise<OfficeToday> {
         WHERE tc.returned_at IS NULL AND (tc.due_back_at AT TIME ZONE 'Asia/Kolkata')::date < ${today}) AS "lateTools",
       (SELECT json_build_object('count', count(*), 'names', coalesce(json_agg(due.code ORDER BY due.code), '[]')) FROM machine_service_due due
         JOIN machine m ON m.id = due.machine_id WHERE due.is_due AND m.status = 'available') AS service,
-      (SELECT json_build_object('count', count(*), 'amount', coalesce(sum(amount), 0)::text, 'since', min(collected_at)) FROM field_cash WHERE handed_over_at IS NULL) AS cash,
+      (SELECT json_build_object('count', count(*), 'amount', coalesce(sum(amount), 0)::text, 'since', min(collected_at)) FROM field_cash fc WHERE handed_over_at IS NULL AND ${countedCash}) AS cash,
       (SELECT json_build_object('count', count(*), 'names', coalesce(json_agg(name ORDER BY name), '[]')) FROM spare_part_stock WHERE needs_reorder) AS parts,
       (SELECT json_build_object('count', count(*)) FROM booking b JOIN rental_service rs ON rs.id = b.rental_service_id WHERE b.status = 'queued' AND NOT rs.is_take_home) AS waiting,
       (SELECT json_build_object(
@@ -27,7 +28,9 @@ export async function officeToday(db: Db): Promise<OfficeToday> {
           'working', count(DISTINCT b.id) FILTER (WHERE b.status = 'in_progress'),
           'done', count(DISTINCT b.id) FILTER (WHERE b.status = 'completed'))
         FROM machine_schedule ms JOIN booking b ON b.id = ms.booking_id
-        WHERE ms.kind = 'job' AND NOT ms.is_cancelled AND (ms.ends_at AT TIME ZONE 'Asia/Kolkata')::date = ${today}) AS jobs,
+        WHERE ms.kind = 'job' AND NOT ms.is_cancelled 
+          -- Every job that touches today, like the table it opens. One that ends after midnight counts too.
+          AND ms.starts_at < (${today}::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata' AND ms.ends_at > ${today}::date::timestamp AT TIME ZONE 'Asia/Kolkata') AS jobs,
       (SELECT json_build_object('count', count(*), 'seconds', percentile_cont(0.5) WITHIN GROUP (ORDER BY (details ->> 'waitedSeconds')::int))
         FROM audit_log WHERE action = 'booking.approved' AND at > now() - interval '7 days') AS speed`,
     ),

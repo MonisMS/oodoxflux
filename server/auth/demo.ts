@@ -11,6 +11,19 @@ export const demoLoginOn = () => process.env.DEMO_LOGIN === "on";
 
 export async function demoUser(role: Role) {
   if (!demoLoginOn()) throw new AppError(404, "NOT_FOUND", "Not found.");
+  if (role === "operator") {
+    // The operator with something to show: a job that is running, or else the nearest one.
+    const [busy] = await rows<{ id: number; version: number }>(
+      getDb(),
+      sql`SELECT u.id, u.session_version AS version
+          FROM operator_schedule s JOIN booking b ON b.id = s.booking_id JOIN app_user u ON u.id = s.operator_id
+          LEFT JOIN job_card jc ON jc.booking_id = b.id
+          WHERE u.role = 'operator' AND u.is_active AND NOT s.is_cancelled AND s.kind = 'job'
+            AND ((jc.id IS NOT NULL AND jc.ended_at IS NULL) OR (b.status = 'scheduled' AND jc.id IS NULL))
+          ORDER BY jc.id IS NULL, abs(extract(epoch FROM s.starts_at - now())), s.id LIMIT 1`,
+    );
+    if (busy) return busy;
+  }
   const [user] = await rows<{ id: number; version: number }>(
     getDb(),
     sql`SELECT id, session_version AS version FROM app_user WHERE phone = ${PHONES[role]} AND role = ${role}::user_role AND is_active`,

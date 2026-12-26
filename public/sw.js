@@ -35,7 +35,8 @@ async function keepFirst(name, request) {
   const known = await cache.match(request, { ignoreVary: true });
   if (known) return known;
   const response = await fetch(request);
-  if (response.ok) await cache.put(request, response.clone());
+  // A full phone cannot keep it, but it can still show it.
+  if (response.ok) await cache.put(request, response.clone()).catch(() => {});
   return response;
 }
 
@@ -51,7 +52,7 @@ async function openPage(request, path) {
   try {
     const response = await quickly(request, saved && WAIT);
     if (saved && response.status >= 500) return saved;
-    if (response.ok && !response.redirected && isOperator(path)) await (await caches.open(PAGES)).put(path, response.clone());
+    if (response.ok && !response.redirected && isOperator(path)) await (await caches.open(PAGES)).put(path, response.clone()).catch(() => {});
     return response;
   } catch {
     if (saved) return saved;

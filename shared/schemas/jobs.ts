@@ -97,10 +97,10 @@ export type Job = JobSummary & {
 export const stopJobSchema = z.object({
   /** The machine that broke: the tractor or what it pulls. */
   machineId: idSchema,
-  meterEnd: z.preprocess(parseStrictNumber, z.number({ error: "Enter the meter reading" }).min(0, { error: "Enter the meter reading" }).max(99_999_999, { error: "That is too large" }).multipleOf(0.1, { error: "Use one decimal" })),
+  meterEnd: z.preprocess(parseStrictNumber, z.number({ error: "fieldErrors.meter" }).min(0, { error: "fieldErrors.meter" }).max(99_999_999, { error: "fieldErrors.tooLarge" }).multipleOf(0.1, { error: "fieldErrors.meter" })),
   /** 0 when no work was done. */
-  acresDone: z.preprocess(parseStrictNumber, z.number({ error: "Enter the acres done" }).min(0, { error: "Enter the acres done" }).max(500, { error: "That is too large" }).multipleOf(0.01, { error: "Use two decimals" })),
-  note: z.string({ error: "Say what went wrong" }).trim().min(3, { error: "Say what went wrong" }).max(300, { error: "Keep it under 300 characters" }),
+  acresDone: z.preprocess(parseStrictNumber, z.number({ error: "fieldErrors.acres" }).min(0, { error: "fieldErrors.acres" }).max(500, { error: "fieldErrors.tooLarge" }).multipleOf(0.01, { error: "fieldErrors.acres" })),
+  note: z.string({ error: "fieldErrors.wrong" }).trim().min(3, { error: "fieldErrors.wrong" }).max(300, { error: "fieldErrors.noteLong" }),
 });
 export type StopJob = z.infer<typeof stopJobSchema>;
 

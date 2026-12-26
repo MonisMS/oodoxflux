@@ -10,7 +10,10 @@ pg.types.setTypeParser(pg.types.builtins.INT8, Number);
 function connect() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is not set");
-  return drizzle(new pg.Pool({ connectionString, max: 5, idleTimeoutMillis: 10_000 }), { schema });
+  const pool = new pg.Pool({ connectionString, max: 5, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 15_000 });
+  // The database may close a connection that is not in use. Without this, that stops the whole server.
+  pool.on("error", (error) => console.error("An idle database connection was lost:", error.message));
+  return drizzle(pool, { schema });
 }
 
 // Made on first use, so a build needs no database. Kept on globalThis, so hot reload does not open new pools.

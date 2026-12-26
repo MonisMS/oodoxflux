@@ -4,7 +4,7 @@ import { listGroupOptions, listVillages } from "@/server/farmers";
 import { listRequests, listServiceOptions } from "@/server/requests";
 import { canListen } from "@/server/requests/listen";
 import { OFFICE } from "@/shared/roles";
-import { REQUEST_STATUSES } from "@/shared/schemas/requests";
+import { REQUEST_STATUSES, REQUESTS_PER_PAGE } from "@/shared/schemas/requests";
 import { RequestsScreen } from "./RequestsScreen";
 
 export default async function RequestsPage({ searchParams }: PageProps<"/office/requests">) {
@@ -12,15 +12,15 @@ export default async function RequestsPage({ searchParams }: PageProps<"/office/
   const { show } = await searchParams;
   const status = REQUEST_STATUSES.find((each) => each === show) ?? "new";
   const db = getDb();
-  const [items, services, villages, groups] = await Promise.all([
-    listRequests(db, { status }),
+  const [first, services, villages, groups] = await Promise.all([
+    listRequests(db, { status, page: 1, pageSize: REQUESTS_PER_PAGE }),
     listServiceOptions(db),
     listVillages(db),
     listGroupOptions(db),
   ]);
   return (
     <RequestsScreen
-      initialItems={items}
+      first={first}
       initialStatus={status}
       services={services}
       villages={villages}

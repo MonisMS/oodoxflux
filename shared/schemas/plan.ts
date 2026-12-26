@@ -18,6 +18,8 @@ export type PlanApply = z.infer<typeof planApplySchema>;
 export type NoTime = "RAIN" | "LATER" | "NO_SLOT" | "SKIPPED";
 export type PlanRow = Pick<QueueRow, "bookingId" | "serviceName" | "serviceNameHi" | "position" | "farmerName" | "farmerPhone" | "villageName" | "villageNameHi" | "preferredDate"> & {
   hours: number;
+  /** Set when the work is longer than one day may be, so staff must book the rest too. */
+  fullHours: number | null;
   job: { startsAt: string; machineIds: number[]; machines: string[]; operatorId: number | null; operator: string | null; travelMinutes: number } | null;
   why: NoTime | null;
   /** Rain so far, when the seed waits for it. */
