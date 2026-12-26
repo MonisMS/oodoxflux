@@ -1,6 +1,6 @@
 "use client";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowLeft, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -48,15 +48,17 @@ export function Section({ title, note, actions, children, className = "" }: {
 
 export type Tone = "neutral" | "good" | "warn" | "bad" | "info";
 
-/** A few key numbers in one row, each in its own colour. */
-export function Stats({ items }: { items: { label: ReactNode; value: ReactNode; note?: ReactNode; href?: string; tone?: Tone; icon?: LucideIcon }[] }) {
+/** A few key numbers in one row, each in its own colour. With onSelect the whole card is a button that filters what is below. */
+export function Stats({ items }: { items: { label: ReactNode; value: ReactNode; note?: ReactNode; href?: string; onSelect?: () => void; active?: boolean; tone?: Tone; icon?: LucideIcon }[] }) {
   return (
     <dl className="stats">
       {items.map((item, index) => (
         <div key={index} className="relative" data-tone={item.tone}>
           <dt>
             {item.icon && <item.icon size={17} aria-hidden className="mr-1.5 -mt-0.5 inline" />}
-            {item.href ? <Link href={item.href} className="after:absolute after:inset-0 hover:underline">{item.label}</Link> : item.label}
+            {item.href ? <Link href={item.href} className="after:absolute after:inset-0 hover:underline">{item.label}</Link>
+              : item.onSelect ? <button type="button" aria-pressed={item.active ?? false} onClick={item.onSelect} className="text-left after:absolute after:inset-0 after:rounded-[0.875rem] hover:underline">{item.label}</button>
+                : item.label}
           </dt>
           <dd className="value mt-1">{item.value}</dd>
           {item.note && <dd className="mt-0.5 text-sm">{item.note}</dd>}
@@ -115,6 +117,25 @@ export function useShort<T>(rows: T[], first: number, step?: number) {
     </button>
   );
   return [rows.slice(0, limit), more] as const;
+}
+
+/** One page of a long list, with its Previous and Next. Give the list a new key when its filter changes, so it starts at page 1. */
+export function usePages<T>(rows: T[], size: number) {
+  const { t } = useTranslation();
+  const [asked, setPage] = useState(0);
+  // The list can get shorter while someone is on its last page.
+  const last = Math.max(Math.ceil(rows.length / size) - 1, 0);
+  const page = Math.min(asked, last);
+  const pager = rows.length > size && (
+    <nav aria-label={t("pages.label")} className="mt-3 flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-muted" aria-live="polite">{t("pages.range", { from: page * size + 1, to: Math.min((page + 1) * size, rows.length), total: rows.length })}</p>
+      <div className="flex gap-2">
+        <button type="button" className={ui.secondary} disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft aria-hidden size={16} /> {t("pages.back")}</button>
+        <button type="button" className={ui.secondary} disabled={page === last} onClick={() => setPage(page + 1)}>{t("pages.next")} <ChevronRight aria-hidden size={16} /></button>
+      </div>
+    </nav>
+  );
+  return [rows.slice(page * size, (page + 1) * size), pager] as const;
 }
 
 /** One choice from a few, such as cash, UPI or bank. */

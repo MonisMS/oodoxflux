@@ -24,6 +24,30 @@ export interface Suggestion {
   rainNeeded: number;
 }
 
+/** The calendar on the booking form: which days of `month` still have a free time, and every time on `day`. */
+export const timesSchema = z
+  .object({
+    ...suggestSchema.omit({ preferredDate: true, after: true }).shape,
+    day: bookingCreateSchema.shape.preferredDate,
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, { error: "Choose the month" }),
+  })
+  .refine((input) => [input.day, `${input.month}-01`].every((day) => Date.parse(day) < Date.now() + 400 * 86_400_000), { error: "Choose a nearer date", path: ["day"] });
+export type TimesQuery = z.infer<typeof timesSchema>;
+
+export interface Times {
+  hours: number;
+  /** Set when no day can work yet, because the seed waits for rain. */
+  why: "RAIN" | null;
+  rainMm: number | null;
+  rainNeeded: number;
+  /** Free times on each day that is still to come. 0 means the day is full. */
+  days: Record<string, number>;
+  /** Every start on the day asked for, earliest first. No job means it is taken. */
+  slots: { startsAt: string; job: Suggestion["job"] }[];
+  /** The first free time after that day, within two weeks. */
+  next: string | null;
+}
+
 /** How a farmer can reach staff who are filling in the form at that moment. */
 export const DESK_CHANNELS = ["call", "whatsapp_voice", "walk_in"] as const;
 
