@@ -25,8 +25,17 @@ export type QueueRow = {
   suggestedHours: number | null;
   preferredDate: string; queuedAt: string; priority: number; overrideReason: string | null;
 };
+/** Why a machine cannot do a job. The words are in the locale files, under board.why. */
+export type MachineReason = {
+  code: string;
+  why: "overdue" | "hours" | "repair" | "booked" | "workshop" | "drive" | "kind";
+  /** Engine hours overdue, or left before the service. */
+  hours?: number;
+  /** Hours the job needs. */
+  needs?: number;
+};
 export type Availability = {
-  needs: { name: string; quantity: number; options: { machineId: number; code: string; travelMinutes: number; hoursLeft: number | null }[] }[];
+  needs: { name: string; quantity: number; options: { machineId: number; code: string; travelMinutes: number; hoursLeft: number | null }[]; busy: MachineReason[] }[];
   operators: { operatorId: number; name: string }[];
   /** What the app would choose. Null when something is missing. */
   pick: { machines: { machineId: number; code: string; travelMinutes: number }[]; operatorId: number | null; departure: number } | null;

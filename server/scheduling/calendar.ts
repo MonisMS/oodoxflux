@@ -2,6 +2,7 @@ import "server-only";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { indiaDayNumber } from "@/shared/dates";
+import type { MachineReason } from "@/shared/schemas/board";
 import { travelMinutes, type Place } from "./travel";
 
 // Who and what is free. The calendar is read once and checked in memory, so searching many slots stays fast.
@@ -24,6 +25,9 @@ interface Machine {
   typeId: number;
   /** Engine hours left before its service, after everything already booked. Null without an engine. */
   hoursLeft: number | null;
+  /** The same without the booked jobs: below zero, the service is overdue. */
+  hoursToService: number | null;
+  underRepair: boolean;
   blocks: Block[];
 }
 interface Operator {
@@ -56,11 +60,12 @@ export async function loadCalendar(db: Db, from: Date, to: Date): Promise<Calend
     sql`SELECT depot_latitude::float8 AS latitude, depot_longitude::float8 AS longitude FROM app_settings`,
   );
   if (!depot) throw new Error("app_settings is empty: run npm run db:seed");
-  const machines = await rows<{ id: number; code: string; type_id: number; hours_left: number | null }>(
+  const machines = await rows<{ id: number; code: string; type_id: number; under_repair: boolean; hours_left: number | null; hours_to_service: number | null }>(
     db,
-    sql`SELECT m.id, m.code, m.machine_type_id AS type_id, sb.hours_left::float8 AS hours_left
+    sql`SELECT m.id, m.code, m.machine_type_id AS type_id, m.status = 'under_repair' AS under_repair, sb.hours_left::float8 AS hours_left,
+               (sb.service_interval_hours - sb.hours_since_service)::float8 AS hours_to_service
         FROM machine m LEFT JOIN machine_service_budget sb ON sb.machine_id = m.id
-        WHERE m.status = 'available' ORDER BY m.code`,
+        WHERE m.status <> 'retired' ORDER BY m.code`,
   );
   const operators = await rows<{ id: number; full_name: string; load: number }>(
     db,
@@ -101,27 +106,40 @@ export async function loadCalendar(db: Db, from: Date, to: Date): Promise<Calend
       }));
   return {
     depot,
-    machines: machines.map((m) => ({ id: m.id, code: m.code, typeId: m.type_id, hoursLeft: m.hours_left, blocks: blocksOf(machineBlocks, m.id) })),
+    machines: machines.map((m) => ({ id: m.id, code: m.code, typeId: m.type_id, hoursLeft: m.hours_left, hoursToService: m.hours_to_service, underRepair: m.under_repair, blocks: blocksOf(machineBlocks, m.id) })),
     operators: operators.map((o) => ({ id: o.id, name: o.full_name, load: o.load, blocks: blocksOf(operatorBlocks, o.id) })),
   };
 }
 
 /**
- * Minutes of driving to be at `place` by `start`, or null when it does not fit. Looks both ways: from where the day's
+ * Minutes of driving to be at `place` by `start`, or why it does not fit. Looks both ways: from where the day's
  * last job was (or the depot), and on to the next job already promised that day.
  */
-function driveTo(blocks: Block[], depot: Place, place: Place, start: number, end: number): number | null {
+function driveTo(blocks: Block[], depot: Place, place: Place, start: number, end: number): number | "booked" | "workshop" | "drive" {
   const today = indiaDayNumber(start);
   const before = blocks.filter((b) => b.end <= start && indiaDayNumber(b.end) === today).at(-1);
   const travel = travelMinutes(before?.place ?? depot, place);
   const departure = start - travel * MINUTE;
   // Too late to set off in time.
-  if (departure < Date.now()) return null;
-  if (blocks.some((b) => b.start < end && b.end > departure)) return null;
+  if (departure < Date.now()) return "drive";
+  if (blocks.some((b) => b.start < end && b.end > departure)) {
+    const during = blocks.find((b) => b.workStart < end && b.end > start);
+    return !during ? "drive" : during.place ? "booked" : "workshop";
+  }
   const next = blocks.find((b) => b.start >= end && b.place !== null && indiaDayNumber(b.workStart) === today);
-  if (next && end + travelMinutes(place, next.place!) * MINUTE > next.workStart) return null;
+  if (next && end + travelMinutes(place, next.place!) * MINUTE > next.workStart) return "drive";
   return travel;
 }
+
+/** Minutes of driving for this machine, or why it cannot do the job. */
+function machineFor(m: Machine, depot: Place, place: Place, start: number, end: number, hours: number): number | MachineReason {
+  if (m.underRepair) return { code: m.code, why: "repair" };
+  if (m.hoursToService !== null && m.hoursToService < 0) return { code: m.code, why: "overdue", hours: round(-m.hoursToService) };
+  if (m.hoursLeft !== null && m.hoursLeft < hours) return { code: m.code, why: "hours", hours: round(Math.max(m.hoursLeft, 0)), needs: hours };
+  const travel = driveTo(m.blocks, depot, place, start, end);
+  return typeof travel === "number" ? travel : { code: m.code, why: travel };
+}
+const round = (hours: number) => Math.round(hours * 10) / 10;
 
 export interface ServiceNeeds {
   id: number;
@@ -148,12 +166,14 @@ export async function loadServiceNeeds(db: Db, serviceId: number): Promise<Servi
 
 export interface SlotCheck {
   /** Every free machine for each need, nearest first. */
-  needs: { name: string; quantity: number; options: { machineId: number; code: string; travelMinutes: number; hoursLeft: number | null }[] }[];
+  needs: { name: string; quantity: number; options: { machineId: number; code: string; travelMinutes: number; hoursLeft: number | null }[]; busy: MachineReason[] }[];
   /** Every free operator, the least busy first. */
   operators: { operatorId: number; name: string }[];
   /** What would be booked, or null when the slot does not work. */
   pick: { machines: { machineId: number; code: string; travelMinutes: number }[]; operatorId: number | null; departure: number } | null;
   problems: string[];
+  /** Why each machine asked for, or each one of a kind that ran out, cannot go. */
+  reasons: MachineReason[];
 }
 
 /** Checks one slot. `want` asks for certain machines or a certain operator; anything not named is chosen. */
@@ -170,15 +190,20 @@ export function checkSlot(
   const from = start.getTime();
   const end = from + hours * 60 * MINUTE;
   const problems: string[] = [];
+  const reasons: MachineReason[] = [];
   const wanted = new Set(want.machineIds);
   const machines: { machineId: number; code: string; travelMinutes: number }[] = [];
 
   const needs = service.machines.map((need) => {
+    const busy: MachineReason[] = [];
     const options = calendar.machines
-      .filter((m) => m.typeId === need.typeId && (m.hoursLeft === null || m.hoursLeft >= hours))
+      .filter((m) => m.typeId === need.typeId)
       .flatMap((m) => {
-        const travel = driveTo(m.blocks, calendar.depot, place, from, end);
-        return travel === null ? [] : [{ machineId: m.id, code: m.code, travelMinutes: travel, hoursLeft: m.hoursLeft }];
+        const travel = machineFor(m, calendar.depot, place, from, end, hours);
+        if (typeof travel === "number") return [{ machineId: m.id, code: m.code, travelMinutes: travel, hoursLeft: m.hoursLeft }];
+        busy.push(travel);
+        if (wanted.has(m.id)) reasons.push(travel);
+        return [];
       })
       .sort(
         (a, b) =>
@@ -189,10 +214,15 @@ export function checkSlot(
     const asked = options.filter((o) => wanted.has(o.machineId));
     const chosen = [...asked, ...options.filter((o) => !wanted.has(o.machineId))].slice(0, need.quantity);
     chosen.forEach((o) => wanted.delete(o.machineId));
-    if (chosen.length < need.quantity) problems.push(`No free ${need.name.toLowerCase()} at that time`);
+    if (chosen.length < need.quantity) {
+      problems.push(`No free ${need.name.toLowerCase()} at that time`);
+      reasons.push(...busy.filter((reason) => !reasons.includes(reason)));
+    }
     machines.push(...chosen.map(({ machineId, code, travelMinutes: travel }) => ({ machineId, code, travelMinutes: travel })));
-    return { name: need.name, quantity: need.quantity, options };
+    return { name: need.name, quantity: need.quantity, options, busy };
   });
+  for (const m of calendar.machines)
+    if (wanted.has(m.id) && !service.machines.some((need) => need.typeId === m.typeId)) reasons.push({ code: m.code, why: "kind" });
   if (wanted.size > 0) problems.push("A machine you chose is not free or does not fit this work");
 
   // The operator drives the machine, so they are needed from the earliest departure.
@@ -201,7 +231,7 @@ export function checkSlot(
   if (service.needsOperator) {
     for (const o of [...calendar.operators].sort((a, b) => Number(b.id === prefer.operatorId) - Number(a.id === prefer.operatorId) || a.load - b.load || a.id - b.id)) {
       const travel = driveTo(o.blocks, calendar.depot, place, from, end);
-      if (travel === null) continue;
+      if (typeof travel === "string") continue;
       const departure = Math.min(machineDeparture, from - travel * MINUTE);
       if (o.blocks.some((b) => b.start < end && b.end > departure)) continue;
       operators.push({ operatorId: o.id, name: o.name, departure });
@@ -216,6 +246,7 @@ export function checkSlot(
     operators: operators.map(({ operatorId, name }) => ({ operatorId, name })),
     pick: problems.length > 0 ? null : { machines, operatorId: operator?.operatorId ?? null, departure: operator?.departure ?? machineDeparture },
     problems,
+    reasons,
   };
 }
 

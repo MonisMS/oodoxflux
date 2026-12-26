@@ -6,7 +6,8 @@ import { queueMessage, queueMessageToPhone } from "../messages";
 import { dateText, fromIndia, indiaDay, indiaHour, timeText } from "@/shared/dates";
 import type { Answer, NewTime, ReplanApply, ReplanEvent, ReplanJob, ReplanReason, ReplanResult } from "@/shared/schemas/replan";
 import { audit, freeSlot, lockOpenBooking, placeInSlot, tellScheduled, WORK_DAY, type Actor } from "./bookings";
-import { addToCalendar, checkSlot, loadCalendar, loadServiceNeeds, lockSchedule, villagePlace, type ServiceNeeds } from "./calendar";
+import { addToCalendar, checkSlot, loadCalendar, loadServiceNeeds, lockSchedule, villagePlace, type ServiceNeeds, type SlotCheck } from "./calendar";
+import type { Place } from "./travel";
 
 // Rain, a breakdown or leave stops some booked jobs. The preview really makes the changes in a transaction and then
 // undoes them, so what staff see is what would happen. Approving does it again and checks everything afresh.
@@ -167,11 +168,11 @@ export async function tellMechanic(
 }
 
 /** Starting times to try: the same time first, then every half hour after it, day by day. */
-export function* startingTimes(old: Date, hours: number, until: number): Generator<Date> {
-  const fits = (at: Date) => at.getTime() > Date.now() && indiaHour(at) >= WORK_DAY.start && indiaHour(at) + hours <= WORK_DAY.end;
+export function* startingTimes(old: Date, hours: number, until: number, workDay = WORK_DAY): Generator<Date> {
+  const fits = (at: Date) => at.getTime() > Date.now() && indiaHour(at) >= workDay.start && indiaHour(at) + hours <= workDay.end;
   if (fits(old)) yield old;
   for (let day = fromIndia(indiaDay(old), 0).getTime(); day <= until; day += DAY) {
-    for (let hour = WORK_DAY.start; hour + hours <= WORK_DAY.end; hour += 0.5) {
+    for (let hour = workDay.start; hour + hours <= workDay.end; hour += 0.5) {
       const at = fromIndia(indiaDay(day), hour);
       if (at > old && at.getTime() <= until && fits(at)) yield at;
     }
@@ -212,6 +213,25 @@ export async function loadSearch(tx: Db, from: Date, until: Date) {
   return { calendar, wet, until, needs: new Map<number, ServiceNeeds>() };
 }
 
+/** Every time from `from` on when the village is dry and the machines and an operator are free, the first one first. It saves nothing. */
+export function* freeTimes(
+  search: Pick<Awaited<ReturnType<typeof loadSearch>>, "calendar" | "wet" | "until">,
+  service: ServiceNeeds,
+  place: Place,
+  job: { village_id: number; hours: number; machine_ids: number[]; operator_id: number | null },
+  from: Date,
+  mayLeave: (departure: number) => boolean,
+  workDay = WORK_DAY,
+): Generator<{ start: Date; pick: NonNullable<SlotCheck["pick"]> }> {
+  const closed = search.wet.filter((w) => w.village_id === job.village_id).map((w) => [Date.parse(w.starts_at), Date.parse(w.ends_at)] as const);
+  for (const start of startingTimes(from, job.hours, search.until.getTime(), workDay)) {
+    const end = start.getTime() + job.hours * 3_600_000;
+    if (closed.some(([wetFrom, wetTo]) => start.getTime() < wetTo && end > wetFrom)) continue;
+    const { pick } = checkSlot(search.calendar, service, place, start, job.hours, {}, { machineIds: job.machine_ids, operatorId: job.operator_id });
+    if (pick && mayLeave(pick.departure)) yield { start, pick };
+  }
+}
+
 /** Books the first free time from `from` on, or returns null. Keeps the same machines and operator if it can. */
 export async function bookFirstFree(
   tx: Tx,
@@ -221,16 +241,11 @@ export async function bookFirstFree(
   /** Refuses a time by when the machine and operator would have to set off. */
   mayLeave: (departure: number) => boolean = () => true,
 ): Promise<(NonNullable<ReplanJob["new"]> & { travelMinutes: number }) | null> {
-  const { calendar, wet, until, needs } = search;
+  const { calendar, needs } = search;
   const service = needs.get(job.service_id) ?? (await loadServiceNeeds(tx, job.service_id));
   needs.set(job.service_id, service);
   const place = await villagePlace(tx, job.village_id);
-  const closed = wet.filter((w) => w.village_id === job.village_id).map((w) => [Date.parse(w.starts_at), Date.parse(w.ends_at)] as const);
-  for (const start of startingTimes(from, job.hours, until.getTime())) {
-    const end = start.getTime() + job.hours * 3_600_000;
-    if (closed.some(([wetFrom, wetTo]) => start.getTime() < wetTo && end > wetFrom)) continue;
-    const { pick } = checkSlot(calendar, service, place, start, job.hours, {}, { machineIds: job.machine_ids, operatorId: job.operator_id });
-    if (!pick || !mayLeave(pick.departure)) continue;
+  for (const { start, pick } of freeTimes(search, service, place, job, from, mayLeave)) {
     const machineIds = pick.machines.map((m) => m.machineId);
     const slot = { startsAt: start.toISOString(), hours: job.hours, machineIds, ...(pick.operatorId === null ? {} : { operatorId: pick.operatorId }) };
     // Really book it, so the database's own rules agree. A step of its own, so a refusal undoes only this try.

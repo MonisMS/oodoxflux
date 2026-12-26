@@ -1,5 +1,6 @@
 "use client";
 import { useTranslation } from "react-i18next";
+import { machineType } from "@/lib/machine-text";
 import { Notice, Section } from "@/components/kit";
 import { When } from "@/components/When";
 import type { DieselCheck } from "@/shared/schemas/business";
@@ -38,7 +39,7 @@ export function DieselPanel({ check }: { check: DieselCheck }) {
           <tbody>
             {check.machines.map((machine) => (
               <tr key={machine.code}>
-                <td><span className="font-medium">{machine.code}</span> <span className="text-muted">{machine.type}</span></td>
+                <td><span className="font-medium">{machine.code}</span> <span className="text-muted">{machineType(t, machine.type)}</span></td>
                 <td data-label={t("diesel.usual")} className="num">{machine.usual === null ? t("diesel.few") : t("diesel.rate", { n: machine.usual })}</td>
                 <td data-label={t("diesel.recent", { fills: check.fills })} className={`num ${machine.high ? "font-semibold text-gold-700!" : ""}`}>{machine.recent === null ? "–" : t("diesel.rate", { n: machine.recent })}</td>
                 <td data-label={t("diesel.last")} className="num"><When at={machine.lastFill} /></td>

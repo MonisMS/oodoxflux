@@ -7,6 +7,7 @@ import { Field } from "@/components/Field";
 import { Badge, Notice, PageHeader, Section, Sheet } from "@/components/kit";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
+import { machineType } from "@/lib/machine-text";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
 import { indiaDay, indiaHour } from "@/shared/dates";
@@ -154,7 +155,7 @@ function Broken({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
   return (
     <Notice tone="bad">
       <p className="min-w-52 flex-1">
-        <span className="font-semibold">{machine.code}</span> · {machine.type}
+        <span className="font-semibold">{machine.code}</span> · {machineType(t, machine.type)}
         {machine.problem && <span className="block text-ink">{machine.problem.note} · <When at={machine.problem.reportedAt} /></span>}
       </p>
       <button type="button" className={ui.secondary} aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("machines.repaired")}</button>
@@ -181,7 +182,7 @@ function Engine({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
     <tr>
       <td className="max-md:col-span-2!">
         <span className="font-medium">{machine.code}</span>
-        <span className="block text-sm text-muted">{machine.type}</span>
+        <span className="block text-sm text-muted">{machineType(t, machine.type)}</span>
         <span className="block text-sm text-muted md:hidden">{t("machines.meter", { hours: machine.meter, last: machine.lastService })}</span>
       </td>
       <td className="max-md:pt-2!">
