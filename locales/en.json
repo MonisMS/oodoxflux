@@ -71,7 +71,13 @@
     "FINISH_OTHER_JOB": "Finish your other job first.",
     "MACHINE_ON_OTHER_JOB": "This machine is still on another job. Call the office.",
     "METER_ALREADY_USED": "The last job on this machine ended at a higher reading. Check the meter.",
-    "METER_NOT_MOVED": "The meter has not moved since the start. Read it again."
+    "METER_NOT_MOVED": "The meter has not moved since the start. Read it again.",
+    "NOT_AGREED": "The farmer has not agreed to this job yet.",
+    "ALREADY_BILLED": "One of these jobs is already on a bill.",
+    "PART_NOT_READY": "Another machine is still finishing this field. Bill both parts together.",
+    "PARTS_TOGETHER": "Put every part of this field on the same bill.",
+    "NOTHING_TO_BILL": "There are no hours or acres to bill on this job.",
+    "UPI_ALREADY_SAVED": "A payment with this UPI reference is already saved."
   },
   "farmers": {
     "count_one": "{{count}} farmer",
@@ -469,6 +475,97 @@
       "stuckTooLong": "The stuck time is longer than the engine ran.",
       "meterUsed": "This is lower than the last reading.",
       "meterNotMoved": "This is the same as the start meter."
+    }
+  },
+  "khata": {
+    "title": "Bills and payments",
+    "intro": "Farmers who owe money, and finished jobs that need a bill.",
+    "search": "Farmer, phone or village",
+    "find": "Find",
+    "nobody": "No farmer found.",
+    "toBill_one": "{{count}} job to bill",
+    "toBill_other": "{{count}} jobs to bill",
+    "overdue": "Late since",
+    "advance": "{{amount}} advance",
+    "advanceLabel": "Paid in advance",
+    "back": "All farmers",
+    "billed": "Billed",
+    "paid": "Paid",
+    "due": "Still to pay",
+    "payments": "Payments",
+    "noPayments": "No payments yet.",
+    "takenBy": "taken by {{name}}",
+    "bills": "Bills",
+    "noBills": "No bills yet.",
+    "work": "{{acres}} acres, {{hours}} meter hours",
+    "stuck": "{{n}} minutes stuck, not charged",
+    "unit": {
+      "hour": "hours",
+      "acre": "acres",
+      "day": "days",
+      "item": "item"
+    },
+    "method": {
+      "cash": "Cash",
+      "upi": "UPI",
+      "bank_transfer": "Bank transfer"
+    },
+    "state": {
+      "disputed": "The farmer disputed this. Settle it first.",
+      "waiting": "Not finished, or the farmer has not agreed yet."
+    },
+    "jobs": {
+      "title": "Jobs to bill",
+      "wait": "Another machine finishes this field. Both parts go on one bill.",
+      "acres": "Check the acres: {{done}} done, {{booked}} booked.",
+      "make": "Make the bill: {{amount}}"
+    },
+    "pay": {
+      "title": "Record a payment",
+      "help": "Part payments are fine. The money settles the oldest bill first.",
+      "how": "How the farmer paid",
+      "amount": "Amount in rupees",
+      "owes": "{{amount}} still to pay",
+      "upi": "UPI reference number",
+      "bank": "Bank reference (optional)",
+      "save": "Save payment",
+      "saved": "{{amount}} saved."
+    },
+    "bill": {
+      "void": "This bill is wrong",
+      "paid": "Paid",
+      "late": "Late",
+      "part": "Part paid",
+      "unpaid": "Not paid",
+      "stuck": "Stuck time, not charged",
+      "noGst": "Hire of agricultural machinery: no GST charged",
+      "voidReason": "Cancelled: {{reason}}",
+      "dueOn": "Pay by",
+      "left": "{{paid}} paid, {{left}} left.",
+      "settled": "Fully paid.",
+      "voidHelp": "The bill is cancelled and kept. Its jobs can go on a new bill.",
+      "why": "What is wrong?",
+      "voidSave": "Cancel this bill"
+    },
+    "cash": {
+      "title": "Cash with operators",
+      "help": "Farmers paid this in the field. Mark it when the operator gives it to you.",
+      "from": "from {{name}}",
+      "received": "I received it"
+    },
+    "field": {
+      "title": "Cash from the farmer",
+      "add": "The farmer paid cash",
+      "save": "Save cash",
+      "withYou": "With you. Give it to the office.",
+      "given": "Given to the office"
+    },
+    "errors": {
+      "amount": "Enter the amount in rupees",
+      "method": "Choose how the farmer paid",
+      "reference": "Enter the UPI reference: 6 to 35 letters and numbers",
+      "reason": "Write the reason",
+      "jobs": "Choose a job"
     }
   }
 }
