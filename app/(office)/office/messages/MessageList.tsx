@@ -25,21 +25,38 @@ export function MessageList() {
     refetchInterval: 30_000,
   });
   const open = useMutation({
-    mutationFn: async ({ id }: { id: number; by: By }) => {
+    mutationFn: async ({ id }: { id: number; by: By; isIOS: boolean; opensTab: boolean; popup: Window | null }) => {
       // Recheck the balance or return before handing a message to WhatsApp.
       const fresh = await messages.refetch({ throwOnError: true });
       return fresh.data?.find((row) => row.id === id) ?? null;
     },
-    onSuccess: (message, { by }) => {
-      if (!message) return;
-      const ua = navigator.userAgent;
-      const isIOS = /iPhone|iPad/.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
-      const isMobile = isIOS || /Android/i.test(ua);
+    onSuccess: (message, { by, isIOS, opensTab, popup }) => {
+      if (!message) {
+        popup?.close();
+        return;
+      }
       const url = by === "sms" ? smsLink(message.phone, message.sms, isIOS) : `https://wa.me/91${message.phone}?text=${encodeURIComponent(message.body)}`;
-      if (by === "whatsapp" && !isMobile) window.open(url, "_blank", "noopener,noreferrer");
-      else window.location.assign(url);
+      if (opensTab) {
+        if (popup && !popup.closed) popup.location.replace(url);
+        else window.open(url, "_blank", "noopener,noreferrer");
+      } else {
+        window.location.assign(url);
+      }
+    },
+    onError: (_error, { popup }) => {
+      popup?.close();
     },
   });
+  const openMessage = (id: number, by: By) => {
+    const ua = navigator.userAgent;
+    const isIOS = /iPhone|iPad/.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
+    const isMobile = isIOS || /Android/i.test(ua);
+    const opensTab = by === "whatsapp" && !isMobile;
+    // Open the tab synchronously during the click gesture so desktop browsers do not block it as a popup.
+    const popup = opensTab ? window.open("", "_blank") : null;
+    if (popup) popup.opener = null;
+    open.mutate({ id, by, isIOS, opensTab, popup });
+  };
   const sent = useMutation({
     mutationFn: ({ id, by }: { id: number; by: By }) => call(`/api/messages/${id}/sent?by=${by}`, { method: "POST" }),
     onSuccess: async () => {
@@ -55,10 +72,12 @@ export function MessageList() {
       router.refresh();
     },
   });
+  const heading = tab === "queued" ? t("design.queued") : tab === "sent" ? t("design.sent") : t("design.failed");
+  const emptyText = t(tab === "queued" ? "messages.empty" : tab === "sent" ? "messages.emptySent" : "messages.emptyFailed");
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold">{t("design.queued")}</h2>
+        <h2 className="text-xl font-bold">{heading}</h2>
         <div className="flex gap-2" role="tablist">
           {(["queued", "sent", "failed"] as const).map((status) => (
             <button
@@ -66,7 +85,13 @@ export function MessageList() {
               type="button"
               role="tab"
               aria-selected={tab === status}
-              onClick={() => { setTab(status); setConfirmId(null); }}
+              onClick={() => {
+                setTab(status);
+                setConfirmId(null);
+                open.reset();
+                sent.reset();
+                retry.reset();
+              }}
               className={`min-h-10 rounded-xl border px-3 text-sm font-medium ${tab === status ? "border-brand-600 bg-brand-100 text-brand-800" : "border-line bg-surface"}`}
             >
               {t(`messages.tab.${status}`)}
@@ -81,8 +106,10 @@ export function MessageList() {
         <p>{t("messages.loadError")}</p>
         <button className={ui.secondary} onClick={() => void messages.refetch()}>{t("messages.retry")}</button>
       </div>}
-      {messages.data?.length === 0 && <p>{t("messages.empty")}</p>}
+      {messages.data?.length === 0 && <p>{emptyText}</p>}
+      {open.isError && <p role="alert">{t("messages.loadError")}</p>}
       {sent.isError && <p role="alert">{t("messages.saveError")}</p>}
+      {retry.isError && <p role="alert">{t("messages.retryError")}</p>}
       {open.isSuccess && !open.data && <p role="status">{t("messages.noLongerPending")}</p>}
       {messages.data?.map((message) => (
         <article key={message.id} className={`${ui.card} space-y-3 p-4 ${message.urgent ? "border-l-4 border-l-danger" : ""}`}>
@@ -105,11 +132,11 @@ export function MessageList() {
               </details>
               <div className="flex flex-wrap gap-3">
                 <button className={ui.secondary} disabled={open.isPending || sent.isPending}
-                  onClick={() => open.mutate({ id: message.id, by: "whatsapp" })}>
+                  onClick={() => openMessage(message.id, "whatsapp")}>
                   {t("messages.open")}
                 </button>
                 <button className={ui.secondary} disabled={open.isPending || sent.isPending}
-                  onClick={() => open.mutate({ id: message.id, by: "sms" })}>
+                  onClick={() => openMessage(message.id, "sms")}>
                   {t("messages.openSms")}
                 </button>
                 <button className={ui.secondary} disabled={sent.isPending}

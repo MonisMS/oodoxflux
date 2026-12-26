@@ -65,6 +65,7 @@ export function RequestsScreen({
   const [declineReason, setDeclineReason] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
   const [actionFields, setActionFields] = useState<Record<string, string>>({});
+  const [audioVersions, setAudioVersions] = useState<Record<number, number>>({});
   const audioInputRef = useRef<HTMLInputElement>(null);
   const lookupSeqRef = useRef(0);
   const listSeqRef = useRef(0);
@@ -172,6 +173,7 @@ export function RequestsScreen({
       if (pendingAudio) {
         try {
           await uploadVoiceNote(res.request.id, pendingAudio);
+          setAudioVersions((prev) => ({ ...prev, [res.request.id]: (prev[res.request.id] ?? 0) + 1 }));
         } catch {
           audioFailed = true;
         }
@@ -183,10 +185,8 @@ export function RequestsScreen({
       setNote("");
       setRentalServiceId("");
       setFarmerGroupId("");
-      if (!audioFailed) {
-        setAudioFile(null);
-        if (audioInputRef.current) audioInputRef.current.value = "";
-      }
+      setAudioFile(null);
+      if (audioInputRef.current) audioInputRef.current.value = "";
       setLookup(null);
       setBanner(res.merged ? t("requests.merged") : t("requests.logged"));
       if (audioFailed) setError(t("requests.audioFailedAfterSave"));
@@ -214,6 +214,7 @@ export function RequestsScreen({
     setActionBusy(true);
     try {
       await uploadVoiceNote(reqId, file);
+      setAudioVersions((prev) => ({ ...prev, [reqId]: (prev[reqId] ?? 0) + 1 }));
       setBanner(t("requests.audioSaved"));
       await loadList(status);
     } catch (err) {
@@ -485,11 +486,15 @@ export function RequestsScreen({
                 </span>
               </div>
 
-              {item.hasVoiceNote && (
-                <div className="mt-3">
-                  <audio controls preload="none" src={`/api/requests/${item.id}/voice-note`} className="w-full max-w-md" />
-                </div>
-              )}
+              {item.hasVoiceNote && (() => {
+                const version = audioVersions[item.id] ?? 0;
+                const audioSrc = version > 0 ? `/api/requests/${item.id}/voice-note?v=${version}` : `/api/requests/${item.id}/voice-note`;
+                return (
+                  <div className="mt-3">
+                    <audio key={`${item.id}-${version}`} controls preload="none" src={audioSrc} className="w-full max-w-md" />
+                  </div>
+                );
+              })()}
 
               {(item.status === "new" || item.status === "called_back") && (
                 <div className="mt-4 flex flex-wrap items-center gap-2">

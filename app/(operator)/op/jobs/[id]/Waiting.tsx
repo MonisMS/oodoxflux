@@ -66,12 +66,16 @@ function Refused({ entry }: { entry: Entry }) {
   return (
     <Panel title={`${t(`offline.step.${entry.action}`)} · ${hours(entry.doneAt)}`}>
       <Problem text={`${t("offline.notTaken")} ${t(`api.${code}`, message)}`} />
-      <form className="grid gap-4" noValidate onSubmit={send}>
-        {labels.map(([name, label]) => (
-          <Field key={name} name={name} inputMode="decimal" label={t(label)} defaultValue={String(body[name] ?? "")} error={errorOf(name)} />
-        ))}
-        <button type="submit" className={`${ui.primary} min-h-16 w-full text-xl`} disabled={busy}>{t(busy ? "auth.wait" : "offline.sendAgain")}</button>
-      </form>
+      {entry.action === "agree" ? (
+        <p className="text-base text-muted">{t("offline.agreeRefused")}</p>
+      ) : (
+        <form className="grid gap-4" noValidate onSubmit={send}>
+          {labels.map(([name, label]) => (
+            <Field key={name} name={name} inputMode="decimal" label={t(label)} defaultValue={String(body[name] ?? "")} error={errorOf(name)} />
+          ))}
+          <button type="submit" className={`${ui.primary} min-h-16 w-full text-xl`} disabled={busy}>{t(busy ? "auth.wait" : "offline.sendAgain")}</button>
+        </form>
+      )}
       <p className="text-base text-muted">{t("offline.callOffice")}</p>
       <button type="button" className={`${ui.secondary} min-h-14 text-lg text-danger!`} disabled={busy} onClick={() => (sure ? void run(() => discard(entry)) : setSure(true))}>
         {sure ? t("offline.removeSure", { count: removedWith(entry).length }) : t("offline.remove")}

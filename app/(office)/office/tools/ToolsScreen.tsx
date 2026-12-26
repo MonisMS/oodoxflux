@@ -10,6 +10,7 @@ import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
 import { fromPaise, rupees, toPaise } from "@/shared/money";
 import { PAYMENT_METHODS } from "@/shared/schemas/billing";
+import { smsLink } from "@/shared/sms";
 import { TOOL_CHECK_ITEMS, TOOL_KINDS, type Settlement, type StoreTool, type ToolBoard, type ToolCheckItem, type ToolInspectionEntry, type ToolKind, type ToolOut, type ToolWaiting } from "@/shared/schemas/tools";
 import { Day, Problem, useErrorText } from "../khata/parts";
 
@@ -213,9 +214,8 @@ function ContactForm({ row, close }: { row: ToolOut; close: () => void }) {
   const { t } = useTranslation();
   const { busy, problem, run } = useAction("tools");
   const [note, setNote] = useState("");
-  const reminderText = encodeURIComponent(
-    `${t("app.name")}: ${t(`tools.kind.${row.kind}`)} ${row.code} — ${t("tools.lateBy", { count: row.lateDays })} (${rupees(row.lateFee)}).`,
-  );
+  const rawText = `${t("app.name")}: ${t(`tools.kind.${row.kind}`)} ${row.code} — ${t("tools.lateBy", { count: row.lateDays })} (${rupees(row.lateFee)}).`;
+  const isIOS = typeof navigator !== "undefined" && (/iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)));
   return (
     <form
       className="mt-3 grid gap-3 rounded-xl border border-line bg-canvas p-3"
@@ -226,10 +226,10 @@ function ContactForm({ row, close }: { row: ToolOut; close: () => void }) {
       }}
     >
       <div className="flex flex-wrap gap-2">
-        <a href={`https://wa.me/91${row.phone}?text=${reminderText}`} target="_blank" rel="noreferrer" className={ui.secondary}>
+        <a href={`https://wa.me/91${row.phone}?text=${encodeURIComponent(rawText)}`} target="_blank" rel="noopener noreferrer" className={ui.secondary}>
           {t("messages.open")}
         </a>
-        <a href={`sms:+91${row.phone}?body=${reminderText}`} className={ui.secondary}>
+        <a href={smsLink(row.phone, rawText, isIOS)} className={ui.secondary}>
           {t("messages.openSms")}
         </a>
       </div>
@@ -256,12 +256,15 @@ function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) =>
   const [confirmLostRefund, setConfirmLostRefund] = useState(false);
   const [checks, setChecks] = useState(defaultInspection);
   const depositPaise = toPaise(row.deposit);
-  const damagePaise = damage.trim() ? toPaise(damage) : BigInt(0);
-  const clampedDamagePaise = damagePaise > BigInt(0) ? damagePaise : BigInt(0);
+  const trimmedDamage = damage.trim();
+  const damageValid = trimmedDamage === "" || /^\d{1,7}(\.\d{1,2})?$/.test(trimmedDamage);
+  const damagePaise = damageValid && trimmedDamage ? toPaise(trimmedDamage) : BigInt(0);
+  const clampedDamagePaise = damageValid && damagePaise > BigInt(0) ? damagePaise : BigInt(0);
   const fromDepositPaise = clampedDamagePaise < depositPaise ? clampedDamagePaise : depositPaise;
   const extraDamagePaise = clampedDamagePaise > depositPaise ? clampedDamagePaise - depositPaise : BigInt(0);
   const refundPaise = depositPaise > clampedDamagePaise ? depositPaise - clampedDamagePaise : BigInt(0);
   const refund = fromPaise(refundPaise);
+  const damageError = errorOf("damageCharge") ?? (!damageValid ? t("tools.errors.damage") : undefined);
   const inspectionError = (item: ToolCheckItem) => {
     const index = TOOL_CHECK_ITEMS.indexOf(item);
     return errorOf(`inspection.${index}.note`) ?? errorOf(`inspection.${index}`);
@@ -303,15 +306,15 @@ function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) =>
       </Field>
       {condition !== "good" && (
         <>
-          <Field label={t("tools.damage")} error={errorOf("damageCharge")}>
-            <input inputMode="decimal" className={ui.input} value={damage} aria-invalid={Boolean(errorOf("damageCharge"))} onChange={(event) => setDamage(event.target.value)} />
+          <Field label={t("tools.damage")} error={damageError}>
+            <input inputMode="decimal" className={ui.input} value={damage} aria-invalid={Boolean(damageError)} onChange={(event) => setDamage(event.target.value)} />
           </Field>
           <Field label={condition === "lost" ? t("tools.lostNote") : t("tools.damageNote")} error={errorOf("damageNote")}>
             <input name="damageNote" className={ui.input} maxLength={200} aria-invalid={Boolean(errorOf("damageNote"))} />
           </Field>
         </>
       )}
-      {condition === "lost" && clampedDamagePaise === BigInt(0) && (
+      {condition === "lost" && damageValid && clampedDamagePaise === BigInt(0) && (
         <label className="grid gap-1 rounded-xl border border-danger bg-danger-50 p-3 text-sm sm:col-span-2">
           <span className="flex items-start gap-2">
             <input type="checkbox" className="mt-1 size-4 accent-danger" checked={confirmLostRefund} onChange={(event) => setConfirmLostRefund(event.target.checked)} />
@@ -320,13 +323,13 @@ function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) =>
           {errorOf("confirmLostRefund") && <span className="text-danger">{errorOf("confirmLostRefund")}</span>}
         </label>
       )}
-      {refundPaise > BigInt(0) && <PayFields label={t("tools.refundHow")} method={method} setMethod={setMethod} error={errorOf("reference")} />}
+      {damageValid && refundPaise > BigInt(0) && <PayFields label={t("tools.refundHow")} method={method} setMethod={setMethod} error={errorOf("reference")} />}
       <Lines rows={[
         [t("tools.rentLine", { count: row.rentDays }), row.rent],
         ...(row.lateDays > 0 ? [[t("tools.lateLine", { count: row.lateDays }), row.lateFee] as [string, string]] : []),
-        ...(fromDepositPaise > BigInt(0) ? [[t("tools.fromDeposit"), fromPaise(fromDepositPaise)] as [string, string]] : []),
-        ...(extraDamagePaise > BigInt(0) ? [[t("tools.extraDamage"), fromPaise(extraDamagePaise)] as [string, string]] : []),
-        [t("tools.refund"), refund],
+        ...(damageValid && fromDepositPaise > BigInt(0) ? [[t("tools.fromDeposit"), fromPaise(fromDepositPaise)] as [string, string]] : []),
+        ...(damageValid && extraDamagePaise > BigInt(0) ? [[t("tools.extraDamage"), fromPaise(extraDamagePaise)] as [string, string]] : []),
+        [t("tools.refund"), damageValid ? refund : null],
       ]} />
       <div className="sm:col-span-2">
         <Problem text={problem} />
@@ -336,10 +339,10 @@ function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) =>
   );
 }
 
-const Lines = ({ rows }: { rows: [string, string | number][] }) => (
+const Lines = ({ rows }: { rows: [string, string | number | null][] }) => (
   <dl className="grid gap-1 text-sm sm:col-span-2">
     {rows.map(([label, amount]) => (
-      <div key={label} className="flex justify-between gap-4"><dt>{label}</dt><dd className="font-semibold">{rupees(amount)}</dd></div>
+      <div key={label} className="flex justify-between gap-4"><dt>{label}</dt><dd className="font-semibold">{amount === null ? "—" : rupees(amount)}</dd></div>
     ))}
   </dl>
 );

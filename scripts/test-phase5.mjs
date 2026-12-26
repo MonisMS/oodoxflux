@@ -265,4 +265,41 @@ check("Phase 2 server & seed guards are in place", () => {
   assert.match(read("scripts/test-reminders.mjs"), /AT TIME ZONE 'Asia\/Kolkata'\)::date/);
 });
 
+// Phase 3 UI & offline guards
+check("Phase 3 frontend, offline, and HTML nesting guards are in place", () => {
+  const jobScreen = read("app/(operator)/op/jobs/[id]/JobScreen.tsx");
+  assert.match(jobScreen, /#ffffff/);
+  assert.match(jobScreen, /devicePixelRatio/);
+  assert.match(jobScreen, /onLostPointerCapture/);
+  assert.match(jobScreen, /toggleDisagree/);
+  assert.match(jobScreen, /setHasStroke\(false\)/);
+
+  const waiting = read("app/(operator)/op/jobs/[id]/Waiting.tsx");
+  assert.match(waiting, /entry\.action === "agree"/);
+  assert.match(waiting, /offline\.agreeRefused/);
+
+  const requests = read("app/(office)/office/requests/RequestsScreen.tsx");
+  assert.doesNotMatch(requests, /if \(!audioFailed\)\s*\{\s*setAudioFile\(null\)/);
+  assert.match(requests, /audioVersions/);
+  assert.match(requests, /voice-note\?v=/);
+
+  const messages = read("app/(office)/office/messages/MessageList.tsx");
+  assert.match(messages, /open\.isError/);
+  assert.match(messages, /retry\.isError/);
+  assert.match(messages, /open\.reset\(\)/);
+  assert.match(messages, /retry\.reset\(\)/);
+  assert.match(messages, /messages\.emptySent/);
+  assert.match(messages, /messages\.emptyFailed/);
+  assert.match(messages, /window\.open\("", "_blank"\)/);
+  assert.match(messages, /popup\.opener = null/);
+
+  const tools = read("app/(office)/office/tools/ToolsScreen.tsx");
+  assert.match(tools, /smsLink\(row\.phone, rawText, isIOS\)/);
+  assert.doesNotMatch(tools, /sms:\+91\$\{row\.phone\}\?body=/);
+  assert.match(tools, /damageValid/);
+
+  const billSheet = read("components/BillSheet.tsx");
+  assert.doesNotMatch(billSheet, /<dl[^>]*>\s*<div className="font-semibold">/);
+});
+
 console.log(`PASS test-phase5: ${passed} checks passed.`);

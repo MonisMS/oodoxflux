@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Camera, Phone } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type FormEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { JobPhotos } from "@/components/JobPhotos";
 import { project } from "@/lib/offline/project";
@@ -180,14 +180,45 @@ function FarmerPanel({ job }: { job: Job }) {
   const [hasStroke, setHasStroke] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
+  const showSignPad = job.stage === "finished" && job.photos.length > 0 && !wrong;
+  const initCanvas = (canvas: HTMLCanvasElement | null) => {
+    if (!canvas) return;
+    const dpr = Math.max(window.devicePixelRatio || 1, 1);
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(Math.round(rect.width), 280);
+    const height = Math.max(Math.round(rect.height), 144);
+    const scaledWidth = Math.round(width * dpr);
+    const scaledHeight = Math.round(height * dpr);
+    if (canvas.width !== scaledWidth || canvas.height !== scaledHeight) {
+      canvas.width = scaledWidth;
+      canvas.height = scaledHeight;
+    }
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = "#111827";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+  };
+  useEffect(() => {
+    if (!showSignPad) return;
+    initCanvas(canvasRef.current);
+  }, [showSignPad]);
   const clearCanvas = () => {
-    const canvas = canvasRef.current;
-    canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    initCanvas(canvasRef.current);
     setHasStroke(false);
+  };
+  const toggleDisagree = (next: boolean) => {
+    drawingRef.current = false;
+    setHasStroke(false);
+    setWrong(next);
   };
   const point = (canvas: HTMLCanvasElement, clientX: number, clientY: number) => {
     const rect = canvas.getBoundingClientRect();
-    return { x: ((clientX - rect.left) / rect.width) * canvas.width, y: ((clientY - rect.top) / rect.height) * canvas.height };
+    return { x: clientX - rect.left, y: clientY - rect.top };
   };
   const startDraw = (e: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -243,7 +274,7 @@ function FarmerPanel({ job }: { job: Job }) {
       {job.stage === "agreed" && <p className="rounded-xl bg-brand-100 p-4 text-lg font-semibold text-brand-800">{t(job.agreedBy ? "review.byOffice" : "jobs.farmer.agreed", job.agreedBy ?? {})}</p>}
       {job.stage === "disputed" && <p className="rounded-xl bg-danger-50 p-4 text-lg font-semibold text-danger">{t("jobs.farmer.disputed")}</p>}
       {job.stage === "finished" && job.settled && <p className="rounded-xl bg-gold-50 p-4 text-lg text-gold-700">{t(job.settled.changed ? "review.toldChanged" : "review.toldKept", { reason: job.settled.reason })}</p>}
-      {job.stage === "finished" && job.photos.length > 0 && !wrong && (
+      {showSignPad && (
         <>
           <p className="text-xl font-semibold">{t("jobs.farmer.question", { name: job.farmerName })}</p>
           <div className="grid gap-2">
@@ -258,12 +289,13 @@ function FarmerPanel({ job }: { job: Job }) {
             <canvas
               ref={canvasRef}
               width={560}
-              height={160}
+              height={144}
               className="h-36 w-full touch-none rounded-xl border border-line bg-white"
               onPointerDown={startDraw}
               onPointerMove={moveDraw}
               onPointerUp={endDraw}
               onPointerCancel={endDraw}
+              onLostPointerCapture={endDraw}
             />
           </div>
           <label className="flex items-start gap-3 rounded-xl bg-canvas p-3 text-base">
@@ -279,7 +311,7 @@ function FarmerPanel({ job }: { job: Job }) {
           <button type="button" className={big} disabled={busy || (!hasStroke && !confirmed)} onClick={agreeWithProof}>
             {t(busy ? "auth.wait" : "jobs.farmer.agree")}
           </button>
-          <button type="button" className={`${ui.secondary} min-h-16 text-xl text-danger`} disabled={busy} onClick={() => setWrong(true)}>
+          <button type="button" className={`${ui.secondary} min-h-16 text-xl text-danger`} disabled={busy} onClick={() => toggleDisagree(true)}>
             {t("jobs.farmer.disagree")}
           </button>
         </>
@@ -305,7 +337,7 @@ function FarmerPanel({ job }: { job: Job }) {
           <button type="submit" className={big} disabled={busy}>
             {t(busy ? "auth.wait" : "jobs.farmer.send")}
           </button>
-          <button type="button" className={`${ui.secondary} min-h-14 text-lg`} disabled={busy} onClick={() => setWrong(false)}>
+          <button type="button" className={`${ui.secondary} min-h-14 text-lg`} disabled={busy} onClick={() => toggleDisagree(false)}>
             {t("jobs.farmer.cancel")}
           </button>
         </form>

@@ -90,13 +90,15 @@ export function BillSheet({ bill, farmer, upi, back }: { bill: Invoice; farmer: 
           <section className="break-inside-avoid rounded-xl border border-line bg-canvas p-3 text-sm">
             <h2 className="font-semibold">{t("bill.depositTitle")}</h2>
             {deposits.map((dep) => (
-              <dl key={dep.code} className="mt-2 grid gap-1 border-t border-line pt-2 first:mt-1 first:border-t-0 first:pt-0">
-                <div className="font-semibold">{dep.code}</div>
-                <Sum label={t("bill.depositHeld")} value={rupees(dep.held)} />
-                {toPaise(dep.fromDeposit) > BigInt(0) && <Sum label={t("bill.depositUsed")} value={rupees(dep.fromDeposit)} />}
-                {toPaise(dep.extra) > BigInt(0) && <Sum label={t("bill.depositShort")} value={rupees(dep.extra)} />}
-                <Sum label={t("bill.depositRefund")} value={rupees(dep.refunded)} strong />
-              </dl>
+              <div key={dep.code} className="mt-2 border-t border-line pt-2 first:mt-1 first:border-t-0 first:pt-0">
+                <h3 className="font-semibold">{dep.code}</h3>
+                <dl className="mt-1 grid gap-1">
+                  <Sum label={t("bill.depositHeld")} value={rupees(dep.held)} />
+                  {toPaise(dep.fromDeposit) > BigInt(0) && <Sum label={t("bill.depositUsed")} value={rupees(dep.fromDeposit)} />}
+                  {toPaise(dep.extra) > BigInt(0) && <Sum label={t("bill.depositShort")} value={rupees(dep.extra)} />}
+                  <Sum label={t("bill.depositRefund")} value={rupees(dep.refunded)} strong />
+                </dl>
+              </div>
             ))}
           </section>
         )}
