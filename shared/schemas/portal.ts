@@ -96,8 +96,8 @@ export interface FarmerJob {
 
 /** For the farmer's form that asks for a machine. */
 export interface AskOptions {
-  services: { id: number; name: string; nameHi: string; isTakeHome: boolean }[];
-  fields: { id: number; label: string; acres: string }[];
+  services: { id: number; code: string; name: string; nameHi: string; billingUnit: "hour" | "acre" | "day"; isTakeHome: boolean }[];
+  fields: { id: number; label: string; acres: string; acresPerBigha: string }[];
   today: string;
   last: string;
 }

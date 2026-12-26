@@ -27,7 +27,9 @@ export async function officeToday(db: Db): Promise<OfficeToday> {
           'working', count(DISTINCT b.id) FILTER (WHERE b.status = 'in_progress'),
           'done', count(DISTINCT b.id) FILTER (WHERE b.status = 'completed'))
         FROM machine_schedule ms JOIN booking b ON b.id = ms.booking_id
-        WHERE ms.kind = 'job' AND NOT ms.is_cancelled AND (ms.ends_at AT TIME ZONE 'Asia/Kolkata')::date = ${today}) AS jobs`,
+        WHERE ms.kind = 'job' AND NOT ms.is_cancelled AND (ms.ends_at AT TIME ZONE 'Asia/Kolkata')::date = ${today}) AS jobs,
+      (SELECT json_build_object('count', count(*), 'seconds', percentile_cont(0.5) WITHIN GROUP (ORDER BY (details ->> 'waitedSeconds')::int))
+        FROM audit_log WHERE action = 'booking.approved' AND at > now() - interval '7 days') AS speed`,
     ),
     // The messages screen leaves out the ones that no longer apply, so count the same list.
     pendingMessages(db),

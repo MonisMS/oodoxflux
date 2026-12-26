@@ -20,8 +20,9 @@ export function appUrl(): string {
   return vercel ? `https://${vercel}` : "http://localhost:3000";
 }
 
-export const farmerLink = (farmerId: number, version: number) =>
-  `${appUrl()}/f/${farmerId}-${version}-${sign(farmerId, version)}`;
+/** The same page without the site's address, for links inside the app. */
+export const farmerPath = (farmerId: number, version: number) => `/f/${farmerId}-${version}-${sign(farmerId, version)}`;
+export const farmerLink = (farmerId: number, version: number) => appUrl() + farmerPath(farmerId, version);
 
 /** The farmer a link belongs to, or null. Filter every query on that page by this id. */
 export async function readFarmerLink(db: Db, token: string): Promise<{ id: number; fullName: string } | null> {

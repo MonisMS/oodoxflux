@@ -1,17 +1,26 @@
 // Turns spoken words into form fields. It only fills in what it is sure of: anything unclear stays empty for staff.
 // Works on Hindi and English text, because phones write Hindi speech in either script.
 
+import { formatAcres, toAcres } from "./format";
+
 type Place = { id: number; name: string; nameHi: string | null };
 export type Spoken = {
   phone?: string;
   serviceCode?: "tractor_rotavator" | "seed_drill" | "combine_harvester" | "straw_reaper" | "small_tools";
   toolKind?: "battery_sprayer" | "water_pump";
-  crop?: "soybean" | "wheat";
+  crop?: "soybean" | "wheat" | "other";
   villageId?: number;
   /** Days from the day it was said: 0 today, 1 tomorrow. */
   inDays?: number;
   quantity?: { amount: number; unit: "hour" | "acre" | "day" | "bigha" };
 };
+
+/** The size in the unit a service is billed in, or nothing when it cannot be worked out. */
+export function amountIn(quantity: Spoken["quantity"], unit: "hour" | "acre" | "day", acresPerBigha?: string | null): string | undefined {
+  if (!quantity) return undefined;
+  if (quantity.unit === unit) return String(quantity.amount);
+  return quantity.unit === "bigha" && unit === "acre" && acresPerBigha ? formatAcres(toAcres(quantity.amount.toFixed(2), "bigha", acresPerBigha)) : undefined;
+}
 
 const NUMBERS: Record<string, number> = {
   एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, छह: 6, छः: 6, छे: 6, सात: 7, आठ: 8, नौ: 9, दस: 10, ग्यारह: 11, बारह: 12, पंद्रह: 15, बीस: 20, पच्चीस: 25, तीस: 30,

@@ -1,0 +1,57 @@
+import { z } from "zod";
+import type { Spoken } from "../spoken";
+import { bookingCreateSchema, idSchema } from "./bookings";
+import { farmerCreateSchema, fieldCreateSchema } from "./farmers";
+import { requestCreateSchema } from "./requests";
+
+export const suggestSchema = z.object({
+  serviceId: idSchema,
+  villageId: idSchema,
+  crop: bookingCreateSchema.shape.crop,
+  /** Hours or acres, as the service is billed. */
+  quantity: z.coerce.number({ error: "Enter the hours or acres" }).positive({ error: "Enter more than zero" }).max(500, { error: "That is too large" }),
+  preferredDate: bookingCreateSchema.shape.preferredDate,
+  /** Look only from this time on: for "show a later time". */
+  after: z.iso.datetime({ offset: true }).optional(),
+});
+export type Suggest = z.infer<typeof suggestSchema>;
+
+export interface Suggestion {
+  hours: number;
+  job: { startsAt: string; machineIds: number[]; machines: string[]; operatorId: number | null; operator: string | null; travelMinutes: number } | null;
+  why: "RAIN" | "NO_SLOT" | null;
+  rainMm: number | null;
+  rainNeeded: number;
+}
+
+/** How a farmer can reach staff who are filling in the form at that moment. */
+export const DESK_CHANNELS = ["call", "whatsapp_voice", "walk_in"] as const;
+
+/** Everything staff fill in for one booking. A new farmer and a new field are saved in the same step. */
+export const deskBookingSchema = bookingCreateSchema
+  .omit({ farmerId: true })
+  .extend({
+    farmerId: idSchema.optional(),
+    newFarmer: farmerCreateSchema.pick({ fullName: true, phone: true, villageId: true }).optional(),
+    newField: fieldCreateSchema.optional(),
+    channel: z.enum(DESK_CHANNELS).default("call"),
+    /** Seconds since the call began, so the farmer keeps that place and the wait is measured from it. A wrong clock does no harm. */
+    startedAgo: z.coerce.number().int().min(0).default(0).transform((seconds) => Math.min(seconds, 4 * 3_600)),
+    note: requestCreateSchema.shape.note,
+  })
+  .refine((input) => (input.farmerId === undefined) !== (input.newFarmer === undefined), { error: "Choose the farmer", path: ["farmerId"] })
+  .refine((input) => input.fieldId === undefined || input.newField === undefined, { error: "Choose one field", path: ["fieldId"] });
+export type DeskBooking = z.infer<typeof deskBookingSchema>;
+
+export interface DeskResult {
+  id: number;
+  status: "queued" | "scheduled";
+  queuePosition: number | null;
+  /** The farmer's own page. */
+  farmerPage: string;
+  /** From when the farmer asked to now. */
+  waitedSeconds: number;
+}
+
+/** What was said, and the parts of the form it answers. Anything unclear is left out. */
+export type Listened = Spoken & { heard: string; fieldId?: number; fullName?: string };
