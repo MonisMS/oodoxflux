@@ -24,7 +24,10 @@
     "test:business": "node --env-file=.env.local scripts/test-business.mjs",
     "test:rates": "node --env-file=.env.local scripts/test-rates.mjs",
     "test:reminders": "node --env-file=.env.local scripts/test-reminders.mjs",
-    "test:spec": "node --env-file=.env.local scripts/test-spec.mjs"
+    "test:spec": "node --env-file=.env.local scripts/test-spec.mjs",
+    "test:locales": "node scripts/test-locales.mjs",
+    "test:pure": "node scripts/test-phase5.mjs",
+    "test:all": "npm run test:locales && npm run test:pure && npm run test:access && npm run test:booking && npm run test:replan && npm run test:breakdown && npm run test:jobs && npm run test:tools && npm run test:machines && npm run test:business && npm run test:rates && npm run test:reminders && npm run test:spec"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^6.0.0",

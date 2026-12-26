@@ -155,7 +155,9 @@ export function ReplanScreen({ villages, machines, operators, from, to, broken }
               <li key={job.bookingId} className="grid gap-3 rounded-xl border border-line p-4 lg:grid-cols-[1.2fr_1fr_1fr_13rem] lg:items-center">
                 <div>
                   <p className="font-semibold">{job.farmerName}</p>
-                  <p className="text-sm text-muted">{`#${job.bookingId} · ${job.serviceName} · ${job.villageName}`}</p>
+                  <p className="text-sm text-muted">
+                    {`#${job.bookingId} · ${(i18n.language === "hi" && job.serviceNameHi) || job.serviceName} · ${(i18n.language === "hi" && job.villageNameHi) || job.villageName}`}
+                  </p>
                   <a className="inline-flex min-h-11 items-center text-sm text-brand-700 underline" href={`tel:+91${job.farmerPhone}`}>{job.farmerPhone}</a>
                 </div>
                 <Time label={t("replan.old")} at={job.old.startsAt} who={[...job.old.machines, job.old.operator]} />

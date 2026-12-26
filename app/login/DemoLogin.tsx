@@ -21,7 +21,11 @@ export function DemoLogin() {
       window.location.assign(home);
     } catch (error) {
       setBusy(false);
-      setProblem(error instanceof ApiError && error.status === 0 ? t("errors.noConnection") : t("api.SERVER_ERROR"));
+      setProblem(
+        error instanceof ApiError
+          ? (error.status === 0 ? t("errors.noConnection") : t(`api.${error.code}`, error.message))
+          : t("api.SERVER_ERROR"),
+      );
     }
   }
   return (

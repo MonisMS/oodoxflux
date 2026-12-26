@@ -130,8 +130,11 @@ function SettleForm({ data }: { data: ReviewJob }) {
   const minutes = Number(stuck) || 0;
   const changed = Number(acres) !== Number(job.acres) || Number(meterEnd) !== Number(job.hourMeterEnd) || minutes !== (job.stuckMinutes ?? 0)
     || (minutes > 0 && (stuckReason.trim() !== (job.stuckReason ?? "") || engineOn !== job.stuckEngineOn));
+  const validAcres = /^\d{1,7}(\.\d{1,2})?$/.test(acres.trim());
+  const validMeter = /^\d{1,7}(\.\d)?$/.test(meterEnd.trim());
+  const validPreview = validAcres && validMeter && Number.isFinite(minutes) && minutes >= 0;
   const before = workAmount(recordOf(data)).amount;
-  const after = workAmount({ ...recordOf(data), meterEnd, acres, stuckMinutes: minutes, stuckEngineOn: engineOn ?? true }).amount;
+  const after = validPreview ? workAmount({ ...recordOf(data), meterEnd, acres, stuckMinutes: minutes, stuckEngineOn: engineOn ?? true }).amount : NaN;
   const disputed = data.state === "disputed";
   function save(event: FormEvent) {
     event.preventDefault();
@@ -170,7 +173,7 @@ function SettleForm({ data }: { data: ReviewJob }) {
             </Labelled>
           </div>
         )}
-        {changed && Number.isFinite(after) && (
+        {changed && validPreview && Number.isFinite(after) && (
           <p role="status" className="rounded-xl bg-brand-50 p-3 font-medium">{before === after ? t("review.sameAmount", { amount: rupees(before) }) : t("review.newAmount", { before: rupees(before), after: rupees(after) })}</p>
         )}
         <Labelled label={t(changed || !disputed ? "review.whyChange" : "review.whyKeep")} error={errorOf("reason")}>

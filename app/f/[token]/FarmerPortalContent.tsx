@@ -164,7 +164,7 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
             <p className={`${ui.card} p-4 text-sm text-muted`}>{t("portal.noBills")}</p>
           ) : (
             <ul className="space-y-3">
-              {data.invoices.map((inv) => (
+              {data.invoices.map((inv, index) => (
                 <li key={inv.id} className={`${ui.card} space-y-3 p-4`}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
@@ -192,7 +192,7 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
                     </ul>
                     <p className="text-xs text-muted">{t("khata.bill.noGst")}</p>
                   </details>
-                  <Link href={`/f/${token}/bill/${inv.id}`} className={ui.secondary}>
+                  <Link href={`/f/${token}/bill/${inv.id}`} className={`${ui.secondary}${index >= 3 ? " live-only" : ""}`}>
                     <Printer aria-hidden className="size-4" /> {t("bill.print")}
                   </Link>
                 </li>

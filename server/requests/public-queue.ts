@@ -138,7 +138,7 @@ export async function listPublicQueue(db: Db, requestedFilter?: string): Promise
                 FROM replan_item ri
                 JOIN replan rp ON rp.id = ri.replan_id
                 WHERE ri.booking_id = b.id
-                  AND rp.ended_at IS NULL
+                  AND rp.ended_at IS NULL AND rp.ends_at > now()
                   AND ((ri.result = 'queued' AND b.status = 'queued') OR (ri.result = 'moved' AND b.status = 'scheduled'))
                 ORDER BY rp.created_at DESC, ri.id DESC LIMIT 1) AS "replanCause",
                (SELECT coalesce(sum(rf.mm), 0)::float8

@@ -22,8 +22,13 @@ export function PublicQueueScreen({ initialData }: { initialData: PublicQueueDat
     try {
       const next = await call<PublicQueueData>(`/api/public/queue?filter=${encodeURIComponent(key)}`);
       setData(next);
+      const url = new URL(window.location.href);
+      url.searchParams.set("filter", key);
+      window.history.replaceState(null, "", url.toString());
     } catch (err) {
-      if (err instanceof ApiError) setError(err.message);
+      if (err instanceof ApiError) {
+        setError(err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message));
+      }
     } finally {
       setLoading(false);
     }
@@ -60,7 +65,12 @@ export function PublicQueueScreen({ initialData }: { initialData: PublicQueueDat
         </p>
       )}
 
-      <p className="text-xs text-muted">{t("publicQueue.privacyNote")}</p>
+      <p className="text-xs text-muted">
+        {t("publicQueue.privacyNote")}
+        {data.updatedAt && (
+          <> · <When at={data.updatedAt} /></>
+        )}
+      </p>
 
       {loading ? (
         <p className="text-sm text-muted">{t("auth.wait")}</p>

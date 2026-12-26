@@ -57,7 +57,9 @@ export interface ReplanJob {
   farmerName: string;
   farmerPhone: string;
   villageName: string;
+  villageNameHi?: string | null;
   serviceName: string;
+  serviceNameHi?: string | null;
   hours: number;
   old: { startsAt: string; machines: string[]; operator: string | null };
   /** Null when no free time was found. */

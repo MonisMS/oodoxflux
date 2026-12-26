@@ -52,7 +52,13 @@ export function SpeakButton({ help, onHeard }: { help: string; onHeard: (text: s
     live.current = recognition;
     setProblem("");
     setWords("");
-    recognition.start();
+    try {
+      recognition.start();
+    } catch {
+      live.current = null;
+      setWords(null);
+      setProblem(t("speak.blocked"));
+    }
   }
   return (
     <div className="grid gap-2">

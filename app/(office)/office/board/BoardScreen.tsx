@@ -22,13 +22,14 @@ export function BoardScreen({ today, initialQueue }: { today: string; initialQue
   const board = useQuery({
     queryKey: ["board", "day", day],
     queryFn: () => call<DaySchedule>(`/api/schedule?date=${day}`),
-    refetchInterval: REFRESH,
+    enabled: tab === "board",
+    refetchInterval: tab === "board" ? REFRESH : false,
     placeholderData: keepPreviousData,
   });
   const queue = useQuery({
     queryKey: ["board", "queue"],
     queryFn: () => call<QueueRow[]>("/api/queue"),
-    refetchInterval: REFRESH,
+    refetchInterval: tab === "queue" ? REFRESH : 30_000,
   });
   const show = (next: string) => {
     setDay(next);

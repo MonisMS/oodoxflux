@@ -170,7 +170,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
         </main>
         {office && (
           <nav className="dock">
-            {["office", "board", "requests", "khata"]
+            {(role === "owner" ? ["owner", "office", "board", "khata"] : ["office", "board", "requests", "khata"])
               .map((key) => items.find((i) => i.label === "menu." + key))
               .map((item) => item && link(item))}
           </nav>
