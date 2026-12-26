@@ -1,5 +1,6 @@
 // Checks that mistakes can be put right: a wrong payment, a wrong start reading, work that arrives after payday.
 //   npm run test:corrections with the app running on a LOCAL database. It adds rows: run npm run db:reset after it.
+import { createHmac } from "node:crypto";
 import { base, book, check, code, farmerIn, finish, machine, nextDay, one, operatorCookie, q, send, services, slot } from "./test-help.mjs";
 
 const cents = (value) => Math.round(Number(value) * 100);
@@ -26,6 +27,10 @@ const owner = (await send("POST", "/api/auth/login", { phone: "9000000020", pin:
   check("the Flow page counts it as owed again", owedPaid > 0 && owedAfter > owedPaid, { owedPaid, owedAfter });
   check("the farmer owes the money again", cents(after.farmer.due) === cents(before.farmer.due) && cents(after.farmer.paid) === cents(before.farmer.paid), after.farmer);
   check("the bills are paid as before", JSON.stringify(after.invoices.map((bill) => bill.paid)) === JSON.stringify(before.invoices.map((bill) => bill.paid)));
+  const { v } = await one("SELECT link_version AS v FROM farmer WHERE id = $1", [farmer]);
+  const token = `${farmer}-${v}-${createHmac("sha256", process.env.SESSION_SECRET).update(`farmer-link:${farmer}:${v}`).digest("base64url").slice(0, 22)}`;
+  const own = (await send("GET", `/api/f/${token}`, undefined, "")).data.invoices.map((bill) => [bill.id, cents(bill.totalAmount), cents(bill.paid)]);
+  check("the farmer sees the same amount paid on each bill as the office", own.length > 0 && JSON.stringify(own) === JSON.stringify(after.invoices.filter((bill) => bill.voidReason === null).slice(0, 20).map((bill) => [bill.id, cents(bill.total), cents(bill.paid)])), own);
   check("it stays in the list with its reason", after.payments.find((p) => p.id === paid.data.id)?.cancelReason === "typed 50000 for 5000", after.payments[0]);
   if (money) check("the owner's money received does not count it", cents((await report()).received) === cents(money.received), money.received);
   check("a payment that does not exist is not found", (await send("POST", "/api/payments/99999999/cancel", { reason: "wrong" })).status === 404);

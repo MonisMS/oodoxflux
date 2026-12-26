@@ -1,9 +1,10 @@
 "use client";
 import { MapPin, Phone } from "lucide-react";
-import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, Notice, type Tone } from "@/components/kit";
 import { ApiError } from "@/lib/api-client";
+export { CallOffice } from "@/components/CallOffice";
 import { ui } from "@/lib/ui";
 import { dateText, timeText } from "@/shared/dates";
 import type { JobStage, JobSummary } from "@/shared/schemas/jobs";
@@ -54,16 +55,6 @@ export function Reach({ job }: { job: JobSummary }) {
       )}
     </div>
   );
-}
-
-const Office = createContext<string | null>(null);
-/** The office's number, for every operator screen. */
-export const OfficePhone = Office.Provider;
-/** Nothing shows when the office has not set its number. */
-export function CallOffice() {
-  const { t } = useTranslation();
-  const phone = useContext(Office);
-  return phone && <a href={`tel:${phone}`} className={`${other} lg:justify-self-start`}><Phone aria-hidden className="size-5" /> {t("jobs.callOffice")}</a>;
 }
 
 export function Field({ label, hint, error, ...input }: { label: string; hint?: string; error?: string } & ComponentProps<"input">) {

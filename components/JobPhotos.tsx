@@ -18,7 +18,7 @@ export function JobPhotos({ photos }: { photos: Job["photos"] }) {
             <a href={photo.url} target="_blank" rel="noreferrer">
               {/* Private photos come from our own API, so next/image cannot fetch them. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photo.url} onError={() => setMissing((ids) => [...ids, photo.id])} alt={t("jobs.photo.alt", { n: index + 1 })} className="aspect-square w-full rounded-lg bg-canvas object-cover" />
+              <img loading="lazy" src={photo.url} onError={() => setMissing((ids) => [...ids, photo.id])} alt={t("jobs.photo.alt", { n: index + 1 })} className="aspect-square w-full rounded-lg bg-canvas object-cover" />
             </a>
           )}
         </li>

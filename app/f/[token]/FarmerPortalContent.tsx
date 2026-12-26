@@ -1,12 +1,13 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { CalendarCheck, CalendarClock, Phone, Printer } from "lucide-react";
+import { CalendarClock, FileText, Phone } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { CalendarDate } from "@/components/CalendarDate";
-import { Badge, Empty, Section, Stats, type Tone, Paged } from "@/components/kit";
+import { CallOffice } from "@/components/CallOffice";
+import { Badge, Empty, Notice, Section, Stats, type Tone, Paged } from "@/components/kit";
 import { PayByUpi } from "@/components/PayByUpi";
 import { JobPhotos } from "@/components/JobPhotos";
 import { Progress } from "@/components/Progress";
@@ -15,12 +16,22 @@ import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { timeText } from "@/shared/dates";
 import { formatAcres, formatMoney } from "@/shared/format";
-import type { FarmerPortalData, PortalBooking, PortalBookingStatus } from "@/shared/schemas/portal";
+import { fromPaise, toPaise } from "@/shared/money";
+import type { FarmerPortalData, PortalBooking, PortalBookingStatus, PortalInvoice } from "@/shared/schemas/portal";
 import type { UpiAccount } from "@/shared/upi";
 import { PayOnline } from "./PayOnline";
+import { PickDay } from "./PickDay";
 
 const TONE: Record<PortalBookingStatus, Tone> = { queued: "neutral", scheduled: "good", in_progress: "info", completed: "neutral", cancelled: "neutral" };
+const BILL_TONE = { paid: "good", late: "bad", part: "warn", unpaid: "neutral" } as const satisfies Record<string, Tone>;
+/** Still to come, or going on now. */
+const open = (b: PortalBooking) => b.status === "scheduled" || b.status === "in_progress";
 const tab = "data-[state=active]:border-brand-600! data-[state=active]:font-semibold! data-[state=active]:text-ink!";
+
+function onHash(changed: () => void) {
+  window.addEventListener("hashchange", changed);
+  return () => window.removeEventListener("hashchange", changed);
+}
 
 function ChangeDateForm({
   token,
@@ -64,17 +75,7 @@ function ChangeDateForm({
 
   return (
     <form onSubmit={submit} className="live-only mt-2 grid gap-3 rounded-xl border border-line bg-surface p-3" noValidate>
-      <label className="grid gap-1 text-sm font-medium">
-        <span>{t("portal.preferredDate")}</span>
-        <input
-          type="date"
-          min={today}
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          className={ui.input}
-          aria-invalid={Boolean(error)}
-        />
-      </label>
+      <PickDay label={t("ask.day")} name="preferredDate" today={today} value={date} invalid={Boolean(error)} onChange={setDate} />
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -104,6 +105,7 @@ export function FarmerPortalContent({
   token,
   farmerId,
   today,
+  toCheck,
   upi,
   online,
 }: {
@@ -111,24 +113,34 @@ export function FarmerPortalContent({
   token: string;
   farmerId: number;
   today: string;
+  /** Jobs that ask for their yes or no at the top of the page. */
+  toCheck: number[];
   upi: UpiAccount | null;
   online: { test: boolean } | null;
 }) {
-  const [view, setView] = useState("jobs");
+  // The address remembers the tab, so Back on a bill returns to the bills.
+  const hash = useSyncExternalStore(onHash, () => window.location.hash, () => "");
+  const [picked, setPicked] = useState<string | null>(null);
+  const view = picked ?? (hash === "#bills" ? "bills" : "jobs");
+  function setView(next: string) {
+    setPicked(next);
+    window.history.replaceState(null, "", next === "bills" ? "#bills" : window.location.pathname);
+  }
   const [editingId, setEditingId] = useState<number | null>(null);
   const [dateNotice, setDateNotice] = useState<{ id: number; date: string } | null>(null);
   const router = useRouter();
   const { t, i18n } = useTranslation();
   const hindi = i18n.language === "hi";
   const owes = Number(data.summary.balanceDue) > 0;
-  const farmerVillage = (hindi && data.farmer.villageNameHi) || data.farmer.villageName;
+  const state = (bill: PortalInvoice) => toPaise(bill.paid) >= toPaise(bill.totalAmount) ? "paid" : bill.dueOn < today ? "late" : Number(bill.paid) > 0 ? "part" : "unpaid";
+  const late = data.summary.oldestDueOn !== null && data.summary.oldestDueOn < today;
 
   // Finished work stays with the current bookings until a week after its bill.
   const isPast = (b: (typeof data.bookings)[number]) => !b.isRecent && (b.status === "completed" || b.status === "cancelled");
   const current = data.bookings.filter((b) => !isPast(b));
   const past = data.bookings.filter(isPast);
   const renderBookings = (items: typeof data.bookings) => (
-    <Paged rows={items} size={6}>{(page) => (
+    <Paged rows={items} size={3}>{(page) => (
       <ul className="divide-y divide-line text-base">
         {page.map((b) => {
           const unitLabel = t(`portal.units.${b.billingUnit}`, b.billingUnit);
@@ -139,19 +151,23 @@ export function FarmerPortalContent({
                 <Badge tone={TONE[b.status]}>{t(`portal.statuses.${b.status}`)}</Badge>
               </div>
               {b.startsAt ? (
-                <p className={b.status === "scheduled" || b.status === "in_progress" ? "text-xl font-semibold" : ""}>
-                  <span className="block text-sm font-normal text-muted">{t("portal.time")}</span>
+                <p className={open(b) ? "text-xl font-semibold" : ""}>
+                  {b.status === "scheduled" && <span className="block text-sm font-normal text-muted">{t("portal.time")}</span>}
                   <When at={b.startsAt} />
                   {b.endsAt && <span suppressHydrationWarning>{` – ${timeText(new Date(b.endsAt), i18n.language)}`}</span>}
                 </p>
               ) : (
                 <p>
                   {t("portal.preferredDate")}: <CalendarDate day={b.preferredDate} />
-                  {b.queuePosition && <span className="block font-medium">{t("portal.queuePos", { pos: b.queuePosition })}</span>}
+                  {b.queuePosition && (
+                    <span className="flex flex-wrap items-center gap-x-3 font-medium">{t("portal.queuePos", { pos: b.queuePosition })}
+                      <Link href={`/queue?filter=${encodeURIComponent(b.queueList)}&find=${b.bookingCode}`} className="live-only inline-flex min-h-11 items-center text-brand-700 underline">{t("portal.seeQueue")}</Link>
+                    </span>
+                  )}
                 </p>
               )}
               {b.status === "cancelled" ? b.cancelReason && <p>{t("portal.cancelReason", { reason: b.cancelReason })}</p> : <Progress steps={b.steps} />}
-              {b.answer && <p className={`font-medium ${b.answer === "disputed" ? "text-gold-700" : ""}`}>{t(`portal.steps.notes.${b.answer}`)}</p>}
+              {b.answer && !toCheck.includes(b.id) && <p className={`font-medium ${b.answer === "disputed" ? "text-gold-700" : ""}`}>{t(`portal.steps.notes.${b.answer}`)}</p>}
               {b.status === "queued" && !b.waitingForRain && <p>{t("portal.steps.notes.received")}</p>}
               {b.isRest && <p>{t("portal.steps.isRest")}</p>}
               {b.hasRest && <p>{t("portal.steps.hasRest")}</p>}
@@ -234,17 +250,13 @@ export function FarmerPortalContent({
                     </button>
                   </div>
                 ))}
-              {b.status === "scheduled" && <p className="text-sm text-muted">{t("portal.dateFixedHint")}</p>}
               {b.operatorName && (
-                <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                  <span>{t("portal.operator")}: {b.operatorName}</span>
-                  {b.operatorPhone && (
-                    <a href={`tel:${b.operatorPhone}`} className={ui.secondary}>
-                      <Phone size={17} aria-hidden /> {b.operatorPhone}
-                    </a>
-                  )}
-                </div>
+                <p>{t("portal.operator")}: {b.operatorName}{open(b) && b.operatorPhone && `, ${b.operatorPhone}`}</p>
               )}
+              {open(b) && b.operatorPhone && (
+                <a href={`tel:${b.operatorPhone}`} className={`${ui.secondary} mt-1 min-h-[3.25rem]! text-[1.0625rem]! sm:justify-self-start`}><Phone size={19} aria-hidden /> {t("portal.callOperator")}</a>
+              )}
+              {b.status === "scheduled" && <p className="text-sm text-muted">{t("portal.dateFixedHint")}</p>}
             </li>
           );
         })}
@@ -253,21 +265,18 @@ export function FarmerPortalContent({
   );
   return (
     <div className="grid min-w-0 gap-6">
-      <div className="text-sm">
-        <p className="font-medium">{t("portal.phone")}: {data.farmer.phone} · {farmerVillage}</p>
-        <p className="text-muted">{t("portal.officeChangesPhone")}</p>
-      </div>
-      <div className="lg:flex lg:items-center lg:justify-between lg:gap-6 lg:rounded-xl lg:border lg:border-line lg:bg-surface lg:p-6">
-        <div>
-          <p className="text-muted">{t("farmers.balance")}</p>
-          <p className="text-4xl font-semibold tracking-tight">{formatMoney(data.summary.balanceDue)}</p>
+      {owes ? (
+        <div className={`${ui.card} flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4 sm:p-5`}>
+          <div>
+            <p className="text-muted">{t("farmers.balance")}</p>
+            <p className="text-3xl font-semibold tracking-tight">{formatMoney(data.summary.balanceDue)}</p>
+            {data.summary.oldestDueOn && <p className={late ? "font-medium text-danger" : "text-muted"}>{t(late ? "portal.lateSince" : "khata.bill.dueOn")} <CalendarDate day={data.summary.oldestDueOn} /></p>}
+          </div>
+          {view === "jobs" && <button type="button" onClick={() => setView("bills")} className={`${ui.primary} min-h-13! text-[1.0625rem]!`}>{t("portal.payNow")}</button>}
         </div>
-        {view === "jobs" && (
-          <button type="button" onClick={() => setView("bills")} className={`${owes ? ui.primary : ui.secondary} mt-4 min-h-13! w-full text-[1.0625rem]! sm:w-auto lg:mt-0`}>
-            {t(owes ? "portal.payNow" : "portal.billsTitle")}
-          </button>
-        )}
-      </div>
+      ) : data.invoices.length > 0 && (
+        <Notice tone="good">{Number(data.summary.balanceDue) < 0 ? t("portal.advance", { amount: formatMoney(String(-Number(data.summary.balanceDue))) }) : t("listen.clear")}</Notice>
+      )}
       <Tabs.Root value={view} onValueChange={setView}>
         <Tabs.List className="tabs">
           <Tabs.Trigger value="jobs" className={tab}>{t("portal.bookingsTitle")}</Tabs.Trigger>
@@ -292,12 +301,12 @@ export function FarmerPortalContent({
             )}</Paged>
           )}
           {data.asks.length > 0 && data.bookings.length === 0 ? null : data.bookings.length === 0 ? (
-            <div className="pt-4"><Empty icon={CalendarCheck}>{t("portal.noBookings")}</Empty></div>
+            <p className="py-5 text-muted">{t("portal.noBookings")}</p>
           ) : (
             <>
               {renderBookings(current)}
               {past.length > 0 && (
-                <details open={!current.length} className={current.length > 0 ? "border-t border-line" : ""}>
+                <details open={!current.length && !data.asks.length} className={current.length > 0 ? "border-t border-line" : ""}>
                   <summary className="min-h-12 py-3 font-semibold">{t("design.history")} ({past.length})</summary>
                   {renderBookings(past)}
                 </details>
@@ -308,17 +317,11 @@ export function FarmerPortalContent({
         <Tabs.Content value="bills" className="grid gap-8 pt-6">
           {online && <PayOnline token={token} amount={data.summary.balanceDue} test={online.test} />}
           {upi && owes && <PayByUpi account={upi} farmerId={farmerId} amount={data.summary.balanceDue} tap />}
-          <Stats
-            items={[
-              { label: t("farmers.billed"), value: formatMoney(data.summary.totalBilled) },
-              { label: t("farmers.paid"), value: formatMoney(data.summary.totalPaid), tone: "good" },
-            ]}
-          />
           <Section title={t("portal.billsTitle")}>
             {data.invoices.length === 0 ? (
               <Empty>{t("portal.noBills")}</Empty>
             ) : (
-              <Paged rows={data.invoices} size={6}>{(page) => (
+              <Paged rows={data.invoices} size={3}>{(page) => (
                 <ul className="divide-y divide-line border-y border-line text-base">
                   {page.map((inv) => (
                     <li key={inv.id} className="pt-3 pb-2">
@@ -326,9 +329,13 @@ export function FarmerPortalContent({
                         <div>
                           <p className="font-semibold">{inv.invoiceNo}</p>
                           <p className="text-sm text-muted">{t("portal.issued")}: <CalendarDate day={inv.issuedOn} /></p>
-                          <p className="text-sm text-muted">{t("portal.due")}: <CalendarDate day={inv.dueOn} /></p>
+                          {state(inv) !== "paid" && <p className={`text-sm ${state(inv) === "late" ? "text-danger" : "text-muted"}`}>{t("khata.bill.dueOn")}: <CalendarDate day={inv.dueOn} /></p>}
+                          {state(inv) !== "paid" && Number(inv.paid) > 0 && <p className="text-sm">{t("khata.bill.left", { paid: formatMoney(inv.paid), left: formatMoney(fromPaise(toPaise(inv.totalAmount) - toPaise(inv.paid))) })}</p>}
                         </div>
-                        <p className="text-lg font-semibold">{formatMoney(inv.totalAmount)}</p>
+                        <div className="grid justify-items-end gap-1">
+                          <p className="text-lg font-semibold">{formatMoney(inv.totalAmount)}</p>
+                          <Badge tone={BILL_TONE[state(inv)]}>{t(`khata.bill.${state(inv)}`)}</Badge>
+                        </div>
                       </div>
                       <details>
                         <summary className="min-h-11 py-2.5 font-medium text-brand-700">{t("design.details")}</summary>
@@ -347,8 +354,8 @@ export function FarmerPortalContent({
                         </ul>
                         <p className="pb-2 text-sm text-muted">{t("khata.bill.noGst")}</p>
                       </details>
-                      <Link href={`/f/${token}/bill/${inv.id}`} className={`${ui.ghost}`}>
-                        <Printer aria-hidden className="size-4" /> {t("bill.print")}
+                      <Link href={`/f/${token}/bill/${inv.id}`} className={ui.ghost}>
+                        <FileText aria-hidden className="size-4" /> {t("portal.openBill")}
                       </Link>
                     </li>
                   ))}
@@ -359,7 +366,7 @@ export function FarmerPortalContent({
 
           {data.payments.length > 0 && (
             <Section title={t("portal.paymentsTitle")}>
-              <Paged rows={data.payments} size={6}>{(page) => (
+              <Paged rows={data.payments} size={3}>{(page) => (
                 <ul className="divide-y divide-line border-y border-line text-base">
                   {page.map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-3 py-3">
@@ -374,8 +381,21 @@ export function FarmerPortalContent({
               )}</Paged>
             </Section>
           )}
+          <Stats
+            items={[
+              { label: t("farmers.billed"), value: formatMoney(data.summary.totalBilled) },
+              { label: t("farmers.paid"), value: formatMoney(data.summary.totalPaid), tone: "good" },
+            ]}
+          />
         </Tabs.Content>
       </Tabs.Root>
+      <div className="grid gap-3 border-t border-line pt-4 text-sm">
+        <div>
+          <p className="font-medium">{t("portal.phone")}: {data.farmer.phone}</p>
+          <p className="text-muted">{t("portal.officeHelps")}</p>
+        </div>
+        <CallOffice />
+      </div>
     </div>
   );
 }

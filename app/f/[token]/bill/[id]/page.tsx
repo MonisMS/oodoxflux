@@ -20,10 +20,10 @@ export default async function FarmerBillPage({ params }: PageProps<"/f/[token]/b
   if (!found) notFound();
   return (
     <>
-      <div className="mx-auto max-w-3xl px-4 pt-4 print:hidden">
+      <div className="saved-only mx-auto max-w-3xl px-4 pt-4 print:hidden">
         <SavedCopy madeAt={new Date().getTime()} paths={[`/f/${token}/bill/${Number(id)}`]} />
       </div>
-      <BillSheet {...found} upi={upiAccount()} back={`/f/${token}`} />
+      <BillSheet {...found} upi={upiAccount()} back={`/f/${token}#bills`} own />
     </>
   );
 }

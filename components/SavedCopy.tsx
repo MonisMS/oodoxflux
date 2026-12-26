@@ -6,7 +6,7 @@ import { saveFarmerPages } from "@/lib/offline/pages";
 import { ui } from "@/lib/ui";
 import { When } from "./When";
 
-/** Saves this farmer page on the phone. Without signal, the copy opens and this says when it was made. */
+/** Saves this farmer page on the phone. Without signal, the copy opens and this says when it was made. Put it in a grid: the quiet note goes last. */
 export function SavedCopy({ madeAt, paths }: { madeAt: number; paths: string[] }) {
   const { t, i18n } = useTranslation();
   const [kept, setKept] = useState(false);
@@ -40,7 +40,7 @@ export function SavedCopy({ madeAt, paths }: { madeAt: number; paths: string[] }
     };
   }, [madeAt, list, i18n, i18n.language]);
   return (
-    <div data-made-at={madeAt} className="print:hidden">
+    <div data-made-at={madeAt} className="contents print:hidden">
       <div role="status" className="saved-only rounded-xl border border-gold bg-gold-50 px-4 py-3 text-gold-700">
         <p className="flex items-start gap-3 font-semibold">
           <CloudOff aria-hidden className="mt-0.5 size-6 shrink-0" />
@@ -49,7 +49,7 @@ export function SavedCopy({ madeAt, paths }: { madeAt: number; paths: string[] }
         <p className="mt-1 text-base">{t("saved.mayChange")}</p>
         <button type="button" className={`${ui.secondary} mt-3`} onClick={() => location.reload()}>{t("saved.refresh")}</button>
       </div>
-      {kept && <p className="live-only flex items-center gap-2 text-base text-muted"><Smartphone aria-hidden className="size-5 shrink-0" />{t("saved.kept")}</p>}
+      {kept && <p className="live-only order-last flex items-center gap-2 text-sm text-muted"><Smartphone aria-hidden className="size-4 shrink-0" />{t("saved.kept")}</p>}
     </div>
   );
 }

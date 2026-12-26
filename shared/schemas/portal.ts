@@ -53,6 +53,8 @@ export interface PortalBooking {
   bookedByName: string | null;
   bookedByPhone: string | null;
   queuePosition: number | null;
+  /** Its list on the public queue page. */
+  queueList: string;
   canChangeDate: boolean;
   /** How many of the PROGRESS steps are done. */
   steps: number;
@@ -86,6 +88,8 @@ export interface PortalInvoice {
   dueOn: string;
   taxNote: string;
   totalAmount: string;
+  /** How much of this bill is paid. Payments clear the oldest bill first. */
+  paid: string;
   lines: PortalInvoiceLine[];
 }
 

@@ -8,9 +8,9 @@ export const dynamic = "force-dynamic";
 export default async function QueuePage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string }>;
+  searchParams: Promise<{ filter?: string | string[]; find?: string | string[] }>;
 }) {
-  const { filter } = await searchParams;
-  const data = await listPublicQueue(getDb(), filter);
-  return <PublicQueueScreen initialData={data} />;
+  const { filter, find } = await searchParams;
+  const data = await listPublicQueue(getDb(), typeof filter === "string" ? filter : undefined);
+  return <PublicQueueScreen initialData={data} initialFind={typeof find === "string" ? find.slice(0, 40) : ""} />;
 }

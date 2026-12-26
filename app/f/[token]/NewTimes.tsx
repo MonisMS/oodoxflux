@@ -34,24 +34,22 @@ export function NewTimes({ token, times }: { token: string; times: NewTime[] }) 
   return (
     <div className="grid gap-4">
       {problem && <Notice tone="bad" role="alert">{problem}</Notice>}
-      {times.map((time) => (
+      {times.map((time) => time.answer !== "waiting" ? (
+        <Notice key={time.id} tone={time.answer === "accepted" ? "good" : "warn"} role="status">
+          <span><strong className="font-semibold">{(i18n.language === "hi" && time.serviceNameHi) || time.serviceName}{time.answer === "accepted" && <>, <When at={time.newStartsAt} /></>}.</strong> {t(time.answer === "accepted" ? "link.saidOk" : "link.saidOther")}</span>
+        </Notice>
+      ) : (
         <section key={time.id} className={`${ui.card} p-4 text-base sm:p-5`}>
           <h2>{t("link.newTime")}</h2>
           <p className="mt-0.5 text-muted">{[(i18n.language === "hi" && time.serviceNameHi) || time.serviceName, time.field].filter(Boolean).join(", ")}</p>
           <p className="mt-3">{t(`link.why.${time.cause}`)}</p>
           <p className="mt-3 text-muted">{t("link.before")}: <s><When at={time.oldStartsAt} /></s></p>
-          {time.answer !== "another_time" && <p className="mt-1 text-xl font-semibold">{t("link.now")}: <When at={time.newStartsAt} /></p>}
-          {time.answer === "waiting" ? (
-            <>
+          <p className="mt-1 text-xl font-semibold">{t("link.now")}: <When at={time.newStartsAt} /></p>
             <p className="saved-only mt-4 font-medium">{t("saved.answer")}</p>
             <div className="live-only mt-5 grid gap-2 sm:grid-cols-2">
               <button type="button" className={`${ui.primary} min-h-13! text-[1.0625rem]!`} disabled={busy} onClick={() => send(time.id, "accepted")}>{t("link.ok")}</button>
               <button type="button" className={`${ui.secondary} min-h-13! text-[1.0625rem]!`} disabled={busy} onClick={() => send(time.id, "another_time")}>{t("link.other")}</button>
             </div>
-            </>
-          ) : (
-            <p role="status" className="mt-4 border-t border-line pt-3 font-medium">{t(time.answer === "accepted" ? "link.saidOk" : "link.saidOther")}</p>
-          )}
         </section>
       ))}
     </div>

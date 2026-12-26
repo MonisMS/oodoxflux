@@ -15,6 +15,9 @@ export type { PublicQueueData, PublicQueueEntry, PublicQueueFilterOption, Public
 type RowOf<T> = T & Record<string, unknown>;
 const typedRows = <T>(db: Db, query: ReturnType<typeof sql>) => rows<RowOf<T>>(db, query);
 
+/** The name of one list in the page's address. */
+export const publicList = (serviceId: number, toolKind: string | null) => (toolKind ? `tool:${serviceId}:${toolKind}` : `service:${serviceId}`);
+
 /** Lists public service tabs. Sprayers and pumps are split into separate lists. */
 export async function listPublicQueueFilters(db: Db): Promise<PublicQueueFilterOption[]> {
   const services = await typedRows<{ id: number; name: string; nameHi: string; isTakeHome: boolean }>(
@@ -27,14 +30,14 @@ export async function listPublicQueueFilters(db: Db): Promise<PublicQueueFilterO
   for (const s of services) {
     if (s.isTakeHome) {
       filters.push({
-        key: `tool:${s.id}:battery_sprayer`,
+        key: publicList(s.id, "battery_sprayer"),
         serviceId: s.id,
         toolKind: "battery_sprayer",
         label: "Battery Sprayer",
         labelHi: "बैटरी स्प्रेयर",
       });
       filters.push({
-        key: `tool:${s.id}:water_pump`,
+        key: publicList(s.id, "water_pump"),
         serviceId: s.id,
         toolKind: "water_pump",
         label: "Water Pump",
@@ -42,7 +45,7 @@ export async function listPublicQueueFilters(db: Db): Promise<PublicQueueFilterO
       });
     } else {
       filters.push({
-        key: `service:${s.id}`,
+        key: publicList(s.id, null),
         serviceId: s.id,
         toolKind: null,
         label: s.name,
