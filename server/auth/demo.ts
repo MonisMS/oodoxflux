@@ -32,12 +32,20 @@ export async function demoUser(role: Role) {
   return user;
 }
 
-/** A farmer of the demo data with a coming job, past jobs and bills. Farmers have no login: this opens their own page. */
-const FARMER_PHONE = "7000000061";
-
+/** Pick a farmer with useful demo state (coming job and bills first), instead of hard-coding one phone. */
 export async function demoFarmerPage(): Promise<string> {
   if (!demoLoginOn()) throw new AppError(404, "NOT_FOUND", "Not found.");
-  const [farmer] = await rows<{ id: number; version: number }>(getDb(), sql`SELECT id, link_version AS version FROM farmer WHERE phone = ${FARMER_PHONE}`);
+  const [farmer] = await rows<{ id: number; version: number }>(
+    getDb(),
+    sql`SELECT f.id, f.link_version AS version
+        FROM farmer f
+        ORDER BY
+          EXISTS (SELECT 1 FROM booking b WHERE b.farmer_id = f.id AND b.status IN ('in_progress', 'scheduled', 'queued')) DESC,
+          EXISTS (SELECT 1 FROM invoice i WHERE i.farmer_id = f.id AND NOT i.is_void) DESC,
+          EXISTS (SELECT 1 FROM booking b WHERE b.farmer_id = f.id AND b.status <> 'cancelled') DESC,
+          f.id ASC
+        LIMIT 1`,
+  );
   if (!farmer) throw new AppError(404, "NOT_FOUND", "Not found.");
   return farmerPath(farmer.id, farmer.version);
 }
