@@ -42,10 +42,12 @@ After pulling a change to `db/migrations`, run `npm run db:reset` again. It eras
 
 ## Work without signal
 
-The operator's jobs work without signal: `lib/offline/` keeps today's and tomorrow's jobs and any unsent work on the phone, and `public/sw.js` opens the pages. Everything else needs the internet.
+The operator's jobs work without signal: `lib/offline/` keeps today's and tomorrow's jobs and any unsent work on the phone, and `public/sw.js` opens the pages. A farmer can read a saved copy of their page. Everything else needs the internet.
 
 - Send every operator action through `perform` in `lib/offline/store.ts`, and make its API safe to receive twice.
 - Late work carries `x-done-ago` (seconds), so the job keeps its real time. At most 3 days are believed.
+- A farmer's page and newest bills are kept on their phone by `components/SavedCopy.tsx`. Give anything there that needs the internet the class `live-only`.
+- Facts a farmer needs go in the message itself: see `server/messages/details.ts`.
 - `sw.js` does not run under `npm run dev`. Test with `npm run build` and `npm start`.
 
 ## Send your work

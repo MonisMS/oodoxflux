@@ -1,6 +1,7 @@
 import "server-only";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
+import { billDetails } from "../messages/details";
 import { queueMessage } from "../messages";
 import { dropBillReminder } from "../reminders";
 import { audit, type Actor } from "../scheduling/bookings";
@@ -142,6 +143,7 @@ export async function createInvoice(tx: Tx, farmerId: number, jobCardIds: number
   await queueMessage(tx, {
     farmerId, template: "bill_ready", key: `bill_ready:${invoice!.id}`,
     values: () => ({ amount: Number(total).toLocaleString("en-IN") }),
+    details: await billDetails(tx, invoice!.id),
   });
   await audit(tx, actor, "invoice.created", "invoice", invoice!.id, { jobCardIds: wanted, total });
   return invoice!;

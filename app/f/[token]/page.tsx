@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { LanguageToggle } from "@/components/LanguageToggle";
+import { SavedCopy } from "@/components/SavedCopy";
 import { upiAccount } from "@/server/billing/upi";
 import { getDb } from "@/server/db";
 import { readFarmerLink } from "@/server/farmers/link";
@@ -18,6 +19,8 @@ import { ReadAloud } from "./ReadAloud";
 // The address is the key to this page, so it must not leak to search engines or other sites.
 export const metadata: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" };
 export const dynamic = "force-dynamic";
+
+const BILLS_TO_SAVE = 3;
 
 /** A farmer's private page, opened from a message. Show only rows that belong to farmer.id. */
 export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">) {
@@ -38,6 +41,7 @@ export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">
         <LanguageToggle />
       </div>
       <h1 className="text-2xl font-bold">{farmer.fullName}</h1>
+      <SavedCopy madeAt={new Date().getTime()} paths={[`/f/${token}`, ...portalData.invoices.slice(0, BILLS_TO_SAVE).map((bill) => `/f/${token}/bill/${bill.id}`)]} />
       <ReadAloud name={farmer.fullName} data={portalData} newTimes={times.filter((time) => time.answer === "waiting").length} toAnswer={jobs.filter((job) => !job.disputed).length} />
       <NewTimes token={token} times={times} />
       <CheckJobs token={token} jobs={jobs} />

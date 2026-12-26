@@ -27,5 +27,6 @@ export function ReadAloud({ name, data, newTimes, toAnswer }: { name: string; da
     }),
     due > 0 ? t("listen.due", { amount: due.toLocaleString("en-IN") }) : t("listen.clear"),
   ];
-  return <ListenButton key={language} lines={lines} />;
+  // Not on the saved copy: old times and amounts would sound like today's.
+  return <div className="live-only"><ListenButton key={language} lines={lines} /></div>;
 }

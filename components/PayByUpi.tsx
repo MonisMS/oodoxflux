@@ -17,7 +17,8 @@ export function PayByUpi({ account, farmerId, amount, tap = false, staff = false
   const link = upiLink(account, amount, upiNote(farmerId));
   if (!link) return null;
   return (
-    <div className="flex flex-wrap items-center gap-4">
+    // Not on a farmer's saved copy: the amount may already be paid.
+    <div className="live-only flex flex-wrap items-center gap-4">
       <span className="rounded-xl border border-line bg-white p-2">
         <QRCodeSVG value={link} size={148} level="M" marginSize={2} title={t("upi.scan", { amount: rupees(amount) })} />
       </span>

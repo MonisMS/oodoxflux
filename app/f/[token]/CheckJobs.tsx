@@ -62,7 +62,7 @@ function CheckJob({ token, job }: { token: string; job: FarmerJob }) {
         <div className="col-span-2"><dt className="text-sm text-muted">{t("jobs.farmer.meter")}</dt><dd className="text-lg font-semibold">{job.hourMeterStart} → {job.hourMeterEnd}</dd></div>
         {job.stuckMinutes > 0 && <div className="col-span-2"><dt className="text-sm text-muted">{t("jobs.farmer.stuck")}</dt><dd className="text-lg font-semibold">{t("jobs.farmer.minutes", { n: job.stuckMinutes })} · {job.stuckReason}</dd></div>}
       </dl>
-      <JobPhotos photos={job.photos} />
+      <div className="live-only"><JobPhotos photos={job.photos} /></div>
       {job.settled && !job.disputed && <p className="rounded-xl bg-gold-50 p-3 text-gold-700">{t(job.settled.changed ? "review.toldChanged" : "review.toldKept", { reason: job.settled.reason })}</p>}
       {problem && <p role="alert" className="rounded-xl bg-danger-50 p-3 text-danger">{problem}</p>}
       {job.disputed ? (
@@ -85,11 +85,14 @@ function CheckJob({ token, job }: { token: string; job: FarmerJob }) {
           <button type="button" className={`${ui.secondary} min-h-12 w-full`} disabled={busy} onClick={() => { setWrong(false); setProblem(""); }}>{t("jobs.farmer.cancel")}</button>
         </form>
       ) : (
-        <div className="space-y-2">
+        <>
+        <p className="saved-only font-medium">{t("saved.answer")}</p>
+        <div className="live-only space-y-2">
           <p className="text-lg font-semibold">{t("check.question")}</p>
           <button type="button" className={`${ui.primary} min-h-14 w-full text-lg`} disabled={busy} onClick={() => void answer()}>{t(busy ? "auth.wait" : "jobs.farmer.agree")}</button>
           <button type="button" className={`${ui.secondary} min-h-14 w-full text-lg text-danger`} disabled={busy} onClick={() => setWrong(true)}>{t("jobs.farmer.disagree")}</button>
         </div>
+        </>
       )}
     </section>
   );

@@ -55,7 +55,7 @@ export function AskForMachine({ token, options }: { token: string; options: AskO
           <ul className="mt-1 text-sm text-muted">{options.open.map((item) => <li key={item.id}>{name(item)}, <CalendarDate day={item.day} /></li>)}</ul>
         </div>
       )}
-      {!open && <button type="button" className={`${ui.primary} min-h-14 w-full text-lg`} onClick={() => { setOpen(true); setSent(false); }}><Plus aria-hidden className="size-5" /> {t("ask.button")}</button>}
+      {!open && <button type="button" className={`live-only ${ui.primary} min-h-14 w-full text-lg`} onClick={() => { setOpen(true); setSent(false); }}><Plus aria-hidden className="size-5" /> {t("ask.button")}</button>}
       {open && (
         <form onSubmit={send} noValidate className={`${ui.card} space-y-4 p-4`}>
           <h2 className="text-xl font-bold">{t("ask.button")}</h2>

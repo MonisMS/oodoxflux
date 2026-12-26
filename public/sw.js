@@ -1,11 +1,14 @@
-// Lets the app open without signal. It only keeps the operator's own screens, their photos and the app's files.
+// Lets the app open without signal. It only keeps the operator's own screens, their photos, a farmer's own page and bills,
+// and the app's files.
 // Jobs, and work waiting to be sent, are in lib/offline. Everything else still comes from the server.
 const SHELL = "dharti-shell-1";
 const PAGES = "dharti-pages"; // Filled by lib/offline/store.ts too, and emptied at sign out.
 const PHOTOS = "dharti-photos";
+const FARMER = "dharti-farmer"; // Filled by lib/offline/pages.ts.
 const STATIC = "dharti-static";
 const MOST_FILES = 300;
 const WAIT = 3000;
+const FARMER_WAIT = 8000; // Longer, because a farmer's copy does not update itself while it is open.
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(["/offline.html", "/icons/icon-192.png"])).then(() => self.skipWaiting()));
@@ -58,6 +61,28 @@ async function openPage(request, path) {
   }
 }
 
+const isFarmer = (path) => path.startsWith("/f/");
+
+async function openFarmerPage(request, path) {
+  const saved = await find(FARMER, path);
+  try {
+    const response = await quickly(request, saved && FARMER_WAIT);
+    if (saved && response.status >= 500) return saved;
+    if (response.status === 404) {
+      // The office stopped this link, so its copies go too.
+      const link = path.split("/").slice(0, 3).join("/");
+      const pages = await caches.open(FARMER);
+      for (const page of await pages.keys()) {
+        const kept = new URL(page.url).pathname;
+        if (kept === path || (path === link && kept.startsWith(`${link}/`))) await pages.delete(page);
+      }
+    }
+    return response;
+  } catch {
+    return saved ?? (await find(SHELL, "/offline.html")) ?? Response.error();
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
@@ -66,6 +91,7 @@ self.addEventListener("fetch", (event) => {
   else if (/^\/api\/jobs\/\d+\/photos\/\d+$/.test(url.pathname)) event.respondWith(keepFirst(PHOTOS, request));
   // The picture on the page that says there is no internet.
   else if (url.pathname === "/icons/icon-192.png") event.respondWith(fetch(request).catch(async () => (await find(SHELL, url.pathname)) ?? Response.error()));
+  else if (request.mode === "navigate" && isFarmer(url.pathname)) event.respondWith(openFarmerPage(request, url.pathname));
   else if (request.mode === "navigate") event.respondWith(openPage(request, url.pathname));
   // Moving inside the app. When this fails, Next opens the page the normal way, and openPage has it.
   else if (isOperator(url.pathname) && request.headers.has("rsc")) event.respondWith(quickly(request, WAIT).catch(() => Response.error()));

@@ -1,6 +1,7 @@
 import "server-only";
 import { rows, sql, type Tx } from "../db";
 import { AppError } from "../errors";
+import { bookingDetails } from "../messages/details";
 import { queueMessage } from "../messages";
 import { rainTotal, SOWING_RAIN_MM } from "../rain";
 import { dateText, indiaDay, indiaHour, timeText } from "@/shared/dates";
@@ -95,6 +96,7 @@ async function tellQueued(tx: Tx, bookingId: number) {
       date: dateText(new Date(`${row.day}T12:00:00+05:30`), language),
       queue_position: String(row.queue_position),
     }),
+    details: await bookingDetails(tx, bookingId),
   });
   return row.queue_position;
 }
@@ -131,6 +133,7 @@ export async function tellScheduled(tx: Tx, bookingId: number) {
       operator_name: row!.operator_name ?? "",
       operator_phone: row!.operator_phone ?? "",
     }),
+    details: await bookingDetails(tx, bookingId, ["field", "operator"]),
   });
 }
 

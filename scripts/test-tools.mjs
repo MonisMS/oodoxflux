@@ -41,6 +41,10 @@ check("rent and late days are separate lines, damage is not paid twice", lines.m
 check("taking it back twice is refused", code(await back(out.id)) === "ALREADY_RETURNED" && (await linesOf(out.id)).length === 3);
 const owed = (await one("SELECT balance_due::float8 due FROM farmer_balance WHERE farmer_id = $1", [first.farmerId])).due;
 check("the farmer owes ₹1,500, and the deposit is not income", owed === 1500, owed);
+{
+  const [told] = await q("SELECT o.body, i.invoice_no AS no, fb.balance_due::float8 AS due FROM notification_outbox o JOIN invoice i ON o.dedupe_key = 'bill_ready:' || i.id JOIN farmer_balance fb ON fb.farmer_id = i.farmer_id WHERE i.id = $1", [done.data.invoiceId]);
+  check("the message says what the bill is for and what is owed", told.body.includes(told.no) && /\n- .+ = ₹/.test(told.body) && (told.due <= 0 || told.body.includes(`₹${told.due.toLocaleString("en-IN")}`)) && !/undefined|null|NaN/.test(told.body), told);
+}
 check("the farmer is told about the bill", (await q("SELECT 1 FROM notification_outbox WHERE dedupe_key = $1", [`bill_ready:${done.data.invoiceId}`])).length === 1);
 now = await board();
 check("a damaged tool is not handed out", now.store.find((t) => t.id === tool.id)?.condition === "damaged" && code(await give(await ask(), tool.id)) === "TOOL_NOT_FREE");

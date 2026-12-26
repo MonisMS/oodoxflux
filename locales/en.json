@@ -1440,5 +1440,12 @@
     "paid": "Paid (Rs)",
     "due": "Still to pay (Rs)",
     "overdue": "Late since"
+  },
+  "saved": {
+    "copy": "No signal. This is the copy saved on your phone at",
+    "mayChange": "Times and amounts may have changed since then.",
+    "refresh": "Try again",
+    "kept": "This page is saved on your phone. It opens without signal too.",
+    "answer": "To answer, open this page again when you have signal, or call the office."
   }
 }
