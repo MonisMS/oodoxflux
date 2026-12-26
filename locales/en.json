@@ -93,7 +93,7 @@
     "farmers": "Farmers",
     "machines": "Service and parts",
     "messages": "Messages",
-    "flow": "Where things stand",
+    "flow": "Insights",
     "newBooking": "New booking"
   },
   "auth": {
@@ -2166,7 +2166,7 @@
     "empty": "Nothing was recorded. Try again."
   },
   "flow": {
-    "title": "Where things stand",
+    "title": "Insights",
     "note": "Tap any part of the chart to see who is behind it.",
     "tabs": {
       "requests": "Requests",
