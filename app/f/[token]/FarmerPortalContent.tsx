@@ -12,6 +12,7 @@ import { ui } from "@/lib/ui";
 import { formatAcres, formatMoney } from "@/shared/format";
 import type { FarmerPortalData, PortalBookingStatus } from "@/shared/schemas/portal";
 import type { UpiAccount } from "@/shared/upi";
+import { BookingSteps } from "./BookingSteps";
 
 const TONE: Record<PortalBookingStatus, Tone> = { queued: "neutral", scheduled: "good", in_progress: "info", completed: "neutral", cancelled: "neutral" };
 const tab = "data-[state=active]:border-brand-600! data-[state=active]:font-semibold! data-[state=active]:text-ink!";
@@ -22,8 +23,10 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
   const hindi = i18n.language === "hi";
   const owes = Number(data.summary.balanceDue) > 0;
 
-  const current = data.bookings.filter((b) => b.status !== "completed" && b.status !== "cancelled");
-  const past = data.bookings.filter((b) => b.status === "completed" || b.status === "cancelled");
+  // Finished work stays with the current bookings until it is billed.
+  const isPast = (b: (typeof data.bookings)[number]) => b.step === null && (b.status === "completed" || b.status === "cancelled");
+  const current = data.bookings.filter((b) => !isPast(b));
+  const past = data.bookings.filter(isPast);
   const renderBookings = (items: typeof data.bookings) => (
     <ul className="divide-y divide-line text-base">
       {items.map((b) => (
@@ -59,6 +62,7 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
               )}
             </div>
           )}
+          <BookingSteps booking={b} />
         </li>
       ))}
     </ul>

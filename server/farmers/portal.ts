@@ -43,6 +43,10 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       operatorPhone: string | null;
       queuePosition: number | null;
       rainMm: number;
+      step: PortalBooking["step"];
+      answer: PortalBooking["answer"];
+      isRest: boolean;
+      hasRest: boolean;
     }>(
       db,
       sql`SELECT b.id, rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", rs.code AS "serviceCode",
@@ -61,12 +65,29 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
                  (SELECT coalesce(sum(rf.mm), 0)::float8
                   FROM rainfall rf
                   WHERE rf.village_id = v.id
-                    AND rf.rained_on BETWEEN ${start}::date AND ${today}::date) AS "rainMm"
+                    AND rf.rained_on BETWEEN ${start}::date AND ${today}::date) AS "rainMm",
+                 CASE WHEN rs.is_take_home THEN NULL
+                      WHEN bill.issued_on IS NOT NULL THEN CASE WHEN bill.issued_on > ${today}::date - 7 THEN 'billed' END
+                      WHEN jc.ended_at IS NOT NULL THEN 'finished'
+                      WHEN jc.id IS NOT NULL THEN 'working'
+                      WHEN b.status = 'scheduled' THEN 'time'
+                      WHEN b.status = 'queued' THEN 'received' END AS step,
+                 CASE WHEN jc.farmer_confirmed_at IS NOT NULL THEN 'agreed'
+                      WHEN jc.farmer_disputed_at IS NOT NULL THEN 'disputed' ELSE 'waiting' END AS answer,
+                 b.continues_booking_id IS NOT NULL AS "isRest",
+                 EXISTS (SELECT 1 FROM booking n WHERE n.continues_booking_id = b.id AND n.status <> 'cancelled') AS "hasRest"
           FROM booking b
           JOIN rental_service rs ON rs.id = b.rental_service_id
           JOIN farmer f ON f.id = b.farmer_id
           LEFT JOIN field fl ON fl.id = b.field_id
           JOIN village v ON v.id = coalesce(fl.village_id, f.village_id)
+          LEFT JOIN job_card jc ON jc.booking_id = b.id
+          LEFT JOIN LATERAL (
+            SELECT max(i.issued_on) AS issued_on
+            FROM invoice_line il
+            JOIN invoice i ON i.id = il.invoice_id AND NOT i.is_void
+            WHERE il.job_card_id = jc.id
+          ) bill ON true
           LEFT JOIN booking_queue bq ON bq.booking_id = b.id AND bq.farmer_id = ${farmerId}
           LEFT JOIN LATERAL (
             SELECT u.full_name, u.phone
@@ -173,6 +194,10 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       operatorPhone: row.operatorPhone,
       queuePosition: row.queuePosition,
       waitingForRain,
+      step: row.step,
+      answer: row.answer,
+      isRest: row.isRest,
+      hasRest: row.hasRest,
       rainMm: waitingForRain ? Math.round(row.rainMm * 10) / 10 : null,
     };
   });

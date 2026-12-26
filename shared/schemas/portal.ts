@@ -1,5 +1,8 @@
 export type PortalBookingStatus = "queued" | "scheduled" | "in_progress" | "completed" | "cancelled";
 
+/** The steps of a machine job, in order. */
+export const BOOKING_STEPS = ["received", "time", "working", "finished", "billed"] as const;
+
 export interface PortalBooking {
   id: number;
   bookingCode: string;
@@ -19,6 +22,13 @@ export interface PortalBooking {
   queuePosition: number | null;
   waitingForRain: boolean;
   rainMm: number | null;
+  /** The last step reached. Null for a tool, and for a job billed more than a week ago. */
+  step: (typeof BOOKING_STEPS)[number] | null;
+  /** The farmer's word on finished work, which the bill waits for. */
+  answer: "waiting" | "disputed" | "agreed";
+  /** The rest of a field where the machine broke down, and the part before it. */
+  isRest: boolean;
+  hasRest: boolean;
 }
 
 export interface PortalInvoiceLine {
