@@ -1,7 +1,7 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { CalendarClock, Phone, Printer } from "lucide-react";
+import { CalendarClock, FileText, Phone } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
@@ -16,15 +16,22 @@ import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { timeText } from "@/shared/dates";
 import { formatAcres, formatMoney } from "@/shared/format";
-import type { FarmerPortalData, PortalBooking, PortalBookingStatus } from "@/shared/schemas/portal";
+import { fromPaise, toPaise } from "@/shared/money";
+import type { FarmerPortalData, PortalBooking, PortalBookingStatus, PortalInvoice } from "@/shared/schemas/portal";
 import type { UpiAccount } from "@/shared/upi";
 import { PayOnline } from "./PayOnline";
 import { PickDay } from "./PickDay";
 
 const TONE: Record<PortalBookingStatus, Tone> = { queued: "neutral", scheduled: "good", in_progress: "info", completed: "neutral", cancelled: "neutral" };
+const BILL_TONE = { paid: "good", late: "bad", part: "warn", unpaid: "neutral" } as const satisfies Record<string, Tone>;
 /** Still to come, or going on now. */
 const open = (b: PortalBooking) => b.status === "scheduled" || b.status === "in_progress";
 const tab = "data-[state=active]:border-brand-600! data-[state=active]:font-semibold! data-[state=active]:text-ink!";
+
+function onHash(changed: () => void) {
+  window.addEventListener("hashchange", changed);
+  return () => window.removeEventListener("hashchange", changed);
+}
 
 function ChangeDateForm({
   token,
@@ -111,13 +118,21 @@ export function FarmerPortalContent({
   upi: UpiAccount | null;
   online: { test: boolean } | null;
 }) {
-  const [view, setView] = useState("jobs");
+  // The address remembers the tab, so Back on a bill returns to the bills.
+  const hash = useSyncExternalStore(onHash, () => window.location.hash, () => "");
+  const [picked, setPicked] = useState<string | null>(null);
+  const view = picked ?? (hash === "#bills" ? "bills" : "jobs");
+  function setView(next: string) {
+    setPicked(next);
+    window.history.replaceState(null, "", next === "bills" ? "#bills" : window.location.pathname);
+  }
   const [editingId, setEditingId] = useState<number | null>(null);
   const [dateNotice, setDateNotice] = useState<{ id: number; date: string } | null>(null);
   const router = useRouter();
   const { t, i18n } = useTranslation();
   const hindi = i18n.language === "hi";
   const owes = Number(data.summary.balanceDue) > 0;
+  const state = (bill: PortalInvoice) => toPaise(bill.paid) >= toPaise(bill.totalAmount) ? "paid" : bill.dueOn < today ? "late" : Number(bill.paid) > 0 ? "part" : "unpaid";
   const late = data.summary.oldestDueOn !== null && data.summary.oldestDueOn < today;
 
   // Finished work stays with the current bookings until a week after its bill.
@@ -298,17 +313,11 @@ export function FarmerPortalContent({
         <Tabs.Content value="bills" className="grid gap-8 pt-6">
           {online && <PayOnline token={token} amount={data.summary.balanceDue} test={online.test} />}
           {upi && owes && <PayByUpi account={upi} farmerId={farmerId} amount={data.summary.balanceDue} tap />}
-          <Stats
-            items={[
-              { label: t("farmers.billed"), value: formatMoney(data.summary.totalBilled) },
-              { label: t("farmers.paid"), value: formatMoney(data.summary.totalPaid), tone: "good" },
-            ]}
-          />
           <Section title={t("portal.billsTitle")}>
             {data.invoices.length === 0 ? (
               <Empty>{t("portal.noBills")}</Empty>
             ) : (
-              <Paged rows={data.invoices} size={6}>{(page) => (
+              <Paged rows={data.invoices} size={3}>{(page) => (
                 <ul className="divide-y divide-line border-y border-line text-base">
                   {page.map((inv) => (
                     <li key={inv.id} className="pt-3 pb-2">
@@ -316,9 +325,13 @@ export function FarmerPortalContent({
                         <div>
                           <p className="font-semibold">{inv.invoiceNo}</p>
                           <p className="text-sm text-muted">{t("portal.issued")}: <CalendarDate day={inv.issuedOn} /></p>
-                          <p className="text-sm text-muted">{t("portal.due")}: <CalendarDate day={inv.dueOn} /></p>
+                          {state(inv) !== "paid" && <p className={`text-sm ${state(inv) === "late" ? "text-danger" : "text-muted"}`}>{t("khata.bill.dueOn")}: <CalendarDate day={inv.dueOn} /></p>}
+                          {state(inv) !== "paid" && Number(inv.paid) > 0 && <p className="text-sm">{t("khata.bill.left", { paid: formatMoney(inv.paid), left: formatMoney(fromPaise(toPaise(inv.totalAmount) - toPaise(inv.paid))) })}</p>}
                         </div>
-                        <p className="text-lg font-semibold">{formatMoney(inv.totalAmount)}</p>
+                        <div className="grid justify-items-end gap-1">
+                          <p className="text-lg font-semibold">{formatMoney(inv.totalAmount)}</p>
+                          <Badge tone={BILL_TONE[state(inv)]}>{t(`khata.bill.${state(inv)}`)}</Badge>
+                        </div>
                       </div>
                       <details>
                         <summary className="min-h-11 py-2.5 font-medium text-brand-700">{t("design.details")}</summary>
@@ -337,8 +350,8 @@ export function FarmerPortalContent({
                         </ul>
                         <p className="pb-2 text-sm text-muted">{t("khata.bill.noGst")}</p>
                       </details>
-                      <Link href={`/f/${token}/bill/${inv.id}`} className={`${ui.ghost}`}>
-                        <Printer aria-hidden className="size-4" /> {t("bill.print")}
+                      <Link href={`/f/${token}/bill/${inv.id}`} className={ui.ghost}>
+                        <FileText aria-hidden className="size-4" /> {t("portal.openBill")}
                       </Link>
                     </li>
                   ))}
@@ -349,7 +362,7 @@ export function FarmerPortalContent({
 
           {data.payments.length > 0 && (
             <Section title={t("portal.paymentsTitle")}>
-              <Paged rows={data.payments} size={6}>{(page) => (
+              <Paged rows={data.payments} size={3}>{(page) => (
                 <ul className="divide-y divide-line border-y border-line text-base">
                   {page.map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-3 py-3">
@@ -364,6 +377,12 @@ export function FarmerPortalContent({
               )}</Paged>
             </Section>
           )}
+          <Stats
+            items={[
+              { label: t("farmers.billed"), value: formatMoney(data.summary.totalBilled) },
+              { label: t("farmers.paid"), value: formatMoney(data.summary.totalPaid), tone: "good" },
+            ]}
+          />
         </Tabs.Content>
       </Tabs.Root>
       <div className="grid gap-3 border-t border-line pt-4 text-sm">

@@ -86,6 +86,8 @@ export interface PortalInvoice {
   dueOn: string;
   taxNote: string;
   totalAmount: string;
+  /** How much of this bill is paid. Payments clear the oldest bill first. */
+  paid: string;
   lines: PortalInvoiceLine[];
 }
 

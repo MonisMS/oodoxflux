@@ -175,13 +175,16 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       dueOn: string;
       taxNote: string;
       totalAmount: string;
+      paid: string;
     }>(
       db,
       sql`SELECT i.id, i.invoice_no AS "invoiceNo", i.issued_on::text AS "issuedOn",
-                 i.due_on::text AS "dueOn", i.tax_note AS "taxNote",
-                 coalesce((SELECT round(sum(il.amount), 2)::text FROM invoice_line il WHERE il.invoice_id = i.id), '0.00') AS "totalAmount"
-          FROM invoice i
-          WHERE i.farmer_id = ${farmerId} AND NOT i.is_void
+                 i.due_on::text AS "dueOn", i.tax_note AS "taxNote", round(i.total, 2)::text AS "totalAmount",
+                 -- Payments clear the oldest bill first, as in the office's khata.
+                 round(greatest(least((SELECT total_paid FROM farmer_balance WHERE farmer_id = ${farmerId}) - (i.so_far - i.total), i.total), 0), 2)::text AS paid
+          FROM (SELECT bill.*, t.total, sum(t.total) OVER (ORDER BY bill.issued_on, bill.id) AS so_far
+                FROM invoice bill CROSS JOIN LATERAL (SELECT coalesce(sum(amount), 0) AS total FROM invoice_line WHERE invoice_id = bill.id) t
+                WHERE bill.farmer_id = ${farmerId} AND NOT bill.is_void) i
           ORDER BY i.issued_on DESC, i.id DESC
           LIMIT 20`,
     ),

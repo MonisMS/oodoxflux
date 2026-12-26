@@ -599,7 +599,6 @@
     "billsTitle": "Your bills",
     "noBills": "No bills issued yet.",
     "issued": "Issued",
-    "due": "Due",
     "paymentsTitle": "Payments received",
     "paymentMethods": {
       "cash": "Cash",
@@ -641,7 +640,8 @@
     "callOperator": "Call operator",
     "lateSince": "Late. It was due on",
     "advance": "You have paid {{amount}} in advance.",
-    "officeHelps": "To change your number, or to change or cancel a booking, call the office."
+    "officeHelps": "To change your number, or to change or cancel a booking, call the office.",
+    "openBill": "Open the bill"
   },
   "replan": {
     "title": "Re-plan",
@@ -1364,7 +1364,9 @@
     "scan": "Scan to pay {{amount}}",
     "open": "Pay with a UPI app",
     "farmerHelp": "After you pay, tell the office the UPI reference number. Your balance changes once the office has checked it.",
-    "officeHelp": "Check the money in the bank app, then enter the payment and its reference number."
+    "officeHelp": "Check the money in the bank app, then enter the payment and its reference number.",
+    "payNow": "Pay {{amount}} by UPI",
+    "orScan": "Or scan this from another phone:"
   },
   "bill": {
     "title": "Bill",
