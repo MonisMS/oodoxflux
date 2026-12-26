@@ -1,8 +1,16 @@
 import { z } from "zod";
 import type { UpiAccount } from "../upi";
+import { PAYMENT_METHODS, REFERENCE, referenceSchema, type PaymentMethod } from "./billing";
 
 /** Both sums on the screen come back, so nobody settles an amount they did not see. */
-export const settleSchema = z.object({ pay: z.string().max(20), cash: z.string().max(20) });
+export const settleSchema = z
+  .object({
+    pay: z.string().max(20), cash: z.string().max(20),
+    /** How the difference changed hands. */
+    method: z.enum(PAYMENT_METHODS, { error: "khata.errors.method" }).default("cash"),
+    reference: referenceSchema.optional(),
+  })
+  .refine((settled) => settled.method === "cash" || REFERENCE.test(settled.reference ?? ""), { error: "accounts.referenceError", path: ["reference"] });
 export type SettleInput = z.infer<typeof settleSchema>;
 
 /** What one side last told the other, until the account is settled. It moves no money by itself. */
@@ -25,7 +33,7 @@ export type OperatorAccount = {
   news: AccountNews | null;
 };
 /** One line of the ledger. Plus: Dharti owes the operator more. Minus: the operator owes Dharti more. `after` is the balance after it. */
-export type AccountEntry = { key: string; at: string; kind: "payEarned" | "payGiven" | "cashTaken" | "cashGiven"; amount: string; after: string; farmer: string | null; hours: number | null };
+export type AccountEntry = { key: string; at: string; kind: "payEarned" | "payGiven" | "cashTaken" | "cashGiven"; amount: string; after: string; farmer: string | null; hours: number | null; how: { method: PaymentMethod; reference: string | null } | null };
 /** Since the beginning: cash taken from farmers, cash given to the office, and pay received. */
 export type AccountTotals = { taken: string; given: string; paid: string };
 export type AccountPage = { account: OperatorAccount; totals: AccountTotals; entries: AccountEntry[]; /** Where an operator can send the money by UPI. */ upi: UpiAccount | null };

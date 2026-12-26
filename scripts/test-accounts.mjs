@@ -37,8 +37,12 @@ const wrong = await one("INSERT INTO payment (farmer_id, amount, method, referen
 check("cash that was cancelled as a mistake is not counted", wrong && (await account()).cash === "400.00");
 
 // ---------- Asking for pay ----------
+const waiting = async (as = owner) => (await get("/api/accounts/waiting", as))?.count;
+const waitingBefore = await waiting();
 const mine = (path) => send("POST", `/api/accounts/me/${path}`, undefined, operatorCookie);
 check("an operator with pay due asks for it, and the owner sees it", (await mine("ask")).status === 200 && (await account()).news?.kind === "operatorAsks" && (await account()).news.amount === (await account()).balance, await account());
+check("the owner's menu counts the request", (await waiting()) === waitingBefore + 1, [waitingBefore, await waiting()]);
+check("staff and visitors cannot read that count", (await send("GET", "/api/accounts/waiting")).status === 403 && (await send("GET", "/api/accounts/waiting", undefined, "")).status === 401);
 await mine("ask");
 check("asking twice is one request", Number((await one("SELECT count(*) AS n FROM audit_log WHERE action = 'account.told' AND entity_id = $1", [me])).n) === 1);
 check("cash that is not owed cannot be asked for or given", code(await mine("gave")) === "PAY_CHANGED" && code(await send("POST", `/api/accounts/${me}/ask`, undefined, owner)) === "PAY_CHANGED");
@@ -53,13 +57,20 @@ check("sums that have changed are refused", code(await settle({ pay: now.pay, ca
 check("a wrong operator is refused", (await send("POST", "/api/accounts/99999999/settle", { pay: "0", cash: "0" }, owner)).status === 404);
 const paidBefore = paise((await one("SELECT coalesce(sum(amount), 0) AS sum FROM operator_payout WHERE operator_id = $1 AND paid_at IS NOT NULL", [me])).sum);
 const sums = await account();
-const both = await Promise.all([settle({ pay: sums.pay, cash: sums.cash }), settle({ pay: sums.pay, cash: sums.cash })]);
+const byUpi = { pay: sums.pay, cash: sums.cash, method: "upi", reference: "upi 4412 3098" };
+const noReference = await settle({ ...byUpi, reference: "" });
+check("UPI or a bank transfer needs its reference number", noReference.status === 400 && (await settle({ ...byUpi, method: "bank_transfer", reference: "12" })).status === 400 && paise((await account()).pay) === paise(sums.pay), noReference);
+check("a made-up way to pay is refused", (await settle({ ...byUpi, method: "gold" })).status === 400);
+const both = await Promise.all([settle(byUpi), settle(byUpi)]);
 check("of two taps at once, one settles", both.filter((r) => r.status === 200).length === 1 && both.some((r) => r.status === 409), both.map((r) => r.data));
 const after = await account();
 check("the request is answered", after.news === null, after);
 check("nothing is owed on either side", paise(after.pay) === 0 && paise(after.cash) === 0 && after.hours === 0, after);
 check("the pay is recorded once", paise((await one("SELECT coalesce(sum(amount), 0) AS sum FROM operator_payout WHERE operator_id = $1 AND paid_at IS NOT NULL", [me])).sum) === paidBefore + paise(sums.pay));
 check("the office has the cash", Number((await one("SELECT count(*) AS n FROM field_cash fc WHERE collected_by = $1 AND handed_over_at IS NULL AND amount = 400", [me])).n) === 0);
+const paidLine = async (as, path) => (await get(path, as)).entries.find((entry) => entry.kind === "payGiven");
+const [ownerLine, theirLine] = [await paidLine(owner, `/api/accounts/${me}`), await paidLine(operatorCookie, "/api/accounts/me")];
+check("both ledgers show how it was paid, with the reference", [ownerLine, theirLine].every((line) => line.how?.method === "upi" && line.how.reference === "UPI44123098"), ownerLine);
 check("a settled account cannot be settled again", code(await settle({ pay: "0.00", cash: "0.00" })) === "NOTHING_TO_SETTLE");
 
 // ---------- More cash than pay ----------
@@ -68,9 +79,12 @@ const owes = await account();
 check("an operator with more cash than pay owes the difference", owes.balance === "-900.00", owes);
 check("an operator who owes money cannot ask for pay", code(await mine("ask")) === "PAY_CHANGED");
 check("the owner asks for it, and the operator sees it", (await send("POST", `/api/accounts/${me}/ask`, undefined, owner)).status === 200 && (await get("/api/accounts/me", operatorCookie)).account.news.kind === "officeAsks");
+check("their menu counts what the office asked for", (await waiting(operatorCookie)) === 1);
 check("the operator says they gave it, but only the owner settles it", (await mine("gave")).status === 200 && (await account()).news.kind === "operatorGave" && (await account()).balance === "-900.00");
+check("what they said waits for the owner", (await waiting()) === waitingBefore + 1);
 await send("POST", `/api/accounts/${me}/ask`, undefined, owner);
 check("asking again does not hide what they said", (await account()).news.kind === "operatorGave");
+check("answered, it leaves the operator's count", (await waiting(operatorCookie)) === 0);
 check("their payment is received", (await settle({ pay: owes.pay, cash: owes.cash })).status === 200 && paise((await account()).balance) === 0);
 const history = (await get("/api/accounts/me", operatorCookie)).entries.map((entry) => entry.kind);
 check("cash and pay are all in the history", ["payEarned", "cashTaken", "cashGiven", "payGiven"].every((kind) => history.includes(kind)), history);

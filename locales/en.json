@@ -79,6 +79,7 @@
     "farmer": "Farmer"
   },
   "menu": {
+    "accounts": "Operator accounts",
     "people": "Logins",
     "office": "Office home",
     "requests": "Requests",
@@ -1479,6 +1480,13 @@
     "emiSeparateNote": "Not part of the running cost above."
   },
   "accounts": {
+    "requests": "Payment requests",
+    "waiting": "{{count}} waiting",
+    "payNow": "Pay",
+    "check": "Check",
+    "how": "How was it paid?",
+    "reference": "Reference number",
+    "referenceError": "Enter the reference: 6 to 35 letters and numbers",
     "title": "Operator accounts",
     "help": "Pay you owe each operator, less the farmers' cash they still hold. Work is counted up to yesterday.",
     "pay": "Pay we owe",
@@ -1547,7 +1555,6 @@
     }
   },
   "rates": {
-    "accounts": "Operator accounts",
     "sure": "Mark {{amount}} to {{name}} as paid?",
     "title": "Rates and pay",
     "intro": "Prices, operator pay, EMIs, subsidies and the size of a bigha.",

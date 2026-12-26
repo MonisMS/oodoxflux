@@ -4,36 +4,52 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Problem, useErrorText } from "@/app/(office)/office/khata/parts";
 import { AccountEntries, BalanceSum } from "@/components/AccountEntries";
-import { Badge, Empty, Paged, Section, Sheet, Stats } from "@/components/kit";
+import { Badge, Empty, PageHeader, Paged, Section, Sheet, Stats } from "@/components/kit";
+import { Field } from "@/components/Field";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
 import { rupees } from "@/shared/money";
 import type { AccountPage, OperatorAccount } from "@/shared/schemas/accounts";
-import { rowButton } from "./row";
+import { PAYMENT_METHODS, type PaymentMethod } from "@/shared/schemas/billing";
+import { rowButton } from "../rates/row";
 
 const KEY = "accounts";
 const plain = (amount: string) => rupees(amount.replace("-", ""));
 
 /** Pay and field cash of every operator, side by side, so only the difference has to change hands. */
-export function AccountsSection() {
+export function AccountsScreen() {
   const { t } = useTranslation();
   const errorText = useErrorText();
   const [open, setOpen] = useState<number | null>(null);
   const list = useQuery({ queryKey: [KEY], queryFn: () => call<OperatorAccount[]>("/api/accounts") });
   const sum = (sign: number) => (list.data ?? []).reduce((total, account) => total + Math.max(0, sign * Math.round(Number(account.balance) * 100)), 0) / 100;
+  const asked = (list.data ?? []).filter((account) => account.news && account.news.kind !== "officeAsks");
   const chosen = list.data?.find((account) => account.id === open);
   return (
-    <Section title={t("accounts.title")} note={t("accounts.help")}>
+    <div className="grid grid-cols-1 gap-8">
+      <PageHeader title={t("accounts.title")} note={t("accounts.help")} />
       <Problem text={list.isError ? errorText(list.error) : undefined} />
       {list.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
       {list.data && list.data.length > 0 && (
-        <div className="mb-5"><Stats items={[
+        <Stats items={[
           { label: t("accounts.totalGive"), value: rupees(sum(-1)), tone: "warn" },
           { label: t("accounts.totalGet"), value: rupees(sum(1)), tone: "good" },
-          { label: t("accounts.toAnswer"), value: list.data.filter((account) => account.news && account.news.kind !== "officeAsks").length },
-        ]} /></div>
+          { label: t("accounts.toAnswer"), value: asked.length },
+        ]} />
+      )}
+      {asked.length > 0 && (
+        <Section title={t("accounts.requests")}>
+          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {asked.map((account) => (
+              <li key={account.id} className={`${ui.card} flex items-center justify-between gap-3 p-4`}>
+                <div><p className="font-semibold">{account.name}</p><News account={account} /></div>
+                <button type="button" className={ui.primary} aria-haspopup="dialog" onClick={() => setOpen(account.id)}>{t(account.news!.kind === "operatorAsks" ? "accounts.payNow" : "accounts.check")}</button>
+              </li>
+            ))}
+          </ul>
+        </Section>
       )}
       {list.data && (list.data.length === 0 ? <Empty>{t("rates.noWork")}</Empty> : (
         <Paged rows={list.data}>{(page) => (
@@ -56,7 +72,7 @@ export function AccountsSection() {
       <Sheet title={chosen?.name ?? ""} open={chosen !== undefined} onClose={() => setOpen(null)}>
         {chosen && <Account key={chosen.id} account={chosen} />}
       </Sheet>
-    </Section>
+    </div>
   );
 }
 
@@ -87,7 +103,9 @@ function News({ account }: { account: OperatorAccount }) {
 
 function Account({ account }: { account: OperatorAccount }) {
   const { t } = useTranslation();
-  const { busy, problem, run } = useAction(KEY);
+  const { busy, problem, run, errorOf } = useAction(KEY);
+  const [method, setMethod] = useState<PaymentMethod>("cash");
+  const [reference, setReference] = useState("");
   const page = useQuery({ queryKey: [KEY, account.id], queryFn: () => call<AccountPage>(`/api/accounts/${account.id}`) });
   const balance = Number(account.balance);
   const nothing = Number(account.pay) === 0 && Number(account.cash) === 0;
@@ -100,10 +118,18 @@ function Account({ account }: { account: OperatorAccount }) {
       <div className="grid justify-items-start gap-3">
         <News account={account} />
         {account.working && <p className="text-sm text-muted">{t("accounts.working")}</p>}
+        {balance !== 0 && (
+          <div className="grid w-full gap-3 sm:grid-cols-2">
+            <Field label={t("accounts.how")}>
+              <select className={ui.input} value={method} onChange={(event) => setMethod(event.target.value as PaymentMethod)}>{PAYMENT_METHODS.map((each) => <option key={each} value={each}>{t(`portal.paymentMethods.${each}`)}</option>)}</select>
+            </Field>
+            {method !== "cash" && <Field label={t("accounts.reference")} error={errorOf("reference")}><input autoComplete="off" className={ui.input} value={reference} onChange={(event) => setReference(event.target.value)} /></Field>}
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           {!nothing && (
             <button type="button" className={ui.primary} disabled={busy || account.working}
-              onClick={() => window.confirm(sure) && void run(() => call(`/api/accounts/${account.id}/settle`, { body: { pay: account.pay, cash: account.cash } }))}>
+              onClick={() => window.confirm(sure) && void run(() => call(`/api/accounts/${account.id}/settle`, { body: { pay: account.pay, cash: account.cash, method, reference } }))}>
               {busy ? t("auth.wait") : t(balance < 0 ? "accounts.received" : balance > 0 ? "accounts.paid" : "accounts.settle", { amount })}
             </button>
           )}

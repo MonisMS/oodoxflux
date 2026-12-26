@@ -1,6 +1,7 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarCheck, CloudOff, Smartphone, Wallet } from "lucide-react";
+import { AccountsWaiting } from "@/components/AccountsWaiting";
 import { CalendarDate } from "@/components/CalendarDate";
 import { InstallButton } from "@/components/InstallApp";
 import { Empty, PageHeader, Paged } from "@/components/kit";
@@ -36,7 +37,7 @@ export function MyJobs({ today: whenLoaded }: { today: string }) {
   }, [fresh, today, i18n.language]);
   return (
     <div className="mx-auto grid max-w-xl gap-5 lg:max-w-none">
-      <PageHeader title={t("jobs.title")} note={<CalendarDate day={today} />} actions={<Link href="/op/account" className={`${ui.secondary} lg:hidden`}><Wallet aria-hidden className="size-4" /> {t("menu.myAccount")}</Link>} />
+      <PageHeader title={t("jobs.title")} note={<CalendarDate day={today} />} actions={<Link href="/op/account" className={`${ui.secondary} lg:hidden`}><Wallet aria-hidden className="size-4" /> {t("menu.myAccount")} <AccountsWaiting /></Link>} />
       {savedAt && <Note tone="warn">{t("offline.copyFrom", { time: timeText(new Date(savedAt), i18n.language) })}</Note>}
       {jobs.isPending && <p className="text-[1.0625rem] text-muted">{t("jobs.loading")}</p>}
       {jobs.isError && (

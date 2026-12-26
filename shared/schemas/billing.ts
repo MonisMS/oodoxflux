@@ -19,16 +19,19 @@ export const voidSchema = z.object({ reason: z.string().trim().min(3, { error: "
 
 export const PAYMENT_METHODS = ["cash", "upi", "bank_transfer"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/** Capitals without spaces, so one reference typed two ways is still the same. */
+export const referenceSchema = z.string().max(60, { error: "khata.errors.reference" }).transform((text) => text.replace(/\s/g, "").toUpperCase());
+export const REFERENCE = /^[A-Z0-9]{6,35}$/;
+
 export const paymentSchema = z
   .object({
     farmerId: idSchema,
     amount: amount(10_000_000),
     method: z.enum(PAYMENT_METHODS, { error: "khata.errors.method" }),
-    /** Capitals without spaces, so one reference typed two ways is still the same. */
-    reference: z.string().max(60, { error: "khata.errors.reference" }).transform((text) => text.replace(/\s/g, "").toUpperCase()).optional(),
+    reference: referenceSchema.optional(),
     key,
   })
-  .refine((payment) => payment.method !== "upi" || /^[A-Z0-9]{6,35}$/.test(payment.reference ?? ""), { error: "khata.errors.reference", path: ["reference"] });
+  .refine((payment) => payment.method !== "upi" || REFERENCE.test(payment.reference ?? ""), { error: "khata.errors.reference", path: ["reference"] });
 export const fieldCashSchema = z.object({ amount: amount(200_000), key });
 export const khataSearchSchema = z.object({ search: z.string().trim().max(60).default("") });
 

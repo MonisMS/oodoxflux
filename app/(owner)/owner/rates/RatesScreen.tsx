@@ -11,7 +11,6 @@ import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
 import { rupees } from "@/shared/money";
 import type { Price, RatesBoard } from "@/shared/schemas/rates";
-import { AccountsSection } from "./AccountsSection";
 import { LoansAndClaims } from "./LoansAndClaims";
 import { PaySection } from "./PaySection";
 import { rowButton } from "./row";
@@ -29,11 +28,10 @@ export function RatesScreen() {
       {board.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
       <Tabs.Root defaultValue="prices" className="grid gap-6">
         <Tabs.List aria-label={t("rates.title")} className="tabs">
-          {["prices","pay","accounts","loans","bigha"].map(key=><Tabs.Trigger className="data-[state=active]:border-brand-600! data-[state=active]:font-semibold! data-[state=active]:text-ink!" key={key} value={key}>{t("rates."+key)}{key==="loans" && " / "+t("rates.claims")}</Tabs.Trigger>)}
+          {["prices","pay","loans","bigha"].map(key=><Tabs.Trigger className="data-[state=active]:border-brand-600! data-[state=active]:font-semibold! data-[state=active]:text-ink!" key={key} value={key}>{t("rates."+key)}{key==="loans" && " / "+t("rates.claims")}</Tabs.Trigger>)}
         </Tabs.List>
         <Tabs.Content value="prices">{board.data && <Prices board={board.data}/>}</Tabs.Content>
         <Tabs.Content value="pay"><PaySection/></Tabs.Content>
-        <Tabs.Content value="accounts"><AccountsSection/></Tabs.Content>
         <Tabs.Content value="loans" className="grid gap-10 data-[state=inactive]:hidden">{board.data && <LoansAndClaims board={board.data}/>}</Tabs.Content>
         <Tabs.Content value="bigha">{board.data && <Bigha board={board.data}/>}</Tabs.Content>
       </Tabs.Root>
