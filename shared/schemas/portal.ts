@@ -34,6 +34,13 @@ export interface PortalBooking {
   steps: number;
   waitingForRain: boolean;
   rainMm: number | null;
+  /** Finished machine work stays with the current bookings until a week after its bill. */
+  isRecent: boolean;
+  /** The farmer's word on finished work, which the bill waits for. Null before the work ends and once it is billed. */
+  answer: "waiting" | "disputed" | "agreed" | null;
+  /** The rest of a field where the machine broke down, and the part before it. */
+  isRest: boolean;
+  hasRest: boolean;
 }
 
 export interface PortalInvoiceLine {

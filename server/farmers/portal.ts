@@ -60,6 +60,10 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       billed: boolean;
       paid: boolean;
       rainMm: number;
+      isRecent: boolean;
+      answer: PortalBooking["answer"];
+      isRest: boolean;
+      hasRest: boolean;
     }>(
       db,
       sql`SELECT b.id, rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", rs.code AS "serviceCode",
@@ -79,18 +83,25 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
                  (SELECT coalesce(sum(rf.mm), 0)::float8
                   FROM rainfall rf
                   WHERE rf.village_id = v.id
-                    AND rf.rained_on BETWEEN ${start}::date AND ${today}::date) AS "rainMm"
+                    AND rf.rained_on BETWEEN ${start}::date AND ${today}::date) AS "rainMm",
+                 NOT rs.is_take_home AND jc.ended_at IS NOT NULL AND (bill.issued_on IS NULL OR bill.issued_on > ${today}::date - 7) AS "isRecent",
+                 CASE WHEN jc.ended_at IS NULL OR bill.upto IS NOT NULL THEN NULL
+                      WHEN jc.farmer_confirmed_at IS NOT NULL THEN 'agreed'
+                      WHEN jc.farmer_disputed_at IS NOT NULL THEN 'disputed' ELSE 'waiting' END AS answer,
+                 b.continues_booking_id IS NOT NULL AS "isRest",
+                 EXISTS (SELECT 1 FROM booking n WHERE n.continues_booking_id = b.id AND n.status <> 'cancelled') AS "hasRest"
           FROM booking b
           JOIN rental_service rs ON rs.id = b.rental_service_id
           JOIN farmer f ON f.id = b.farmer_id
           LEFT JOIN field fl ON fl.id = b.field_id
           JOIN village v ON v.id = coalesce(fl.village_id, f.village_id)
+          LEFT JOIN job_card jc ON jc.booking_id = b.id
           LEFT JOIN farmer_balance fb ON fb.farmer_id = b.farmer_id
           -- Payments clear the oldest bill first, so a bill is paid once everything up to it is covered.
           LEFT JOIN LATERAL (
-            SELECT max(line.upto) AS upto FROM (
-              SELECT i.id, sum(sum(il.amount)) OVER (ORDER BY i.issued_on, i.id) AS upto,
-                     bool_or(il.job_card_id IN (SELECT id FROM job_card WHERE booking_id = b.id)
+            SELECT max(line.upto) AS upto, max(line.issued_on) AS issued_on FROM (
+              SELECT i.id, i.issued_on, sum(sum(il.amount)) OVER (ORDER BY i.issued_on, i.id) AS upto,
+                     bool_or(il.job_card_id = jc.id
                           OR il.tool_checkout_id IN (SELECT id FROM tool_checkout WHERE booking_id = b.id)) AS mine
               FROM invoice i JOIN invoice_line il ON il.invoice_id = i.id
               WHERE i.farmer_id = ${farmerId} AND NOT i.is_void GROUP BY i.id
@@ -203,6 +214,10 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       queuePosition: row.queuePosition,
       steps: row.paid ? 6 : row.billed ? 5 : row.status === "completed" ? 4 : row.status === "queued" ? 2 : 3,
       waitingForRain,
+      isRecent: row.isRecent,
+      answer: row.answer,
+      isRest: row.isRest,
+      hasRest: row.hasRest,
       rainMm: waitingForRain ? Math.round(row.rainMm * 10) / 10 : null,
     };
   });

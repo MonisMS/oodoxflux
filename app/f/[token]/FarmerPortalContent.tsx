@@ -23,8 +23,10 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
   const hindi = i18n.language === "hi";
   const owes = Number(data.summary.balanceDue) > 0;
 
-  const current = data.bookings.filter((b) => b.status !== "completed" && b.status !== "cancelled");
-  const past = data.bookings.filter((b) => b.status === "completed" || b.status === "cancelled");
+  // Finished work stays with the current bookings until a week after its bill.
+  const isPast = (b: (typeof data.bookings)[number]) => !b.isRecent && (b.status === "completed" || b.status === "cancelled");
+  const current = data.bookings.filter((b) => !isPast(b));
+  const past = data.bookings.filter(isPast);
   const renderBookings = (items: typeof data.bookings) => (
     <ul className="divide-y divide-line text-base">
       {items.map((b) => (
@@ -45,6 +47,10 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
             </p>
           )}
           <Progress steps={b.steps} />
+          {b.answer && <p className={`font-medium ${b.answer === "disputed" ? "text-gold-700" : ""}`}>{t(`portal.steps.notes.${b.answer}`)}</p>}
+          {b.status === "queued" && !b.waitingForRain && <p>{t("portal.steps.notes.received")}</p>}
+          {b.isRest && <p>{t("portal.steps.isRest")}</p>}
+          {b.hasRest && <p>{t("portal.steps.hasRest")}</p>}
           {b.waitingForRain && <p className="font-medium text-gold-700">{t("portal.waitingForRain", { mm: b.rainMm ?? 0 })}</p>}
           <p className="text-sm text-muted">
             {b.fieldLabel ? `${b.fieldLabel} ` : ""}
