@@ -13,20 +13,14 @@ const MOST_OPEN = 5;
 const MOST_DAYS = 180;
 const fromLink = sql`booking_request br JOIN audit_log a ON a.entity = 'booking_request' AND a.entity_id = br.id AND a.action = 'request.from_link'`;
 
-/** What the farmer can choose from, and what they have asked for already. */
+/** What the farmer can choose from. */
 export async function askOptions(db: Db, farmerId: number): Promise<AskOptions> {
-  const [services, fields, open] = await Promise.all([
+  const [services, fields] = await Promise.all([
     rows<AskOptions["services"][number]>(db, sql`SELECT id, name, name_hi AS "nameHi", is_take_home AS "isTakeHome" FROM rental_service ORDER BY is_take_home, id`),
     rows<AskOptions["fields"][number]>(db, sql`SELECT id, label, area_acres::text AS acres FROM field WHERE farmer_id = ${farmerId} ORDER BY label, id`),
-    rows<AskOptions["open"][number]>(
-      db,
-      sql`SELECT br.id, rs.name, rs.name_hi AS "nameHi", a.details->>'preferredDate' AS day
-          FROM ${fromLink} JOIN rental_service rs ON rs.id = br.rental_service_id
-          WHERE br.farmer_id = ${farmerId} AND br.status IN ('new', 'called_back') ORDER BY br.id`,
-    ),
   ]);
   const today = indiaDay(new Date());
-  return { services, fields, open, today, last: indiaDay(Date.now() + MOST_DAYS * 86_400_000) };
+  return { services, fields, today, last: indiaDay(Date.now() + MOST_DAYS * 86_400_000) };
 }
 
 export async function askFromLink(tx: Tx, farmerId: number, input: LinkRequest): Promise<{ id: number; again: boolean }> {

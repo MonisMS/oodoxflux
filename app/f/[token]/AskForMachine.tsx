@@ -3,7 +3,6 @@ import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { CalendarDate } from "@/components/CalendarDate";
 import { Notice } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -50,12 +49,6 @@ export function AskForMachine({ token, options }: { token: string; options: AskO
   return (
     <section className="space-y-3">
       {sent && !open && <Notice tone="good" role="status">{t("ask.sent")}</Notice>}
-      {options.open.length > 0 && (
-        <div>
-          <p className="text-muted">{t("ask.openTitle")}</p>
-          <ul className="mt-1 font-medium">{options.open.map((item) => <li key={item.id}>{name(item)}, <CalendarDate day={item.day} /></li>)}</ul>
-        </div>
-      )}
       {!open && <button type="button" className={`live-only ${ui.secondary} w-full min-h-13! text-[1.0625rem]!`} onClick={() => { setOpen(true); setSent(false); }}><Plus aria-hidden size={18} /> {t("ask.button")}</button>}
       {open && (
         <form onSubmit={send} noValidate className={`${ui.card} space-y-4 p-4 sm:p-5`}>
