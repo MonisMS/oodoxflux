@@ -32,7 +32,9 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       sql`SELECT br.id, rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", br.status,
                  (br.received_at AT TIME ZONE 'Asia/Kolkata')::date::text AS "askedOn",
                  (SELECT a.details->>'preferredDate' FROM audit_log a
-                  WHERE a.entity = 'booking_request' AND a.entity_id = br.id AND a.action = 'request.from_link' LIMIT 1) AS "preferredDate"
+                  WHERE a.entity = 'booking_request' AND a.entity_id = br.id AND a.action = 'request.from_link' LIMIT 1) AS "preferredDate",
+                 (SELECT jsonb_build_object('machine', a.details->'machine', 'machines', a.details->'machines') FROM audit_log a
+                  WHERE a.entity = 'booking_request' AND a.entity_id = br.id AND a.action = 'request.from_link' AND a.details ? 'machines' LIMIT 1) AS "part"
           FROM booking_request br
           LEFT JOIN rental_service rs ON rs.id = br.rental_service_id
           WHERE (br.farmer_id = ${farmerId} OR (br.farmer_id IS NULL AND br.caller_phone = (SELECT phone FROM farmer WHERE id = ${farmerId})))

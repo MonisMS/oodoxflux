@@ -11,6 +11,8 @@ export interface PortalAsk {
   askedOn: string;
   preferredDate: string | null;
   status: "new" | "called_back" | "declined";
+  /** Which one it is, when they asked for more than one of the same machine. */
+  part: { machine: number; machines: number } | null;
 }
 
 export interface PortalBooking {

@@ -93,7 +93,7 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
               {data.asks.map((ask) => (
                 <li key={ask.id} className="grid gap-1 py-4">
                   <div className="flex items-start justify-between gap-3">
-                    <p className="text-[1.0625rem] font-semibold">{(hindi && ask.serviceNameHi) || ask.serviceName || t("progress.request")}</p>
+                    <p className="text-[1.0625rem] font-semibold">{(hindi && ask.serviceNameHi) || ask.serviceName || t("progress.request")}{ask.part && <span className="block text-sm font-normal text-muted">{t("ask.part", ask.part)}</span>}</p>
                     <Badge tone={ask.status === "declined" ? "bad" : "warn"}>{t(`progress.${ask.status}`)}</Badge>
                   </div>
                   <p>{t("progress.askedOn")} <CalendarDate day={ask.askedOn} />{ask.preferredDate && <>, {t("progress.for")} <CalendarDate day={ask.preferredDate} /></>}</p>

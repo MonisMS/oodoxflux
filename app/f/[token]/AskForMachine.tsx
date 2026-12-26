@@ -1,5 +1,5 @@
 "use client";
-import { Pencil } from "lucide-react";
+import { Minus, Pencil, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,9 +11,12 @@ import { indiaDay } from "@/shared/dates";
 import { formatAcres } from "@/shared/format";
 import type { Listened } from "@/shared/schemas/desk";
 import type { AskOptions } from "@/shared/schemas/portal";
-import { amountIn } from "@/shared/spoken";
+import { MOST_MACHINES } from "@/shared/schemas/requests";
+import { amountIn, worksIn } from "@/shared/spoken";
 
 const NO_VILLAGES: never[] = [];
+const TOOLS = ["battery_sprayer", "water_pump"] as const;
+type Picked = Record<string, { machines: number; amount: string }>;
 const LOOK_AGAIN = 15_000;
 const LOOK_FOR = 10 * 60_000;
 
@@ -27,15 +30,21 @@ export function AskForMachine({ token, options, listens, waiting }: {
 }) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
-  const empty = { serviceId: "", toolKind: "", fieldId: String(options.fields[0]?.id ?? ""), crop: "", preferredDate: "", estimatedQuantity: "", note: "" };
+  const empty = { picked: {} as Picked, fieldId: String(options.fields[0]?.id ?? ""), crop: "", preferredDate: "", note: "" };
   const [form, setForm] = useState<typeof empty | null>(null);
   const [heard, setHeard] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [problem, setProblem] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
-  const service = options.services.find((s) => String(s.id) === form?.serviceId);
-  const name = (item: { name: string; nameHi: string }) => (i18n.language === "hi" && item.nameHi) || item.name;
+  // Each tool is a choice of its own, next to the machines.
+  const choices = options.services.flatMap((service): { key: string; service: AskOptions["services"][number]; toolKind?: (typeof TOOLS)[number]; name: string }[] =>
+    service.isTakeHome
+      ? TOOLS.map((toolKind) => ({ key: toolKind, service, toolKind, name: t(`board.tool.${toolKind}`) }))
+      : [{ key: service.code, service, name: (i18n.language === "hi" && service.nameHi) || service.name }],
+  );
+  const chosen = choices.filter(({ key }) => form?.picked[key]);
+  const inField = chosen.some(({ service }) => !service.isTakeHome);
 
   // The time the office gives shows up by itself, for a while, so nobody has to pull to refresh.
   useEffect(() => {
@@ -56,15 +65,17 @@ export function AskForMachine({ token, options, listens, waiting }: {
     setFields({});
   }
   function fillFrom(said: Listened) {
-    const work = options.services.find((s) => s.code === said.serviceCode);
+    const named = worksIn(said.heard);
+    const works = named.length > 0 ? named : said.serviceCode ? [{ serviceCode: said.serviceCode, toolKind: said.toolKind, machines: 1 }] : [];
     const field = options.fields.find((f) => f.id === said.fieldId) ?? options.fields[0];
     open({
-      serviceId: work ? String(work.id) : "",
-      toolKind: said.toolKind ?? "",
+      picked: Object.fromEntries(choices.flatMap(({ key, service, toolKind }) => {
+        const work = works.find((one) => one.serviceCode === service.code && one.toolKind === toolKind);
+        return work ? [[key, { machines: Math.min(work.machines, MOST_MACHINES), amount: amountIn(said.quantity, service.billingUnit, field?.acresPerBigha) ?? "" }]] : [];
+      })),
       fieldId: String(field?.id ?? ""),
       crop: said.crop ?? "",
       preferredDate: said.inDays === undefined ? "" : indiaDay(Date.parse(`${options.today}T12:00:00+05:30`) + said.inDays * 86_400_000),
-      estimatedQuantity: (work && amountIn(said.quantity, work.billingUnit, field?.acresPerBigha)) ?? "",
       note: said.heard,
     }, true);
   }
@@ -73,13 +84,21 @@ export function AskForMachine({ token, options, listens, waiting }: {
     event.preventDefault();
     if (!form) return;
     // Only the boxes on the screen are sent. An empty box is left out: no field means another field.
-    const shown = ["serviceId", "preferredDate", "estimatedQuantity", "note", ...(service?.isTakeHome ? ["toolKind"] : ["fieldId", "crop"])];
-    const body = Object.fromEntries(Object.entries(form).filter(([key, value]) => shown.includes(key) && value.trim() !== ""));
+    const { picked, ...rest } = form;
+    const shown = ["preferredDate", "note", ...(inField ? ["fieldId", "crop"] : [])];
+    const body = {
+      ...(Object.fromEntries(Object.entries(rest).filter(([key, value]) => shown.includes(key) && value.trim() !== "")) as Partial<typeof rest>),
+      works: chosen.map(({ key, service, toolKind }) => ({ serviceId: service.id, toolKind, machines: picked[key]!.machines, estimatedQuantity: picked[key]!.amount.trim() || undefined })),
+    };
     setProblem("");
     setFields({});
-    const missing = ["serviceId", ...(service ? [service.isTakeHome ? "toolKind" : "crop"] : []), "preferredDate"].filter((field) => !body[field]);
-    if (body.estimatedQuantity && !(Number(body.estimatedQuantity) > 0 && Number(body.estimatedQuantity) <= 500)) missing.push("estimatedQuantity");
-    if (missing.length > 0) return setFields(Object.fromEntries(missing.map((field) => [field, t(`ask.need.${field}`)])));
+    const missing = (["crop", "preferredDate"] as const).filter((field) => (field !== "crop" || inField) && !body[field]).map((field) => [field, t(`ask.need.${field}`)]);
+    if (chosen.length === 0) missing.push(["works", t("ask.need.serviceId")]);
+    for (const { key } of chosen) {
+      const amount = picked[key]!.amount.trim();
+      if (amount && !(Number(amount) > 0 && Number(amount) <= 500)) missing.push([key, t("ask.need.estimatedQuantity")]);
+    }
+    if (missing.length > 0) return setFields(Object.fromEntries(missing));
     setBusy(true);
     try {
       await call(`/api/f/${token}/requests`, { body });
@@ -95,7 +114,7 @@ export function AskForMachine({ token, options, listens, waiting }: {
     }
   }
   const wrong = (field: string) => fields[field] && <span className="mt-1 block text-sm text-danger">{fields[field]}</span>;
-  const box = (key: keyof typeof empty) => ({
+  const box = (key: Exclude<keyof typeof empty, "picked">) => ({
     name: key, className: `${ui.input} mt-1`, value: form![key], "aria-invalid": Boolean(fields[key]),
     onChange: (event: { target: { value: string } }) => setForm({ ...form!, [key]: event.target.value }),
   });
@@ -113,24 +132,43 @@ export function AskForMachine({ token, options, listens, waiting }: {
         <form onSubmit={send} noValidate className={`${ui.card} space-y-4 p-4 sm:p-5`}>
           <h2 id="ask-title">{t(heard ? "ask.checkTitle" : "ask.button")}</h2>
           {heard && <Notice tone="info" role="status"><span>{t("ask.heard")} <strong className="font-semibold">“{form.note}”</strong></span></Notice>}
-          <label className="block font-medium">{t("ask.service")}
-            <select {...box("serviceId")} onChange={(event) => setForm({ ...form, serviceId: event.target.value, estimatedQuantity: "" })}>
-              <option value="">{t("ask.choose")}</option>
-              {options.services.map((item) => <option key={item.id} value={item.id}>{name(item)}</option>)}
-            </select>
-            {wrong("serviceId")}
-          </label>
-          {service?.isTakeHome && (
-            <label className="block font-medium">{t("ask.tool")}
-              <select {...box("toolKind")}>
-                <option value="">{t("ask.choose")}</option>
-                <option value="battery_sprayer">{t("board.tool.battery_sprayer")}</option>
-                <option value="water_pump">{t("board.tool.water_pump")}</option>
-              </select>
-              {wrong("toolKind")}
-            </label>
-          )}
-          {service && !service.isTakeHome && (
+          <fieldset aria-describedby={fields.works ? "works-problem" : undefined}>
+            <legend className="font-medium">{t("ask.service")}</legend>
+            <p className="text-sm text-muted">{t("ask.pickAll")}</p>
+            <ul className="mt-2 grid gap-2">
+              {choices.map(({ key, service, name }) => {
+                const mine = form.picked[key];
+                const change = (next: Partial<Picked[string]>) => setForm({ ...form, picked: { ...form.picked, [key]: { ...(mine ?? { machines: 1, amount: "" }), ...next } } });
+                return (
+                  <li key={key} className={`rounded-lg border ${mine ? "border-brand-600 bg-brand-50" : "border-line-strong bg-surface"}`}>
+                    <label className="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 font-medium">
+                      <input type="checkbox" name="works" value={key} checked={Boolean(mine)} className="size-5 shrink-0 accent-brand-600"
+                        onChange={(event) => (event.target.checked ? change({}) : setForm({ ...form, picked: Object.fromEntries(Object.entries(form.picked).filter(([other]) => other !== key)) }))} />
+                      {name}
+                    </label>
+                    {mine && (
+                      <div className="grid gap-3 px-3 pb-3 sm:grid-cols-2">
+                        <div role="group" aria-label={`${name}: ${t("ask.machines")}`}>
+                          <span className="block text-sm">{t("ask.machines")}</span>
+                          <span className="mt-1 flex items-center gap-2">
+                            <button type="button" aria-label={t("ask.fewer")} disabled={mine.machines <= 1} className={`${ui.secondary} size-11 px-0!`} onClick={() => change({ machines: mine.machines - 1 })}><Minus aria-hidden size={18} /></button>
+                            <output aria-live="polite" className="w-8 text-center text-lg font-semibold">{mine.machines}</output>
+                            <button type="button" aria-label={t("ask.more")} disabled={mine.machines >= MOST_MACHINES} className={`${ui.secondary} size-11 px-0!`} onClick={() => change({ machines: mine.machines + 1 })}><Plus aria-hidden size={18} /></button>
+                          </span>
+                        </div>
+                        <label className="block text-sm">{t(`ask.howMuch.${service.billingUnit}`)}
+                          <input name={`amount-${key}`} inputMode="decimal" autoComplete="off" className={`${ui.input} mt-1`} value={mine.amount} aria-invalid={Boolean(fields[key])} onChange={(event) => change({ amount: event.target.value })} />
+                          {wrong(key)}
+                        </label>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <span id="works-problem">{wrong("works")}</span>
+          </fieldset>
+          {inField && (
             <>
               <label className="block font-medium">{t("ask.field")}
                 <select {...box("fieldId")}>
@@ -152,12 +190,6 @@ export function AskForMachine({ token, options, listens, waiting }: {
             <input type="date" min={options.today} max={options.last} {...box("preferredDate")} />
             {wrong("preferredDate")}
           </label>
-          {service && (
-            <label className="block font-medium">{t(`ask.howMuch.${service.billingUnit}`)}
-              <input inputMode="decimal" autoComplete="off" {...box("estimatedQuantity")} />
-              {wrong("estimatedQuantity")}
-            </label>
-          )}
           <label className="block font-medium">{t(heard ? "ask.words" : "ask.note")}
             <textarea rows={2} maxLength={500} autoComplete="off" {...box("note")} />
           </label>

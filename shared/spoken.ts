@@ -86,6 +86,27 @@ function only<T>(text: string, list: [RegExp, T][]): T | undefined {
   return found.length === 1 ? found[0] : undefined;
 }
 
+/** Every kind of work that was named, with how many machines: "2 tractors and a harvester". The farmer checks it before it is sent. */
+export function worksIn(said: string): { serviceCode: NonNullable<Spoken["serviceCode"]>; toolKind?: Spoken["toolKind"]; machines: number }[] {
+  const text = plain(said);
+  // The number right before the name. "5 एकड़ कटाई" has none.
+  const count = (pattern: RegExp) => {
+    const at = pattern.exec(text)?.index;
+    const word = at ? text.slice(0, at).trim().split(" ").at(-1)! : "";
+    const number = /^\d+$/.test(word) ? Number(word) : NUMBERS[word];
+    return number && Number.isInteger(number) && number < 10 ? number : undefined;
+  };
+  const tractors = /ट्रैक्टर|ट्रेक्टर|tractor/;
+  const works = SERVICES.filter(([pattern]) => pattern.test(text));
+  // A tractor also pulls the drill and the reaper, so with those it is not a second kind of work.
+  const pulled = works.some(([, code]) => code === "seed_drill" || code === "straw_reaper");
+  if (tractors.test(text) && !pulled && !works.some(([, code]) => code === "tractor_rotavator")) works.unshift([tractors, "tractor_rotavator"]);
+  return [
+    ...works.map(([pattern, serviceCode]) => ({ serviceCode, machines: count(pattern) ?? (serviceCode === "combine_harvester" ? undefined : count(tractors)) ?? 1 })),
+    ...TOOLS.filter(([pattern]) => pattern.test(text)).map(([pattern, toolKind]) => ({ serviceCode: "small_tools" as const, toolKind, machines: count(pattern) ?? 1 })),
+  ];
+}
+
 /** Letters to change to turn one word into the other, up to 2. */
 function apart(a: string, b: string): number {
   if (Math.abs(a.length - b.length) > 1) return 2;

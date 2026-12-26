@@ -225,6 +225,7 @@ function Form({ request, phone: startPhone, farmer: startFarmer, services, villa
             <Section title={t("desk.said")}>
               <div className="grid gap-3 rounded-lg bg-canvas px-4 py-3">
                 {request.note ? <p className="whitespace-pre-line">“{request.note}”</p> : !asked && !request.hasVoiceNote && <p className="text-muted">{t("desk.noWords")}</p>}
+                {asked?.machines && <p className="font-semibold">{t("ask.part", { machine: asked.machine, machines: asked.machines })}</p>}
                 <p className="text-sm text-muted">{t(asked ? "requests.fromLink" : `requests.channels.${request.channel}`)}, <When at={request.receivedAt} /></p>
                 {request.hasVoiceNote && <audio controls preload="none" src={`/api/requests/${request.id}/voice-note`} className="h-10 w-full max-w-sm" />}
                 <div className="flex flex-wrap gap-2">
