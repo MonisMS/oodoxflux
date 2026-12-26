@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
-import { AccountEntries } from "@/components/AccountEntries";
+import { AccountEntries, PaySum } from "@/components/AccountEntries";
 import { Notice, PageHeader, Section, Stats } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -33,7 +33,7 @@ export function MyAccount() {
             <p className="text-[1.0625rem] font-semibold">{t(balance < 0 ? "accounts.mine.youGive" : balance > 0 ? "accounts.mine.youGet" : "accounts.settled", { amount: rupees(account.balance.replace("-", "")) })}</p>
           </Notice>
           <Stats items={[
-            { label: t("accounts.mine.pay"), value: rupees(account.pay), note: account.hours > 0 ? t("rates.sum", { hours: account.hours, wage: rupees(account.wage) }) : undefined, tone: "good" },
+            { label: t("accounts.mine.pay"), value: rupees(account.pay), note: <PaySum account={account} />, tone: "good" },
             { label: t("accounts.mine.cash"), value: rupees(account.cash), tone: Number(account.cash) > 0 ? "warn" : undefined },
           ]} />
           <p className="text-muted">{t("accounts.mine.help")}</p>

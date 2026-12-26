@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Problem, useErrorText } from "@/app/(office)/office/khata/parts";
-import { AccountEntries } from "@/components/AccountEntries";
+import { AccountEntries, PaySum } from "@/components/AccountEntries";
 import { Badge, Empty, Paged, Section, Sheet, Stats } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -71,7 +71,7 @@ function Account({ account }: { account: OperatorAccount }) {
   return (
     <div className="grid gap-6">
       <Stats items={[
-        { label: t("accounts.pay"), value: rupees(account.pay), note: account.hours > 0 ? t("rates.sum", { hours: account.hours, wage: rupees(account.wage) }) : undefined },
+        { label: t("accounts.pay"), value: rupees(account.pay), note: <PaySum account={account} /> },
         { label: t("accounts.cash"), value: rupees(account.cash), tone: Number(account.cash) > 0 ? "warn" : undefined },
       ]} />
       <div className="grid justify-items-start gap-3">

@@ -1417,6 +1417,7 @@
     "balance": "Result",
     "open": "Open",
     "settled": "Settled",
+    "earlier": "+ {{amount}} from before",
     "weGive": "We pay {{amount}}",
     "theyGive": "They give {{amount}}",
     "working": "A job from an earlier day is not finished, so this cannot be settled yet.",

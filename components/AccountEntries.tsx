@@ -1,9 +1,21 @@
 "use client";
 import { useTranslation } from "react-i18next";
 import { rupees } from "@/shared/money";
-import type { AccountEntry } from "@/shared/schemas/accounts";
+import type { AccountEntry, OperatorAccount } from "@/shared/schemas/accounts";
 import { Empty, Paged } from "./kit";
 import { When } from "./When";
+
+/** How the pay adds up: the new hours, and older pay that was not handed over yet. */
+export function PaySum({ account }: { account: OperatorAccount }) {
+  const { t } = useTranslation();
+  const earlier = Math.round(Number(account.pay) * 100) - Math.round(account.hours * Number(account.wage) * 100);
+  return (
+    <>
+      {account.hours > 0 && <span className="block">{t("rates.sum", { hours: account.hours, wage: rupees(account.wage) })}</span>}
+      {earlier > 0 && <span className="block">{t("accounts.earlier", { amount: rupees(earlier / 100) })}</span>}
+    </>
+  );
+}
 
 /** What has happened on an operator's account, newest first. `mine`: the operator is the one reading. */
 export function AccountEntries({ entries, mine = false }: { entries: AccountEntry[]; mine?: boolean }) {
