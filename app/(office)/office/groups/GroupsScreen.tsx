@@ -558,7 +558,7 @@ export function GroupsScreen({
                     </td>
                     <td className="num">
                       <span className="max-md:hidden">{g.rateCount}</span>
-                      <button type="button" aria-haspopup="dialog" className="relative z-10 min-h-11 underline underline-offset-2 md:hidden" onClick={() => setListOf(g)}>{t("groups.summary", { members: g.memberCount, rates: g.rateCount })}</button>
+                      <button type="button" aria-haspopup="dialog" className="relative z-10 -my-2 min-h-11 underline underline-offset-2 md:hidden" onClick={() => setListOf(g)}>{t("groups.summary", { members: g.memberCount, rates: g.rateCount })}</button>
                     </td>
                     <td className="num end">
                       <Link href={`/office/groups?book=${g.id}`} aria-label={`${t("groups.book")}: ${g.name}`} className="whole text-sm font-semibold whitespace-nowrap text-brand-700" onClick={startBooking}>

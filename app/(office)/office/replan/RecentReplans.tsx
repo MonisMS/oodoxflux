@@ -71,10 +71,10 @@ export function RecentReplans({ replans }: { replans: Awaited<ReturnType<typeof 
                       {page.map((i) => (
                         <li key={i.bookingId} className="text-sm">
                           <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                            <span>{`#${i.bookingId} `}<Link href={`/office/farmers/${i.farmerId}`} className="font-medium hover:underline">{i.farmerName}</Link></span>
+                            <span>{`#${i.bookingId} `}<Link href={`/office/farmers/${i.farmerId}`} className="font-medium hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">{i.farmerName}</Link></span>
                             <a className="inline-flex items-center text-muted underline underline-offset-2 hover:text-ink pointer-coarse:min-h-11" href={`tel:+91${i.farmerPhone}`}>{i.farmerPhone}</a>
                           </span>
-                          <span className="block text-muted">
+                          <span className="block text-muted pointer-coarse:-mt-2">
                             {i.newStartsAt && <><When at={i.newStartsAt} /> · </>}
                             <span className={i.answer === "accepted" ? "text-brand-700" : i.reason === "REPLACED" || (i.result === "moved" && !i.answer) ? "text-muted" : i.answer === "another_time" ? "text-danger" : "text-gold-700"}>{t(outcome(i))}</span>
                           </span>
@@ -83,7 +83,7 @@ export function RecentReplans({ replans }: { replans: Awaited<ReturnType<typeof 
                     </ul>
                   )}</Paged>
                 )}
-                {r.isOpen && <button type="button" className={`${ui.secondary} mt-3 min-h-9! px-3!`} disabled={busy} onClick={() => end(r.id)}>{t(`replan.end.${r.cause}`)}</button>}
+                {r.isOpen && <button type="button" className={`${ui.secondary} mt-3 px-3! pointer-fine:min-h-9!`} disabled={busy} onClick={() => end(r.id)}>{t(`replan.end.${r.cause}`)}</button>}
                 </details>
               </li>
             ))}

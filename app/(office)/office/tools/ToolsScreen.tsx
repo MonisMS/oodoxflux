@@ -176,7 +176,7 @@ function OutList({ out }: { out: ToolOut[] }) {
                     <span className="block text-sm text-muted">{t(`tools.kind.${row.kind}`)}</span>
                   </td>
                   <td>
-                    <Link href={`/office/farmers/${row.farmerId}`} className="text-ink hover:underline">{row.farmerName}</Link>
+                    <Link href={`/office/farmers/${row.farmerId}`} className="relative z-10 pointer-coarse:inline-block pointer-coarse:py-1 text-ink hover:underline">{row.farmerName}</Link>
                     <span className="block text-sm text-muted">{village(row)}, <a className="hover:underline" href={`tel:${row.phone}`}>{row.phone}</a></span>
                   </td>
                   <td>
@@ -374,7 +374,7 @@ function WaitingList({ board }: { board: ToolBoard }) {
               {page.map((row) => (
                 <tr key={row.bookingId}>
                   <td>
-                    <span className="font-medium"><span className="font-normal text-muted">{row.position}.</span> <Link href={`/office/farmers/${row.farmerId}`} className="hover:underline">{row.farmerName}</Link></span>
+                    <span className="font-medium"><span className="font-normal text-muted">{row.position}.</span> <Link href={`/office/farmers/${row.farmerId}`} className="relative z-10 pointer-coarse:inline-block pointer-coarse:py-1 hover:underline">{row.farmerName}</Link></span>
                     <span className="block text-sm text-muted">{village(row)}, <a className="hover:underline" href={`tel:${row.phone}`}>{row.phone}</a></span>
                     {row.movedUp && <span className="block text-sm text-gold-700">{t("tools.movedUp", { reason: row.movedUp })}</span>}
                   </td>

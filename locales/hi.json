@@ -74,6 +74,13 @@
     "operator": "ऑपरेटर",
     "farmer": "किसान"
   },
+  "dock": {
+    "business": "कारोबार",
+    "office": "दफ़्तर",
+    "board": "बोर्ड",
+    "requests": "अनुरोध",
+    "khata": "बिल"
+  },
   "menu": {
     "accounts": "ऑपरेटरों का हिसाब",
     "people": "लॉगिन",

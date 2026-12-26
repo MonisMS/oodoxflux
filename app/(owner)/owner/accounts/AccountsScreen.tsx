@@ -75,7 +75,7 @@ export function AccountsScreen() {
               {page.map((account) => (
                 <tr key={account.id} className="linked">
                   <td><button type="button" className="whole text-left font-medium" aria-haspopup="dialog" onClick={() => setOpen(account.id)}>{account.name}</button></td>
-                  <td data-label={t("accounts.pay")} className={`num ${Number(account.pay) === 0 ? "max-md:hidden!" : ""}`}>{rupees(account.pay)}</td>
+                  <td data-label={t("accounts.pay")} className={`num ${Number(account.pay) === 0 || Number(account.cash) === 0 ? "max-md:hidden!" : ""}`}>{rupees(account.pay)}</td>
                   <td data-label={t("accounts.cash")} className={`num ${Number(account.cash) === 0 ? "max-md:hidden!" : ""}`}>{rupees(account.cash)}</td>
                   <td className="num end"><Balance account={account} /></td>
                   <td className="num"><News account={account} />{Number(account.balance) < 0 && <Ask account={account} className={`${rowButton} relative z-10`} />}</td>

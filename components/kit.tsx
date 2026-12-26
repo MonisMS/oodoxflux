@@ -21,7 +21,7 @@ export function PageHeader({ title, note, back, actions, tall = false }: {
         <h1>{title}</h1>
         {note && <p className="mt-1 text-muted">{note}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="hero-actions flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
 }
@@ -81,7 +81,7 @@ const FACES = ["bg-brand-100 text-brand-800", "bg-gold-50 text-gold-700", "bg-in
 export function Face({ name }: { name: string }) {
   const sum = [...name].reduce((total, letter) => total + letter.codePointAt(0)!, 0);
   return (
-    <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-full text-[0.8125rem] font-bold ${FACES[sum % FACES.length]}`}>
+    <span aria-hidden data-face className={`grid size-9 shrink-0 place-items-center rounded-full text-[0.8125rem] font-bold ${FACES[sum % FACES.length]}`}>
       {name.split(" ").filter(Boolean).slice(0, 2).map((word) => [...word][0]).join("")}
     </span>
   );

@@ -144,7 +144,7 @@ function OneList({ tab }: { tab: Tab }) {
                     {tab === "failed" && (
                       <button type="button" className={`${ui.secondary} self-start`} disabled={retry.isPending} onClick={() => retry.mutate(message.id)}>{t("messages.retry")}</button>
                     )}
-                    {tab === "queued" && <div className="flex flex-wrap items-center gap-1 self-start">
+                    {tab === "queued" && <div className="flex flex-wrap items-center gap-1 self-start max-sm:w-full max-sm:gap-1.5 max-sm:*:flex-auto max-sm:*:px-2!">
                       <button type="button" className={ui.secondary} disabled={open.isPending || sent.isPending}
                         onClick={() => openMessage(message.id, "whatsapp")}>
                         {t("messages.open")}
