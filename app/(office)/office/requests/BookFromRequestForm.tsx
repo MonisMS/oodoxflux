@@ -39,16 +39,17 @@ export function BookFromRequestForm({
     return unit === "bigha" && service.billingUnit === "acre" && bigha ? formatAcres(toAcres(amount.toFixed(2), "bigha", bigha)) : undefined;
   }
   // What the farmer said when the request was logged is already in the note, so nobody asks twice.
+  const asked = request.asked;
   const [start] = useState(() => {
     const found = request.note ? understand(request.note, villages) : {};
     const day = found.inDays === undefined ? undefined : indiaDay(Date.parse(request.receivedAt) + found.inDays * 86_400_000);
     return { found, day: day !== undefined && day >= defaultDate ? day : undefined };
   });
   const [serviceId, setServiceId] = useState<number | "">(request.rentalServiceId ?? serviceOf(start.found)?.id ?? services[0]?.id ?? "");
-  const [fieldId, setFieldId] = useState<number | "">(request.fields[0]?.id ?? "");
-  const [crop, setCrop] = useState<"soybean" | "wheat" | "other" | "">(start.found.crop ?? "");
-  const [toolKind, setToolKind] = useState<"battery_sprayer" | "water_pump">(start.found.toolKind ?? "battery_sprayer");
-  const [preferredDate, setPreferredDate] = useState(start.day ?? defaultDate);
+  const [fieldId, setFieldId] = useState<number | "">(asked ? (asked.fieldId ?? "") : (request.fields[0]?.id ?? ""));
+  const [crop, setCrop] = useState<"soybean" | "wheat" | "other" | "">(asked?.crop ?? start.found.crop ?? "");
+  const [toolKind, setToolKind] = useState<"battery_sprayer" | "water_pump">(asked?.toolKind ?? start.found.toolKind ?? "battery_sprayer");
+  const [preferredDate, setPreferredDate] = useState(asked && asked.preferredDate >= defaultDate ? asked.preferredDate : (start.day ?? defaultDate));
   const [estimatedQuantity, setEstimatedQuantity] = useState(() => quantityOf(start.found, services.find((s) => s.id === serviceId), fieldId) ?? "");
   const [filled, setFilled] = useState(Object.keys(start.found).some((key) => key !== "phone" && key !== "villageId"));
   const [busy, setBusy] = useState(false);

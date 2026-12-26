@@ -1,4 +1,5 @@
 import { BusinessView } from "@/components/BusinessView";
+import { ExcelButton } from "@/components/ExcelButton";
 import { requirePage } from "@/server/auth/session";
 import { businessReport } from "@/server/business";
 import { dieselCheck } from "@/server/business/diesel";
@@ -13,6 +14,7 @@ export default async function BusinessPage({ searchParams }: PageProps<"/owner">
   return (
     <div className="grid grid-cols-1 gap-5">
       <BusinessView report={report} path="/owner" />
+      <ExcelButton href={`/api/business/export?period=${report.period}`} />
       <DieselPanel check={diesel} />
       <SharePanel />
     </div>

@@ -12,7 +12,9 @@ import { jobDisputeSchema, jobFinishSchema, jobFuelSchema, jobStartSchema, type 
 import { Choice, Field, JobFacts, Panel, Problem, useProblemText } from "../../parts";
 import { CashPanel } from "./CashPanel";
 import { StopJobForm, type StopTarget } from "./breakdown/StopJobForm";
+import { MeasureField } from "./MeasureField";
 import { shrink } from "./photo";
+import { TellFarmer } from "./TellFarmer";
 import { useJobAction } from "./useJobAction";
 import { Waiting } from "./Waiting";
 
@@ -26,7 +28,7 @@ const number = { inputMode: "decimal", type: "text" } as const;
 export function JobScreen({ id }: { id: number }) {
   const { t } = useTranslation();
   const problemText = useProblemText();
-  const query = useQuery({ queryKey: ["job", id], queryFn: () => loadJob(id), networkMode: "always", retry: false });
+  const query = useQuery({ queryKey: ["job", id], queryFn: () => loadJob(id), networkMode: "always", retry: false, refetchInterval: ({ state }) => (state.data?.stage === "finished" ? 15_000 : false) });
   const entries = useOutbox().entries.filter((entry) => entry.jobId === id);
   const job = query.data && project(query.data, entries, photoUrl);
   const [stopping, setStopping] = useState<StopTarget | null>(null);
@@ -61,6 +63,7 @@ export function JobScreen({ id }: { id: number }) {
             <a href={`tel:${job.farmerPhone}`} className={`${ui.secondary} min-h-14 bg-brand-50! text-lg text-brand-700!`}>
               <Phone aria-hidden className="size-5" /> {t("jobs.call")}
             </a>
+            {job.stage === "scheduled" && <TellFarmer job={job} what="coming" />}
           </section>
           {job.stage === "scheduled" && <StartForm job={job} />}
           {(job.stage === "started" || (job.stage === "finished" && job.photos.length === 0)) && <Photos job={job} />}
@@ -128,6 +131,7 @@ function FinishForm({ job }: { job: Job }) {
   const [stuck, setStuck] = useState<"yes" | "no">("no");
   const [engine, setEngine] = useState<"on" | "off" | null>(null);
   const [reason, setReason] = useState("");
+  const [area, setArea] = useState("");
   const send = (event: FormEvent<HTMLFormElement>) => {
     const { hourMeterEnd, acres, stuckMinutes } = values(event);
     // Zero minutes would quietly drop the reason, so "yes" needs a number.
@@ -138,7 +142,8 @@ function FinishForm({ job }: { job: Job }) {
     <Panel title={t("jobs.finish.title")}>
       <form className="grid gap-5" noValidate onSubmit={send}>
         <Field {...number} name="hourMeterEnd" label={t("jobs.finish.meter")} hint={t("jobs.finish.started", { meter: job.hourMeterStart })} error={errorOf("hourMeterEnd")} />
-        <Field {...number} name="acres" label={t("jobs.finish.acres")} error={errorOf("acres")} />
+        <Field {...number} name="acres" label={t("jobs.finish.acres")} value={area} onChange={(event) => setArea(event.target.value)} error={errorOf("acres")} />
+        <MeasureField onMeasured={setArea} />
         <Choice
           label={t("jobs.finish.stuck")} name="stuck" value={stuck} onChange={setStuck}
           options={[{ value: "no", label: t("jobs.finish.no") }, { value: "yes", label: t("jobs.finish.yes") }]}
@@ -208,6 +213,7 @@ function FarmerPanel({ job }: { job: Job }) {
           <button type="button" className={`${ui.secondary} min-h-16 text-xl text-danger`} disabled={busy} onClick={() => setWrong(true)}>
             {t("jobs.farmer.disagree")}
           </button>
+          <TellFarmer job={job} what="check" />
         </>
       )}
       {job.stage === "finished" && job.photos.length > 0 && wrong && (

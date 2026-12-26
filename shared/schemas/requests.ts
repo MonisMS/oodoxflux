@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { idSchema } from "./bookings";
+import { bookingCreateSchema, idSchema } from "./bookings";
 import { phoneSchema } from "./farmers";
 
 export const REQUEST_CHANNELS = [
@@ -68,6 +68,17 @@ export const declineRequestSchema = z.object({
   note: z.string().trim().min(3, { error: "Give a short reason" }).max(300, { error: "Keep it under 300 characters" }),
 });
 
+/** What a farmer chooses on their own link. Staff still check it and book. No field means it is not saved with us yet. */
+export const linkRequestSchema = z.object({
+  serviceId: idSchema,
+  fieldId: idSchema.optional(),
+  crop: bookingCreateSchema.shape.crop,
+  toolKind: bookingCreateSchema.shape.toolKind,
+  preferredDate: bookingCreateSchema.shape.preferredDate,
+  note: z.string().trim().max(200, { error: "Keep the note under 200 characters" }).optional(),
+});
+export type LinkRequest = z.infer<typeof linkRequestSchema>;
+
 export type RequestCreateInput = z.infer<typeof requestCreateSchema>;
 export type RequestListQuery = z.infer<typeof requestListQuerySchema>;
 export type CallBackInput = z.infer<typeof callBackSchema>;
@@ -105,6 +116,8 @@ export interface RequestItem {
   rentalServiceId: number | null;
   serviceName: string | null;
   serviceNameHi: string | null;
+  /** Set when the farmer sent it from their own link. */
+  asked: LinkRequest | null;
   note: string | null;
   hasVoiceNote: boolean;
   receivedAt: string;

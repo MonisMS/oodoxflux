@@ -1,12 +1,15 @@
 "use client";
 import { VillageMap } from "../VillageMap";
+import { useQuery } from "@tanstack/react-query";
+import { CloudDownload } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
+import { dateText, fromIndia } from "@/shared/dates";
 import type { VillageItem } from "@/shared/schemas/farmers";
-import type { RainfallLogItem, VillageRainSummary } from "@/shared/schemas/rain";
+import type { RainfallLogItem, RainFetched, VillageForecast, VillageRainSummary } from "@/shared/schemas/rain";
 import { VillagePicker, villageLabel } from "../farmers/VillagePicker";
 
 export function RainScreen({
@@ -30,6 +33,31 @@ export function RainScreen({
   const [banner, setBanner] = useState("");
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
+
+  const forecast = useQuery({ queryKey: ["rain", "forecast"], queryFn: () => call<VillageForecast[]>("/api/rain/forecast"), staleTime: 3_600_000, retry: false });
+  const short = (day: string) => dateText(fromIndia(day, 12), i18n.language);
+  const problemText = (err: unknown) => {
+    if (!(err instanceof ApiError)) throw err;
+    return err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message);
+  };
+
+  async function getRain() {
+    setError("");
+    setBanner("");
+    setFields({});
+    setBusy(true);
+    try {
+      const { saved } = await call<RainFetched>("/api/rain/fetch", { method: "POST" });
+      const now = await call<{ villages: VillageRainSummary[]; recent: RainfallLogItem[] }>("/api/rain");
+      setSummaries(now.villages);
+      setRecent(now.recent);
+      setBanner(saved === 0 ? t("rain.auto.same") : t("rain.auto.saved", { count: saved }));
+    } catch (err) {
+      setError(problemText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -55,9 +83,8 @@ export function RainScreen({
       setMm("");
       setBanner(res.updated ? t("rain.updated") : t("rain.saved"));
     } catch (err) {
-      if (!(err instanceof ApiError)) throw err;
-      setError(err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message));
-      setFields(err.fields);
+      setError(problemText(err));
+      setFields((err as ApiError).fields);
     } finally {
       setBusy(false);
     }
@@ -85,6 +112,17 @@ export function RainScreen({
           {error}
         </p>
       )}
+
+      <section className={`${ui.card} flex flex-wrap items-center justify-between gap-3 p-5`}>
+        <div className="min-w-60 flex-1">
+          <h2 className="text-lg font-semibold">{t("rain.auto.title")}</h2>
+          <p className="text-sm text-muted">
+            {t("rain.auto.help")} <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">{t("rain.auto.credit")}</a>
+          </p>
+          {forecast.isError && <p className="mt-1 text-sm text-gold-700">{t("rain.auto.noForecast")}</p>}
+        </div>
+        <button type="button" className={ui.primary} disabled={busy} onClick={() => void getRain()}><CloudDownload aria-hidden className="size-5" /> {t(busy ? "auth.wait" : "rain.auto.button")}</button>
+      </section>
 
       <form onSubmit={submit} className={`${ui.card} space-y-4 p-5`} noValidate>
         <h2 className="text-lg font-semibold">{t("rain.logTitle")}</h2>
@@ -137,6 +175,7 @@ export function RainScreen({
         <h2 className="mt-5 text-xl font-bold">{t("rain.progressTitle")}</h2>
         <ul className="grid gap-3 sm:grid-cols-2">
           {summaries.map((v) => {
+            const ahead = forecast.data?.find((f) => f.villageId === v.villageId)?.days ?? [];
             const pct = Math.min(100, Math.round((v.totalMm / v.targetMm) * 100));
             return (
               <li key={v.villageId} className={`${ui.card} space-y-2 p-4`}>
@@ -168,7 +207,13 @@ export function RainScreen({
                 </div>
                 {v.lastRainedOn && (
                   <p className="text-xs text-muted">
-                    {t("rain.lastEntry", { date: v.lastRainedOn, mm: v.lastMm ?? 0 })}
+                    {t("rain.lastEntry", { date: short(v.lastRainedOn), mm: v.lastMm ?? 0 })}
+                  </p>
+                )}
+                {v.estimatedMm > 0 && <p className="text-xs text-muted">{t("rain.auto.part", { mm: v.estimatedMm })}</p>}
+                {ahead.length > 0 && (
+                  <p className="text-sm">
+                    <span className="text-muted">{t("rain.auto.ahead")}</span> {ahead.map(({ day, mm: rain }) => `${short(day)}: ${rain} mm`).join(" · ")}
                   </p>
                 )}
               </li>
@@ -189,7 +234,8 @@ export function RainScreen({
                 className={`${ui.card} flex flex-wrap items-center justify-between gap-2 p-3`}
               >
                 <span className="font-medium">
-                  {villageLabel({ name: log.villageName, nameHi: log.villageNameHi }, i18n.language)} · {log.rainedOn}
+                  {villageLabel({ name: log.villageName, nameHi: log.villageNameHi }, i18n.language)} · {short(log.rainedOn)}
+                  {log.estimate && <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">{t("rain.auto.estimate")}</span>}
                 </span>
                 <div className="flex items-center gap-3">
                   <span className="font-semibold text-brand-800">{log.mm} mm</span>

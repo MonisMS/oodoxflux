@@ -31,6 +31,8 @@ export interface VillageRainSummary {
   readyForSowing: boolean;
   lastRainedOn: string | null;
   lastMm: number | null;
+  /** The part of the total that came from the weather service, not from staff. */
+  estimatedMm: number;
 }
 
 export interface RainfallLogItem {
@@ -39,4 +41,15 @@ export interface RainfallLogItem {
   villageNameHi: string | null;
   rainedOn: string;
   mm: number;
+  /** From the weather service. Staff can correct it. */
+  estimate: boolean;
+}
+
+export interface RainFetched {
+  /** Readings added or corrected. */
+  saved: number;
+}
+export interface VillageForecast {
+  villageId: number;
+  days: { day: string; mm: number }[];
 }
