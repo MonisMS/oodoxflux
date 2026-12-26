@@ -746,7 +746,13 @@
     "later_one": "{{count}} later job needs another machine",
     "later_other": "{{count}} later jobs need another machine",
     "moveLater": "Move its later jobs",
-    "repaired": "Repaired"
+    "repaired": "Repaired",
+    "reasons": [
+      "Engine stopped",
+      "Tyre",
+      "Hydraulics",
+      "Part broke"
+    ]
   },
   "jobs": {
     "title": "My jobs today",

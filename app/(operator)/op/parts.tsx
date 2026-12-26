@@ -72,7 +72,7 @@ export function Field({ label, hint, error, ...input }: { label: string; hint?: 
       {label}
       {hint && <span className="text-base font-normal text-muted">{hint}</span>}
       <input autoComplete="off" {...input} className={`${ui.input} min-h-14! text-xl!`} aria-invalid={Boolean(error)} />
-      {error && <span className="text-base text-danger">{error}</span>}
+      {error && <span role="alert" className="text-base text-danger">{error}</span>}
     </label>
   );
 }
