@@ -1915,7 +1915,6 @@
     "what": "Work",
     "newField": "A new field",
     "wholeField": "Empty means the whole field: {{acres}} acres",
-    "fillFirst": "Choose the work, how much, and the village. The free times then show here.",
     "hours_one": "{{count}} hour of work",
     "hours_other": "{{count}} hours of work",
     "drive": "{{minutes}} min drive",
@@ -1982,7 +1981,9 @@
     "swapped": "Someone just took that machine. Another one is free at the same time: check it and approve again.",
     "clock": "Clock",
     "12h": "12h",
-    "24h": "24h"
+    "24h": "24h",
+    "rough": "Pick a time now or later. The list gets exact once you choose the work, how much, and the village.",
+    "roughPicked": "Now choose the work, how much, and the village, and we check that a machine is free then."
   },
   "machineType": {
     "tractor": "Tractor",

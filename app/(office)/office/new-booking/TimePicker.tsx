@@ -7,7 +7,6 @@ import { useTranslation } from "react-i18next";
 import { Notice } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Calendar, CalendarDayButton } from "@/components/ui/calendar";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { indiaDay, timeText } from "@/shared/dates";
 import type { Suggestion, Times } from "@/shared/schemas/desk";
@@ -50,7 +49,7 @@ function Caption({ children, ...props }: ComponentProps<"span">) {
 /** Laid out like cal.com: days that have a free time are filled, and the free times of the chosen day are listed beside them. */
 export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, lost, onPick, onNext, tool }: {
   today: string; day: string; onDay: (day: string) => void; onMonth: (month: string) => void;
-  /** Nothing yet while the form does not say what the job is. */
+  /** Nothing yet while they load. */
   times: Times | undefined; stale: boolean;
   chosen: Suggestion["job"]; lost: boolean; onPick: (startsAt: string) => void; onNext: (startsAt: string) => void;
   /** Tools are collected at the office, so they need a day and no time. */
@@ -70,7 +69,7 @@ export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, l
   from.setDate(from.getDate() - from.getDay() - 14);
   return (
     <div className="@container grid gap-4">
-      <div className={`grid overflow-hidden rounded-xl border border-border bg-background ${tool ? "" : "@[30rem]:grid-cols-[minmax(0,1fr)_11rem]"}`}>
+      <div className={`grid overflow-hidden rounded-xl border border-border bg-background ${tool ? "" : "@[30rem]:grid-cols-[minmax(0,1fr)_12.75rem] @[36rem]:grid-cols-[minmax(0,1fr)_15rem]"}`}>
         <Calendar
           mode="single"
           required
@@ -108,9 +107,9 @@ export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, l
           modifiersClassNames={{ open: "[&>button:not([data-selected-single=true])]:bg-brand-100 [&>button]:font-semibold [&>button:not([data-selected-single=true]):hover]:bg-brand-100 [&>button:not([data-selected-single=true]):hover]:ring-1" }}
         />
         {!tool && (
-          <div className="relative border-t border-border @[30rem]:border-t-0 @[30rem]:border-l" aria-busy={stale}>
-            <div className="flex flex-col gap-3 p-4 @[30rem]:absolute @[30rem]:inset-0 @[30rem]:pr-1.5">
-              <div className="flex h-9 shrink-0 items-center justify-between gap-2 @[30rem]:pr-2.5">
+          <div className="border-t border-border @[30rem]:border-t-0 @[30rem]:border-l" aria-busy={stale}>
+            <div className="flex flex-col gap-3 p-4 @[30rem]:px-3">
+              <div className="flex h-9 shrink-0 items-center justify-between gap-2">
                 <h3 className="text-base font-semibold whitespace-nowrap" aria-live="polite">
                   {format(toDate(day), "EEE", { locale })} <span className="font-normal text-muted-foreground">{i18n.language === "hi" ? toDate(day).getDate() : format(toDate(day), "do")}</span>
                   <span className="sr-only"> {times && t("desk.freeTimes", { count: free.length })}</span>
@@ -122,7 +121,7 @@ export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, l
                 </ToggleGroup>
               </div>
               {!times ? (
-                <p className="text-sm text-muted-foreground">{t("desk.fillFirst")}</p>
+                <p className="text-sm text-muted-foreground">{t("jobs.loading")}</p>
               ) : times.why === "RAIN" ? (
                 <Notice tone="warn" role="status">{t("desk.rain", { mm: times.rainMm, needed: times.rainNeeded })}</Notice>
               ) : free.length === 0 ? (
@@ -131,23 +130,27 @@ export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, l
                   {times.next && <Button type="button" variant="outline" className="h-auto border-input whitespace-normal" onClick={() => onNext(times.next!)}><span>{t("desk.nextFree")} {format(toDate(dayOf(times.next)), "d MMM", { locale })}, {timeText(new Date(times.next), i18n.language, clock)}</span></Button>}
                 </div>
               ) : (
-                <ScrollArea className="min-h-0 @[30rem]:flex-1">
-                  <div className={`grid grid-cols-3 gap-2 p-0.5 @[30rem]:grid-cols-1 @[30rem]:pr-3 ${stale ? "opacity-60" : ""}`}>
-                    {free.map(({ startsAt }) => (
-                      <Button key={startsAt} type="button" variant={chosen?.startsAt === startsAt ? "default" : "outline"} aria-pressed={chosen?.startsAt === startsAt} onClick={() => onPick(startsAt)} className="h-10 w-full border border-input px-2 aria-pressed:border-primary pointer-coarse:h-11">
-                        <span aria-hidden className="size-2 rounded-full bg-emerald-500" />
-                        {timeText(new Date(startsAt), i18n.language, clock)}
-                      </Button>
-                    ))}
-                  </div>
-                </ScrollArea>
+                // Small blocks, so a whole day fits without scrolling.
+                <div className={`grid grid-cols-4 gap-1.5 @[30rem]:grid-cols-3 ${stale ? "opacity-60" : ""}`}>
+                  {free.map(({ startsAt }) => (
+                    <Button key={startsAt} type="button" size="sm" variant={chosen?.startsAt === startsAt ? "default" : "outline"} aria-pressed={chosen?.startsAt === startsAt} onClick={() => onPick(startsAt)} className="h-8 w-full border border-input px-0 text-xs aria-pressed:border-primary pointer-coarse:h-11">
+                      {timeText(new Date(startsAt), i18n.language, clock)}
+                    </Button>
+                  ))}
+                </div>
               )}
             </div>
           </div>
         )}
       </div>
       {lost && <Notice tone="bad" role="alert">{t("desk.lost")}</Notice>}
-      {chosen && times && (
+      {times?.rough && (
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          {chosen && <strong className="font-semibold text-foreground">{format(toDate(dayOf(chosen.startsAt)), "d MMM", { locale })}, {timeText(new Date(chosen.startsAt), i18n.language, clock)}. </strong>}
+          {t(chosen ? "desk.roughPicked" : "desk.rough")}
+        </p>
+      )}
+      {chosen && times && !times.rough && (
         <div className="grid gap-2 rounded-lg bg-brand-800 px-4 py-3 text-white" aria-live="polite">
           <p className="flex flex-wrap items-baseline gap-x-3"><span className="font-serif text-xl font-semibold">{format(toDate(dayOf(chosen.startsAt)), "d MMM", { locale })}, {timeText(new Date(chosen.startsAt), i18n.language, clock)}</span> <span className="text-sm text-brand-100">{t("desk.hours", { count: times.hours })}</span></p>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

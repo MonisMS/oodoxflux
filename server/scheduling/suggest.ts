@@ -31,7 +31,7 @@ async function sizeOf(db: Db, input: Pick<Suggest, "serviceId" | "villageId" | "
 
 type Search = Awaited<ReturnType<typeof loadSearch>>;
 /** The machines and operator for one start, or null when it is taken, too wet or too early to set off. */
-function jobAt(search: Search, needs: ServiceNeeds, place: Place, villageId: number, start: Date, hours: number, earliest: number): Suggestion["job"] {
+function jobAt(search: Search, needs: ServiceNeeds, place: Place, villageId: number | undefined, start: Date, hours: number, earliest: number): Suggestion["job"] {
   const end = start.getTime() + hours * 3_600_000;
   if (search.wet.some((wet) => wet.village_id === villageId && start.getTime() < Date.parse(wet.ends_at) && end > Date.parse(wet.starts_at))) return null;
   const { pick } = checkSlot(search.calendar, needs, place, start, hours);
@@ -68,10 +68,15 @@ const addDays = (day: string, count: number) => new Date(Date.parse(day) + count
 /** ASSUMPTION: the next free time is looked for up to two weeks after the day asked for. */
 const NEXT_DAYS = 14;
 
+/** ASSUMPTION: while the form does not say how long the job is, a time counts as free when one hour fits. */
+const ROUGH_HOURS = 1;
+
 /** Free and taken times for the calendar on the booking form. Like suggestTime it only reads. */
 export async function listTimes(db: Db, input: TimesQuery): Promise<Times> {
-  const { hours, dryMm } = await sizeOf(db, input);
-  const result: Times = { hours, why: dryMm === null ? null : "RAIN", rainMm: dryMm, rainNeeded: SOWING_RAIN_MM, days: {}, slots: [], next: null };
+  const { serviceId, villageId, crop, quantity } = input;
+  const rough = serviceId === undefined || villageId === undefined || quantity === undefined;
+  const { hours, dryMm } = rough ? { hours: ROUGH_HOURS, dryMm: null } : await sizeOf(db, { serviceId, villageId, crop, quantity });
+  const result: Times = { hours, rough, why: dryMm === null ? null : "RAIN", rainMm: dryMm, rainNeeded: SOWING_RAIN_MM, days: {}, slots: [], next: null };
   if (dryMm !== null) return result;
   const today = indiaDay(new Date());
   // Six weeks: the calendar also shows the first days of the next month.
@@ -80,15 +85,28 @@ export async function listTimes(db: Db, input: TimesQuery): Promise<Times> {
   const days = [...new Set([...month, ...after])].filter((day) => day >= today).sort();
   if (days.length === 0) return result;
   const earliest = Date.now() + HALF_HOUR;
-  const [search, needs, place] = await Promise.all([
-    loadSearch(db, fromIndia(days[0]!, 0), fromIndia(days.at(-1)!, 24)), loadServiceNeeds(db, input.serviceId), villagePlace(db, input.villageId),
+  const [search, needs, village] = await Promise.all([
+    loadSearch(db, fromIndia(days[0]!, 0), fromIndia(days.at(-1)!, 24)),
+    // Any work may come, so until it is chosen a time is free when one kind of work can be done.
+    serviceId === undefined
+      ? rows<{ id: number }>(db, sql`SELECT id FROM rental_service WHERE NOT is_take_home ORDER BY id`).then((all) => Promise.all(all.map(({ id }) => loadServiceNeeds(db, id))))
+      : loadServiceNeeds(db, serviceId).then((one) => [one]),
+    villageId === undefined ? null : villagePlace(db, villageId),
   ]);
+  const place = village ?? search.calendar.depot;
+  const free = (start: Date) => {
+    for (const each of needs) {
+      const job = jobAt(search, each, place, villageId, start, hours, earliest);
+      if (job) return job;
+    }
+    return null;
+  };
   for (const day of days) {
     result.days[day] = 0;
     for (let hour = WORK_DAY.start; hour + hours <= WORK_DAY.end; hour += 0.5) {
       const start = fromIndia(day, hour);
       if (start.getTime() < earliest) continue;
-      const job = jobAt(search, needs, place, input.villageId, start, hours, earliest);
+      const job = free(start);
       if (day === input.day) result.slots.push({ startsAt: start.toISOString(), job });
       if (!job) continue;
       result.days[day] += 1;
