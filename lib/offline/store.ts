@@ -5,6 +5,7 @@ import { ApiError, call } from "@/lib/api-client";
 import type { FieldCash } from "@/shared/schemas/billing";
 import type { Job, JobSummary, StopJobResult } from "@/shared/schemas/jobs";
 import { kept, outbox } from "./db";
+import { savePages } from "./pages";
 import { checkEntry, project, stageAfter, type Action, type Entry } from "./project";
 
 // An operator's work goes straight to the server when there is signal. Without it, the work is saved on the phone and
@@ -166,30 +167,13 @@ export async function saveForLater(jobs: JobSummary[], tomorrow: string): Promis
     if (next.savedAt !== null) return false;
     const all = new Map([...jobs, ...next.value.jobs].filter((job) => job.stage !== "agreed").map((job) => [job.id, job]));
     for (const id of all.keys()) await load<Job>(`job:${id}`, `/api/jobs/${id}`);
-    await savePages(["/op", ...[...all.keys()].map((id) => `/op/jobs/${id}`)]);
+    await savePages("dharti-pages", ["/op", ...[...all.keys()].map((id) => `/op/jobs/${id}`)]);
     return !state.offline && !state.signIn;
   } catch (error) {
     if (error instanceof ApiError || error instanceof TypeError || error instanceof DOMException) return false;
     throw error;
   }
 }
-/** Keeps the pages and every file they load, for the service worker to use. See public/sw.js. */
-async function savePages(paths: string[]) {
-  if (process.env.NODE_ENV !== "production" || !("caches" in window)) return;
-  const pages = await caches.open("dharti-pages");
-  const files = await caches.open("dharti-static");
-  const needed = new Set(
-    performance.getEntriesByType("resource").map((entry) => new URL(entry.name)).filter((url) => url.origin === location.origin && url.pathname.startsWith("/_next/static/")).map((url) => url.pathname + url.search),
-  );
-  for (const path of paths) {
-    const page = await fetch(path);
-    if (!page.ok || page.redirected) throw new TypeError("This page could not be saved");
-    await pages.put(path, page.clone());
-    for (const [file] of (await page.text()).matchAll(/\/_next\/static\/[\w./~?=%@+-]+/g)) needed.add(file);
-  }
-  for (const file of needed) if (!(await files.match(file))) await files.add(file).catch(() => {});
-}
-
 // ---------- Sending ----------
 
 type Answer = Job | FieldCash[] | StopJobResult;

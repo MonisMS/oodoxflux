@@ -149,6 +149,11 @@ import { base, book, check, code, farmerIn, finish, machine, nextDay, one, opera
   await send("POST", `/api/bookings/${booked.data.id}/reschedule`, slot(day, 9, 2));
   const messages = await q("SELECT body, status FROM notification_outbox o JOIN farmer f ON f.phone = o.to_phone WHERE f.id = $1 ORDER BY o.id DESC LIMIT 2", [farmer.farmerId]);
   check("the farmer gets a Hindi message for the queue and for the time", messages.length === 2 && messages.every((m) => /[ऀ-ॿ]/.test(m.body) && !/\{\w+\}/.test(m.body) && m.status === "queued"), messages);
+  const { cost, rate } = await one("SELECT greatest(quoted_rate * estimated_quantity, minimum_charge)::float8 AS cost, quoted_rate::float8 AS rate FROM booking WHERE id = $1", [booked.data.id]);
+  const rupees = (amount) => `₹${amount.toLocaleString("en-IN")}`;
+  check("both say the price and booking number, for a farmer without internet",
+    messages.every((m) => m.body.includes(`रेट: ${rupees(rate)} प्रति`) && m.body.includes(`अंदाज़न खर्च: ${rupees(cost)}`) && m.body.includes(`DHR-${String(booked.data.id).padStart(4, "0")}`)), messages);
+  check("the queue message says which field", messages[1].body.includes("खेत: "), messages[1].body);
   const path = new URL(/https?:\S+/.exec(messages[0].body)[0]).pathname;
   const open = await fetch(base + path);
   check("the link in the message opens without a login", open.status === 200);

@@ -1,5 +1,6 @@
 import "server-only";
 import { getDb, rows, sql, withTransaction, type Tx } from "../db";
+import { payTo } from "../messages/details";
 import { queueMessage } from "../messages";
 import { dateText } from "@/shared/dates";
 import type { RemindersDone } from "@/shared/schemas/reminders";
@@ -48,6 +49,7 @@ async function remindBill(tx: Tx, farmerId: number): Promise<boolean> {
     template: "dues_reminder",
     key: `dues-reminder:farmer:${farmerId}:${owes.day}`,
     values: () => ({ balance: Number(owes.due).toLocaleString("en-IN") }),
+    details: payTo,
   });
 }
 

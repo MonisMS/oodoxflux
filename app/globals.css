@@ -538,3 +538,9 @@ dialog::backdrop {
  .balance-summary>div {overflow-wrap:anywhere}
  .screen[data-page=board] .panel button span.truncate {white-space:normal;overflow-wrap:anywhere}
 }
+
+/* A farmer's page opened from the phone's own copy. See lib/offline/pages.ts. */
+html[data-saved] .live-only,
+html:not([data-saved]) .saved-only {
+  display: none;
+}
