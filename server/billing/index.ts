@@ -5,7 +5,7 @@ import { queueMessage } from "../messages";
 import { dropBillReminder } from "../reminders";
 import { audit, type Actor } from "../scheduling/bookings";
 import { dateText, indiaDay } from "@/shared/dates";
-import { acresLookWrong } from "@/shared/money";
+import { acresLookWrong, fromPaise, toPaise, toScaled } from "@/shared/money";
 import type { BillJob, BillPart, CashWithOperator, FarmerKhata, Invoice, KhataFarmer, KhataList, KhataPayment, PaymentInput } from "@/shared/schemas/billing";
 
 // The bill follows from the job card: hours or acres the farmer agreed to, at the price fixed when booked.
@@ -34,7 +34,8 @@ export async function jobsToBill(db: Db, farmerId?: number): Promise<BillJob[]> 
                fi.label AS "fieldLabel", m.code AS "machineCode", to_json(jc.ended_at) #>> '{}' AS "doneAt", trim_scale(jc.area_covered_acres)::text AS acres,
                trim_scale(jc.hour_meter_end - jc.hour_meter_start)::text AS "meterHours", jc.downtime_minutes AS "stuckMinutes",
                rs.billing_unit AS unit, trim_scale(v.billable_quantity)::text AS quantity, b.quoted_rate::text AS rate,
-               round(v.billable_quantity * b.quoted_rate, 2)::text AS amount,
+               v.minimum_charge::text AS "minimumCharge", v.minimum_charge_adjustment::text AS "minimumAdjustment",
+               v.billable_amount::text AS amount,
                CASE WHEN jc.farmer_confirmed_at IS NOT NULL THEN 'agreed' WHEN jc.farmer_disputed_at IS NOT NULL THEN 'disputed' ELSE 'waiting' END AS state,
                coalesce((SELECT a.details->>'on' = 'office' FROM audit_log a WHERE jc.farmer_confirmed_at IS NOT NULL AND a.entity = 'booking' AND a.entity_id = b.id
                          AND a.action = 'job.agreed' ORDER BY a.id DESC LIMIT 1), false) AS "agreedByOffice",
@@ -49,14 +50,15 @@ export async function jobsToBill(db: Db, farmerId?: number): Promise<BillJob[]> 
   const jobs = new Map<number, typeof found>();
   for (const part of found) jobs.set(part.root, [...(jobs.get(part.root) ?? []), part]);
   return [...jobs.values()].map((parts) => {
-    // Hundredths, so adding never leaves 0.30000000000000004.
-    const sum = (pick: (part: BillPart) => string | null) => parts.reduce((total, part) => total + Math.round(Number(pick(part) ?? 0) * 100), 0) / 100;
-    const [ready, done, booked] = [parts.every((part) => part.state === "agreed"), sum((part) => part.acres), Number(parts[0]!.booked)];
+    const ready = parts.every((part) => part.state === "agreed");
+    const done = Number(fromPaise(parts.reduce((total, part) => total + toScaled(part.acres, 2), BigInt(0))));
+    const booked = Number(parts[0]!.booked);
+    const totalPaise = parts.reduce((total, part) => total + (part.invoiceId ? BigInt(0) : toPaise(part.amount)), BigInt(0));
     return {
       farmerId: parts[0]!.farmerId,
       parts,
       ready,
-      total: sum((part) => (part.invoiceId ? null : part.amount)).toFixed(2),
+      total: fromPaise(totalPaise),
       acresWarning: ready && acresLookWrong(done, booked) ? { done: String(done), booked: String(booked) } : null,
     };
   });
@@ -113,7 +115,7 @@ export async function createInvoice(tx: Tx, farmerId: number, jobCardIds: number
   if (jobs.some((job) => !job.ready)) throw new AppError(409, "PART_NOT_READY", "Another machine is still finishing this field. Bill both parts together.");
   const parts = jobs.flatMap((job) => job.parts).filter((part) => part.invoiceId === null);
   if (parts.some((part) => !wanted.includes(part.jobCardId!))) throw new AppError(409, "PARTS_TOGETHER", "Put every part of this field on the same bill.");
-  if (parts.every((part) => Number(part.quantity) === 0)) throw new AppError(409, "NOTHING_TO_BILL", "There are no hours or acres to bill on this job.");
+  if (parts.every((part) => toPaise(part.amount) === BigInt(0))) throw new AppError(409, "NOTHING_TO_BILL", "There are no hours or acres to bill on this job.");
 
   const today = indiaDay(new Date());
   const [invoice] = await rows<{ id: number; invoiceNo: string }>(
@@ -131,6 +133,7 @@ export async function createInvoice(tx: Tx, farmerId: number, jobCardIds: number
       tx.execute(sql`INSERT INTO invoice_line (invoice_id, job_card_id, description, quantity, unit, rate)
         VALUES (${invoice!.id}, ${part.jobCardId}, ${description}, ${quantity}::numeric, ${unit}::line_unit, ${rate}::numeric)`);
     if (Number(part.quantity) > 0) await line(`${work}: ${done}`, part.quantity!, part.unit, part.rate);
+    if (toPaise(part.minimumAdjustment) > BigInt(0)) await line(`${work}: ${hindi ? "न्यूनतम शुल्क समायोजन" : "minimum charge adjustment"}`, "1", "item", part.minimumAdjustment!);
     // Shown at ₹0, so the farmer can see that it was not charged.
     if (part.stuckMinutes) await line(`${work}: ${hindi ? "फँसा समय, पैसे नहीं लगे" : "stuck time, not charged"}`, (part.stuckMinutes / 60).toFixed(2), "hour", "0");
   }

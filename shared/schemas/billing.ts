@@ -50,6 +50,8 @@ export type BillPart = {
   unit: "hour" | "acre";
   quantity: string | null;
   rate: string;
+  minimumCharge: string | null;
+  minimumAdjustment: string | null;
   amount: string | null;
   /** agreed: can be billed. disputed: the office must settle it. waiting: the work or the farmer's yes is not there yet. */
   state: "agreed" | "disputed" | "waiting";

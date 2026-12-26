@@ -71,7 +71,8 @@ async function saveEvent(tx: Tx, event: ReplanEvent, actor: Actor, key: string |
   let operatorBlock: number | null = null;
   let maintenance: number | null = null;
   // A job already done or running today stays on the calendar, so the block starts after it.
-  let from = event.startsAt;
+  let from = new Date(event.startsAt).toISOString();
+  const untilMs = Date.parse(event.endsAt);
   if (event.cause !== "rain") {
     const table = event.cause === "breakdown" ? sql`machine_schedule s` : sql`operator_schedule s`;
     const owner = event.cause === "breakdown" ? sql`s.machine_id = ${event.machineId}` : sql`s.operator_id = ${event.operatorId}`;
@@ -82,12 +83,13 @@ async function saveEvent(tx: Tx, event: ReplanEvent, actor: Actor, key: string |
           ORDER BY s.ends_at`,
     );
     for (const block of left) {
-      if (block.status === "completed") from = new Date(block.ends_at).toISOString();
-      else if (block.booking_id !== null)
+      if (block.status === "completed") {
+        if (Date.parse(block.ends_at) > Date.parse(from)) from = new Date(block.ends_at).toISOString();
+      } else if (block.booking_id !== null)
         throw new AppError(409, "JOB_IN_PROGRESS", `Job #${block.booking_id} is running then. Finish that job first.`);
       else throw new AppError(409, "ALREADY_BLOCKED", event.cause === "leave" ? "This operator already has leave then." : "This machine is already in the workshop then.");
     }
-    if (from >= new Date(event.endsAt).toISOString()) throw new AppError(409, "ALREADY_BLOCKED", "There is nothing left to block in that time.");
+    if (Date.parse(from) >= untilMs) throw new AppError(409, "ALREADY_BLOCKED", "There is nothing left to block in that time.");
   }
   if (event.cause === "breakdown") {
     const [machine] = await rows<{ code: string; engine_hours: string }>(tx, sql`SELECT code, engine_hours FROM machine WHERE id = ${event.machineId}`);

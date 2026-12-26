@@ -19,6 +19,7 @@ export type ReviewRow = {
   serviceName: string; serviceNameHi: string | null; fieldLabel: string | null; machineCode: string;
   operatorName: string; operatorPhone: string; doneAt: string; about: "acres" | "stuck_time" | "other" | null; note: string | null;
   unit: "hour" | "acre"; rate: string;
+  minimumCharge: string;
   /** Acres of every part of the field, against the acres booked. */
   acresDone: string; acresBooked: string | null;
   /** Every part of the field is finished. */

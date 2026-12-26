@@ -29,7 +29,9 @@ async function finishedJobs(db: Db, id?: number): Promise<ReviewRow[]> {
                rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", fi.label AS "fieldLabel", m.code AS "machineCode",
                u.full_name AS "operatorName", u.phone AS "operatorPhone", to_json(jc.ended_at) #>> '{}' AS "doneAt",
                said.details->>'about' AS about, CASE WHEN said.id IS NULL THEN jc.farmer_dispute_note ELSE said.details->>'note' END AS note,
-               rs.billing_unit AS unit, b.quoted_rate::text AS rate, trim_scale(whole.acres)::text AS "acresDone", whole.complete,
+               rs.billing_unit AS unit, b.quoted_rate::text AS rate,
+               CASE WHEN EXISTS (SELECT 1 FROM booking next WHERE next.continues_booking_id = b.id AND next.status <> 'cancelled') THEN 0::numeric(10,2) ELSE b.minimum_charge END::text AS "minimumCharge",
+               trim_scale(whole.acres)::text AS "acresDone", whole.complete,
                trim_scale(CASE rs.billing_unit WHEN 'acre' THEN first.estimated_quantity ELSE fi.area_acres END)::text AS "acresBooked", ${liveBill} AS "invoiceId"
         FROM job_card jc JOIN booking b ON b.id = jc.booking_id JOIN part ON part.id = b.id JOIN whole ON whole.root = part.root
         JOIN booking first ON first.id = part.root JOIN rental_service rs ON rs.id = b.rental_service_id

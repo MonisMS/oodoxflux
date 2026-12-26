@@ -49,6 +49,7 @@ async function run(client, dir, table) {
   );
   const done = new Set((await client.query(`SELECT file FROM ${table}`)).rows.map((row) => row.file));
   const files = readdirSync(dir).filter((file) => file.endsWith(".sql")).sort();
+  const applied = [];
   for (const file of files) {
     if (done.has(file)) continue;
     for (const statement of splitSql(readFileSync(join(dir, file), "utf8"))) {
@@ -60,8 +61,10 @@ async function run(client, dir, table) {
       }
     }
     await client.query(`INSERT INTO ${table} (file) VALUES ($1)`, [file]);
+    applied.push(file);
     console.log("applied", file);
   }
+  return applied;
 }
 
 const migrate = (client) => run(client, "db/migrations", "schema_migration");
@@ -75,10 +78,21 @@ function demoPin() {
   return pin;
 }
 
+const DEMO_USER_PHONES = [
+  "9000000020", "9000000021", "9000000022", "9000000023", "9000000024",
+  "9000000030", "9000000031", "9000000032", "9000000033", "9000000034",
+  "9000000035", "9000000036", "9000000037", "9000000038", "9000000039",
+];
+
 async function seed(client) {
   const pin = demoPin();
-  await run(client, "db/seeds", "seed_applied");
-  if (pin) await client.query("UPDATE app_user SET password_hash = $1", [await bcrypt.hash(pin, 10)]);
+  const applied = await run(client, "db/seeds", "seed_applied");
+  if (pin && applied.includes("0004_demo_data.sql")) {
+    await client.query("UPDATE app_user SET password_hash = $1 WHERE phone = ANY($2::text[])", [
+      await bcrypt.hash(pin, 10),
+      DEMO_USER_PHONES,
+    ]);
+  }
 }
 
 async function reset(client) {

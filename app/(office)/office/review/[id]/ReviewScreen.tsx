@@ -71,8 +71,8 @@ const Card = ({ title, children }: { title: string; children: ReactNode }) => (
 const Labelled = ({ label, error, children }: { label: string; error?: string | undefined; children: ReactNode }) => (
   <label className="grid content-start gap-1.5 text-sm font-medium">{label}{children}{error && <span className="font-normal text-danger">{error}</span>}</label>
 );
-const recordOf = ({ job, unit, rate }: ReviewJob) => ({
-  unit, rate, meterStart: job.hourMeterStart!, meterEnd: job.hourMeterEnd!, acres: job.acres ?? "0", stuckMinutes: job.stuckMinutes ?? 0, stuckEngineOn: job.stuckEngineOn ?? true,
+const recordOf = ({ job, unit, rate, minimumCharge }: ReviewJob) => ({
+  unit, rate, minimumCharge, meterStart: job.hourMeterStart!, meterEnd: job.hourMeterEnd!, acres: job.acres ?? "0", stuckMinutes: job.stuckMinutes ?? 0, stuckEngineOn: job.stuckEngineOn ?? true,
 });
 
 function Proof({ data }: { data: ReviewJob }) {
@@ -87,7 +87,7 @@ function Proof({ data }: { data: ReviewJob }) {
     [t("jobs.farmer.meter"), `${job.hourMeterStart} → ${job.hourMeterEnd}`],
     [t("jobs.farmer.hours"), hours],
     [t("jobs.farmer.stuck"), job.stuckMinutes ? `${t("jobs.farmer.minutes", { n: job.stuckMinutes })}, ${job.stuckReason} (${t(job.stuckEngineOn ? "review.engineOn" : "review.engineOff")})` : t("jobs.finish.no")],
-    [t("review.amount"), `${cost.quantity} ${t(`khata.unit.${data.unit}`)} × ${rupees(data.rate)} = ${rupees(cost.amount)}`],
+    [t("review.amount"), `${cost.quantity} ${t(`khata.unit.${data.unit}`)} × ${rupees(data.rate)}${cost.minimumAdjustment > 0 ? ` + ${rupees(cost.minimumAdjustment)} (${t("review.minimum")})` : ""} = ${rupees(cost.amount)}`],
   ];
   return (
     <Card title={t("review.proof")}>

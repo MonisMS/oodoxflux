@@ -690,6 +690,7 @@
     "booked": "Acres booked",
     "fieldSize": "Saved field size",
     "amount": "Amount",
+    "minimum": "minimum charge",
     "engineOn": "engine on",
     "engineOff": "engine off",
     "parts": "This field was done in parts: {{acres}} acres in all",
