@@ -3,7 +3,8 @@ import pg from "pg";
 
 export const base = process.argv[2] ?? "http://localhost:3000";
 const url = new URL(process.env.DATABASE_URL);
-if (!["localhost", "127.0.0.1"].includes(url.hostname)) throw new Error("This test changes data: use a local database");
+// Online, only a throwaway copy whose name starts with "check_".
+if (!["localhost", "127.0.0.1"].includes(url.hostname) && !url.pathname.startsWith("/check_")) throw new Error("This test changes data: use a local database");
 export const db = new pg.Client({ connectionString: url.href });
 await db.connect();
 export const q = async (text, values) => (await db.query(text, values)).rows;

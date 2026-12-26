@@ -1,0 +1,90 @@
+import { z } from "zod";
+import { idSchema } from "./bookings";
+
+// Messages are keys in locales/.
+const amount = (max: number) =>
+  z
+    .union([z.string(), z.number()], { error: "khata.errors.amount" })
+    .transform(String)
+    .pipe(z.string().trim().regex(/^\d{1,8}(\.\d{1,2})?$/, { error: "khata.errors.amount" }))
+    .refine((value) => Number(value) > 0 && Number(value) <= max, { error: "khata.errors.amount" });
+/** Made once for each form that is opened, so a second tap or a resend is saved only once. */
+const key = z.uuid();
+
+export const invoiceSchema = z.object({
+  farmerId: idSchema,
+  jobCardIds: z.array(idSchema).min(1, { error: "khata.errors.jobs" }).max(50),
+});
+export const voidSchema = z.object({ reason: z.string().trim().min(3, { error: "khata.errors.reason" }).max(300, { error: "khata.errors.reason" }) });
+
+export const PAYMENT_METHODS = ["cash", "upi", "bank_transfer"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export const paymentSchema = z
+  .object({
+    farmerId: idSchema,
+    amount: amount(10_000_000),
+    method: z.enum(PAYMENT_METHODS, { error: "khata.errors.method" }),
+    /** Capitals without spaces, so one reference typed two ways is still the same. */
+    reference: z.string().transform((text) => text.replace(/\s/g, "").toUpperCase()).optional(),
+    key,
+  })
+  .refine((payment) => payment.method !== "upi" || /^[A-Z0-9]{6,35}$/.test(payment.reference ?? ""), { error: "khata.errors.reference", path: ["reference"] });
+export const fieldCashSchema = z.object({ amount: amount(200_000), key });
+export const khataSearchSchema = z.object({ search: z.string().trim().max(60).default("") });
+
+export type PaymentInput = z.infer<typeof paymentSchema>;
+export type FieldCashInput = z.infer<typeof fieldCashSchema>;
+
+/** One job card of a job. A job split by a breakdown has several. */
+export type BillPart = {
+  jobCardId: number | null;
+  bookingId: number;
+  serviceName: string;
+  serviceNameHi: string | null;
+  fieldLabel: string | null;
+  machineCode: string | null;
+  doneAt: string | null;
+  acres: string | null;
+  meterHours: string | null;
+  stuckMinutes: number | null;
+  unit: "hour" | "acre";
+  quantity: string | null;
+  rate: string;
+  amount: string | null;
+  /** agreed: can be billed. disputed: the office must settle it. waiting: the work or the farmer's yes is not there yet. */
+  state: "agreed" | "disputed" | "waiting";
+  /** Staff agreed for the farmer. */
+  agreedByOffice: boolean;
+  /** The live bill it is on. */
+  invoiceId: number | null;
+};
+/** Everything done under one booking, on however many machines. It goes on one bill. */
+export type BillJob = {
+  farmerId: number;
+  parts: BillPart[];
+  ready: boolean;
+  total: string;
+  /** Set when the acres done differ from the acres booked by more than 15%. */
+  acresWarning: { done: string; booked: string } | null;
+};
+export type KhataFarmer = {
+  id: number; name: string; phone: string; villageName: string; villageNameHi: string | null;
+  billed: string; paid: string; due: string; overdueSince: string | null;
+};
+export type CashWithOperator = { id: number; amount: string; collectedAt: string; operator: string; farmerId: number; farmerName: string };
+export type KhataList = { farmers: (KhataFarmer & { readyJobs: number })[]; cash: CashWithOperator[] };
+export type InvoiceLine = {
+  id: number; description: string; quantity: string; unit: "hour" | "acre" | "day" | "item"; rate: string; amount: string;
+  /** Null for tools and other lines that are not a machine job. */
+  job: { serviceName: string; serviceNameHi: string | null; fieldLabel: string | null; machineCode: string; doneAt: string; acres: string | null; meterStart: string; meterEnd: string; meterHours: string } | null;
+};
+export type Invoice = {
+  id: number; invoiceNo: string; issuedOn: string; dueOn: string; taxNote: string; voidReason: string | null;
+  total: string;
+  /** Payments go to the farmer's account and settle the oldest bill first. */
+  paid: string;
+  lines: InvoiceLine[];
+};
+export type KhataPayment = { id: number; amount: string; method: PaymentMethod; reference: string | null; receivedAt: string; receivedBy: string };
+export type FarmerKhata = { farmer: KhataFarmer; jobs: BillJob[]; invoices: Invoice[]; payments: KhataPayment[] };
+export type FieldCash = { id: number; amount: string; collectedAt: string; handedOver: boolean };

@@ -61,8 +61,8 @@ export async function daySchedule(db: Db, day: string) {
     LEFT JOIN farmer fa ON fa.id = b.farmer_id LEFT JOIN field fi ON fi.id = b.field_id
     LEFT JOIN village v ON v.id = coalesce(fi.village_id, fa.village_id)
     WHERE NOT s.is_cancelled AND s.starts_at < ${end} AND s.ends_at > ${start} ORDER BY s.starts_at`;
-  const shared = sql`s.id, s.kind, s.booking_id AS "bookingId", b.status, rs.name AS "serviceName", fa.full_name AS "farmerName",
-    v.name AS "villageName", to_json(s.starts_at) #>> '{}' AS "startsAt", to_json(s.ends_at) #>> '{}' AS "endsAt", s.note`;
+  const shared = sql`s.id, s.kind, s.booking_id AS "bookingId", b.status, rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", fa.full_name AS "farmerName",
+    v.name AS "villageName", v.name_hi AS "villageNameHi", to_json(s.starts_at) #>> '{}' AS "startsAt", to_json(s.ends_at) #>> '{}' AS "endsAt", s.note`;
   const machineBlocks = await rows(
     db,
     sql`SELECT ${shared}, s.machine_id AS "machineId", s.travel_minutes AS "travelMinutes" FROM machine_schedule s ${job}`,

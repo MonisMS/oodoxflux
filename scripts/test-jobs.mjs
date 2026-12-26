@@ -1,6 +1,6 @@
 // Checks an operator's job from start to the farmer's answer, through the real API.
 //   npm run test:jobs        with the app running on a LOCAL database. It adds rows: run npm run db:reset after it.
-// Lines in "quotes" come from the problem statement, scene "Stuck in the black soil".
+// Lines in "quotes" come from the problem statement.
 import pg from "pg";
 
 const base = process.argv[2] ?? "http://localhost:3000";
@@ -38,15 +38,17 @@ const is = (r, status, wanted) => r.status === status && code(r) === wanted;
 const same = (a, b) => Number(a) === Number(b);
 
 const [staff, operator, other] = [await login("9000000021"), await login("9000000031"), await login("9000000032")];
-const operatorId = Number((await one("SELECT id FROM app_user WHERE phone = '9000000031'")).id);
+const idOf = async (phone) => Number((await one("SELECT id FROM app_user WHERE phone = $1", [phone])).id);
+const [operatorId, otherId] = [await idOf("9000000031"), await idOf("9000000032")];
 const services = Object.fromEntries((await q("SELECT id, code FROM rental_service")).map((r) => [r.code, r.id]));
 
 // Each job gets its own far-away day, so jobs do not get in each other's way.
 let days = 45;
 const nextDay = () => new Date(Date.now() + 5.5 * 3_600_000 + days++ * 86_400_000).toISOString().slice(0, 10);
 const used = [];
-/** Staff book a job for our operator. */
-async function newJob({ service = "tractor_rotavator", machine = "TR-02", hours = 5, more = {} } = {}) {
+/** Staff book a job for our operator. Work left open by an earlier test is closed first, unless `keepOpen`. */
+async function newJob({ service = "tractor_rotavator", machine = "TR-02", hours = 5, by = operatorId, keepOpen = false, more = {} } = {}) {
+  if (!keepOpen) await q("UPDATE job_card SET ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
   const day = nextDay();
   const farmer = await one(
     `SELECT f.id AS "farmerId", fi.id AS "fieldId" FROM farmer f JOIN field fi ON fi.farmer_id = f.id JOIN village v ON v.id = fi.village_id
@@ -58,7 +60,7 @@ async function newJob({ service = "tractor_rotavator", machine = "TR-02", hours 
   const m = await one("SELECT id, engine_hours::float8 AS meter FROM machine WHERE code = $1", [machine]);
   const made = await send(staff, "POST", "/api/bookings", {
     farmerId: Number(farmer.farmerId), fieldId: Number(farmer.fieldId), serviceId: services[service], crop: "wheat", preferredDate: day, estimatedQuantity: hours,
-    slot: { startsAt: `${day}T09:00:00+05:30`, hours, machineIds: [m.id], operatorId }, ...more,
+    slot: { startsAt: `${day}T09:00:00+05:30`, hours, machineIds: [m.id], operatorId: by }, ...more,
   });
   if (made.status !== 200) throw new Error(`Could not book a job: ${JSON.stringify(made.data)}`);
   return { id: made.data.id, day, machineId: m.id, machine, meter: m.meter };
@@ -242,6 +244,106 @@ const finished = async (hours, more, options) => {
   const job = await finished(5, {}, { machine: "TR-03" }); // TR-02 is due for service by now
   const quick = await act(job, "dispute", { about: "stuck_time" });
   check("acres or stuck time can be disputed without typing", quick.status === 200 && quick.data.dispute.about === "stuck_time" && quick.data.dispute.note === null, quick.data);
+}
+// ---------- "one machine must never be promised to two farmers at the same time" ----------
+/** Moves a booked job so that its work began some hours ago. Clears the calendar around it. */
+const moveTo = async (job, hoursAgo) => {
+  for (const table of ["machine_schedule", "operator_schedule"]) {
+    await q(`UPDATE ${table} SET is_cancelled = true WHERE NOT is_cancelled AND booking_id IS DISTINCT FROM $1 AND starts_at BETWEEN now() - interval '7 days' AND now() + interval '7 days'`, [job.id]);
+    await q(`UPDATE ${table} SET starts_at = now() - $2 * interval '1 hour', ends_at = now() - $2 * interval '1 hour' + (ends_at - starts_at) WHERE booking_id = $1 AND NOT is_cancelled`, [job.id, hoursAgo]);
+  }
+};
+const start = (job, as = operator, meter = job.meter) => act(job, "start", { hourMeterStart: meter }, as);
+{
+  const first = await started({ machine: "TR-03" });
+  const second = await newJob({ machine: "TR-04", keepOpen: true });
+  check("an operator cannot run two jobs at once", first.start.status === 200 && is(await start(second), 409, "FINISH_OTHER_JOB"), (await get(second)).data);
+  const third = await newJob({ machine: "TR-03", by: otherId, keepOpen: true });
+  check("a machine cannot work on two fields at once", is(await start(third, other), 409, "MACHINE_ON_OTHER_JOB"), (await get(third, other)).data);
+  await act(first, "photos", photo());
+  await act(first, "finish", work(first, 2));
+  check("the next job starts once the first is finished", (await start(second)).status === 200);
+}
+// ---------- "The bill should follow from what was recorded" ----------
+{
+  const first = await finished(5, {}, { machine: "TR-04" });
+  const second = await newJob({ machine: "TR-04" });
+  const overlap = await start(second, operator, first.meter + 2);
+  check("hours already recorded for one farmer cannot be recorded for the next", is(overlap, 400, "METER_ALREADY_USED") && fields(overlap).includes("hourMeterStart"), overlap.data);
+  check("the next job starts where the last one ended", (await start(second, operator, first.meter + 5)).status === 200);
+}
+{
+  const job = await ready({ machine: "TR-04" });
+  const still = await act(job, "finish", work(job, 0));
+  check("a finished field needs a meter that moved", is(still, 400, "METER_NOT_MOVED") && fields(still).includes("hourMeterEnd"), still.data);
+}
+// ---------- "nobody knows where the diesel went" ----------
+{
+  const job = await started({ machine: "TR-05" });
+  const fill = { litres: 20, amount: 1900 };
+  const slip = await act(job, "fuel", { ...fill, hourMeter: job.meter + 5000 });
+  check("a diesel fill far above the machine's meter is refused", is(slip, 400, "METER_TOO_HIGH") && fields(slip).includes("hourMeter"), slip.data);
+  await act(job, "photos", photo());
+  await act(job, "finish", work(job, 3));
+  check("a fill after the work still goes to the machine and the job", (await act(job, "fuel", { ...fill, hourMeter: job.meter + 3 })).data?.fuel?.length === 1);
+}
+// ---------- "Staff should see ... which machine and operator is free and when" ----------
+{
+  const job = await newJob({ machine: "TR-05", hours: 6 });
+  await moveTo(job, 2);
+  await start(job);
+  await act(job, "photos", photo());
+  await q("UPDATE job_card SET started_at = now() - interval '1 hour' WHERE booking_id = $1", [job.id]);
+  const done = await act(job, "finish", work(job, 1));
+  const busy = async (table) => (await one(`SELECT count(*)::int AS n FROM ${table} WHERE booking_id = $1 AND NOT is_cancelled AND ends_at > now() + interval '1 minute'`, [job.id])).n;
+  check("finishing early frees the machine and the operator", done.status === 200 && (await busy("machine_schedule")) === 0 && (await busy("operator_schedule")) === 0, [done.data, await busy("machine_schedule"), await busy("operator_schedule")]);
+  check("the finished job can still be opened and agreed", (await act(job, "agree")).data?.stage === "agreed");
+}
+// ---------- "get forgotten" ----------
+{
+  const job = await newJob({ machine: "TR-06" });
+  await moveTo(job, 30);
+  const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+  const list = await send(operator, "GET", `/api/jobs?date=${today}`);
+  check("yesterday's job that was never started stays on the list", Boolean(list.data?.jobs?.some((j) => j.id === job.id)), list.data);
+}
+// ---------- Test 6: "one of Dharti's harvesters stops mid-field with a snapped belt" ----------
+{
+  await q("UPDATE machine SET last_service_engine_hours = engine_hours WHERE code LIKE 'CH-%'");
+  const job = await newJob({ service: "combine_harvester", machine: "CH-02", hours: 5, more: { estimatedQuantity: 10 } });
+  await moveTo(job, 1);
+  await start(job);
+  const { data: open } = await get(job);
+  const stop = await send(operator, "POST", `/api/jobs/${open.cardId}/breakdown`, { machineId: job.machineId, meterEnd: job.meter + 1, acresDone: 4, note: "The belt snapped" });
+  check("the harvester stops after 4 acres and 6 are left", stop.status === 200 && stop.data.acresLeft === 6 && stop.data.next !== null, stop.data);
+  check("the farmer cannot agree before there is a photo", is(await act(job, "agree"), 409, "PHOTO_NEEDED"));
+  await act(job, "photos", photo());
+  check("then the farmer agrees to the 4 acres", (await act(job, "agree")).data?.stage === "agreed");
+  const waiting = await newJob({ service: "combine_harvester", machine: "CH-01", hours: 1, more: { estimatedQuantity: 1 } });
+  await q("UPDATE machine SET status = 'under_repair' WHERE code = 'CH-01'");
+  check("a broken machine cannot start the next farmer's job", is(await start(waiting), 409, "MACHINE_BROKEN"), (await get(waiting)).data);
+  await q("UPDATE machine SET status = 'available' WHERE code = 'CH-01'");
+  await q("UPDATE job_card SET ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
+
+  const next = { id: stop.data.nextBookingId };
+  const { phone } = await one("SELECT u.phone FROM operator_schedule os JOIN app_user u ON u.id = os.operator_id WHERE os.booking_id = $1 AND NOT os.is_cancelled", [next.id]);
+  const driver = await login(phone);
+  const meter = Number((await get(next, driver)).data.machineMeter);
+  await start(next, driver, meter);
+  await act(next, "photos", photo(), driver);
+  await act(next, "finish", { hourMeterEnd: meter + 3, acres: 6 }, driver);
+  await act(next, "agree", {}, driver);
+  const parts = [await billable(job), await billable(next)];
+  check("test 6: the 4 and 6 acres come to 20,000 rupees", same(parts[0]?.billable_amount, 8000) && same(parts[1]?.billable_amount, 12000), parts);
+}
+{
+  // The tractor pulls a rotavator. If only the rotavator is broken, the job cannot start either.
+  const job = await newJob({ machine: "TR-06" });
+  const { id: tool } = await one("SELECT m.id FROM machine_schedule ms JOIN machine m ON m.id = ms.machine_id JOIN machine_type t ON t.id = m.machine_type_id WHERE ms.booking_id = $1 AND NOT t.has_engine", [job.id]);
+  await q("UPDATE machine SET status = 'under_repair' WHERE id = $1", [tool]);
+  check("nor can a job whose rotavator is broken", is(await start(job), 409, "MACHINE_BROKEN"));
+  await q("UPDATE machine SET status = 'available' WHERE id = $1", [tool]);
+  check("after the repair it starts", (await start(job)).status === 200);
 }
 
 await db.end();
