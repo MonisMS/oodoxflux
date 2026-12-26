@@ -51,7 +51,7 @@ export async function placeInSlot(
         WHERE r.cause = 'rain' AND rv.village_id = ${job.villageId} AND coalesce(r.ended_at, r.ends_at) > r.starts_at
           AND r.starts_at < ${end.toISOString()}::timestamptz AND coalesce(r.ended_at, r.ends_at) > ${start.toISOString()}::timestamptz`,
   );
-  if (wet) throw new AppError(409, "TOO_WET", "This village is marked too wet then. Choose a later time, or open it again on the Re-plan screen.");
+  if (wet) throw new AppError(409, "TOO_WET", "The soil in this village is marked wet at that time. Choose a later time, or open it again on the Re-plan screen.");
   if (job.serviceCode === "seed_drill" && job.crop === "soybean") {
     const mm = await rainTotal(tx, job.villageId, indiaDay(start));
     if (mm < SOWING_RAIN_MM)

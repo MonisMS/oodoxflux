@@ -50,7 +50,6 @@ export function MachinesScreen() {
   // The next service first, counting the hours already booked.
   const engines = (data?.machines.filter((machine) => machine.interval !== null) ?? []).sort((a, b) => freeHours(a) - freeHours(b));
   const low = data?.parts.filter((part) => part.low).length ?? 0;
-  const others = data?.machines.filter((machine) => machine.interval === null) ?? [];
   return (
     <div className="grid gap-8">
       <PageHeader title={t("machines.title")} note={t("machines.intro")} />
@@ -82,7 +81,6 @@ export function MachinesScreen() {
                 <tbody>{page.map((machine) => <Engine key={machine.id} machine={machine} parts={data.parts} />)}</tbody>
               </table>
             )}</Paged>
-            <p className="mt-3 text-sm text-muted">{t("machines.noEngine")} {others.map((machine) => machine.code).sort().join(", ")}</p>
           </Section></div>}
           {tab === "parts" && <PartsSection board={data} />}
         </>

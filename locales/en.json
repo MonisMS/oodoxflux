@@ -184,7 +184,7 @@
     "NOT_ENOUGH_PARTS": "There are not that many of this part in the store.",
     "SERVICE_SAVED": "A service at this reading is already saved.",
     "PART_EXISTS": "A part with this number is already saved.",
-    "SLOT_NOT_FREE": "That machine or operator is not free at this time. Choose another time.",
+    "SLOT_NOT_FREE": "That machine or operator is unavailable at this time. Choose another time.",
     "NOT_BROKEN": "That machine is not under repair.",
     "PRICE_PLANNED": "A price already starts on that day or later. Remove it, or choose a later day.",
     "PRICE_STARTED": "This price has already started. Set a new price instead.",
@@ -238,7 +238,7 @@
     "SERVICE_DUE": "That machine needs its service first. Choose another machine.",
     "TIME_CHANGED": "This time has changed again. Open the page once more.",
     "TOOLS_ARE_LENT": "Tools are handed out from the Tools screen.",
-    "TOO_WET": "This village is too wet then. Choose a later time.",
+    "TOO_WET": "The soil in this village is wet at that time. Choose a later time.",
     "TRY_AGAIN": "Someone else changed this at the same moment. Try again.",
     "USE_RESCHEDULE": "This booking already has a time. Move it instead.",
     "WAITING_FOR_RAIN": "Soybean sowing waits until 100 mm of rain. This village has not reached it yet. The booking will stay in the queue.",
@@ -422,7 +422,7 @@
   },
   "rain": {
     "intro": "Track rainfall since 1 June for each village. Soybean sowing waits until a village reaches 100 mm.",
-    "tooWetLink": "Field too wet today? Open Re-plan.",
+    "tooWetLink": "Wet soil today? Open Re-plan.",
     "logTitle": "Enter rainfall",
     "date": "Date",
     "mm": "Rainfall (mm)",
@@ -466,7 +466,7 @@
       "get": "Get a time",
       "miss": "Miss out",
       "days": "Sowing days:",
-      "wetDay": "Fields are too wet on the day of the rain, so work starts the day after.",
+      "wetDay": "The soil is wet on the day of the rain, so work starts the day after.",
       "around": "Farmers are planned in queue order, around everything already booked.",
       "everyone": "Everyone gets a time. Nothing more is needed.",
       "choices": "What would help?",
@@ -578,9 +578,9 @@
     "title": "Your bookings and bills",
     "newTime": "New time for your booking",
     "why": {
-      "rain": "The field is too wet.",
+      "rain": "The soil is wet.",
       "breakdown": "The machine broke down.",
-      "leave": "The operator is away."
+      "leave": "The operator is unavailable."
     },
     "before": "Before",
     "now": "New time",
@@ -656,13 +656,13 @@
     "title": "Re-plan",
     "intro": "Rain, a breakdown or leave? See new times first. Nothing changes until you approve.",
     "cause": {
-      "rain": "Too wet",
-      "breakdown": "Machine broke down",
-      "leave": "Operator away"
+      "rain": "Wet soil",
+      "breakdown": "Machine breakdown",
+      "leave": "Operator unavailable"
     },
-    "villages": "Which villages are too wet?",
+    "villages": "Which villages have wet soil?",
     "machine": "Which machine?",
-    "operator": "Who is away?",
+    "operator": "Which operator is unavailable?",
     "choose": "Choose",
     "from": "From",
     "to": "Until",
@@ -690,7 +690,7 @@
     "noRecent": "No re-plans yet.",
     "open": "Still blocked",
     "end": {
-      "rain": "Dry now, open again",
+      "rain": "Soil is dry, open again",
       "breakdown": "Repaired, open again",
       "leave": "Back now, open again"
     },
@@ -752,7 +752,7 @@
       "acresDone": "Enter 0 or more, and less than the whole field.",
       "note": "Say what went wrong."
     },
-    "broken": "Broken in the field",
+    "broken": "Field breakdowns",
     "rest": "Rest of the field",
     "waiting": "waiting in the queue",
     "later_one": "{{count}} later job needs another machine",
@@ -1522,7 +1522,6 @@
     "broken": "Under repair",
     "service": "Service by engine hours",
     "serviceHelp": "A machine past its service cannot be booked until the service is done.",
-    "noEngine": "No engine, so no service by hours:",
     "note": "What was done?",
     "labour": "Labour in rupees",
     "part": "Part used",
