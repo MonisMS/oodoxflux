@@ -79,6 +79,10 @@ export type Job = JobSummary & {
   stuckEngineOn: boolean | null;
   agreedAt: string | null;
   dispute: { about: (typeof DISPUTE_ABOUT)[number] | null; note: string | null } | null;
+  /** Set once the office has checked the job. `changed` is false when the record was kept as it was. */
+  settled: { reason: string; changed: boolean } | null;
+  /** Set when staff agreed for the farmer. */
+  agreedBy: { name: string; reason: string } | null;
   fuel: { id: number; litres: string; amount: string; hourMeter: string }[];
   photos: { id: number; url: string }[];
 };

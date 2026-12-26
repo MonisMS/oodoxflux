@@ -100,6 +100,8 @@ function JobsToBill({ farmerId, jobs }: { farmerId: number; jobs: BillJob[] }) {
                       ) : (
                         <span className="block text-sm font-medium text-gold-700">{t(`khata.state.${part.state}`)}</span>
                       )}
+                      {part.agreedByOffice && <span className="block text-sm text-gold-700">{t("review.officeSaidYes")}</span>}
+                      {part.doneAt && <Link href={`/office/review/${part.bookingId}`} className="text-sm font-medium text-brand-700 underline">{t("review.open")}</Link>}
                     </span>
                     {part.amount && <strong>{rupees(part.amount)}</strong>}
                   </span>

@@ -4,6 +4,7 @@ import { ArrowLeft, Camera, Phone } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { JobPhotos } from "@/components/JobPhotos";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { jobDisputeSchema, jobFinishSchema, jobFuelSchema, jobStartSchema, type Job, type JobDispute } from "@/shared/schemas/jobs";
@@ -79,34 +80,13 @@ function StartForm({ job }: { job: Job }) {
   );
 }
 
-function PhotoList({ job }: { job: Job }) {
-  const { t } = useTranslation();
-  const [missing, setMissing] = useState<number[]>([]);
-  if (job.photos.length === 0) return null;
-  return (
-    <ul className="grid grid-cols-3 gap-2">
-      {job.photos.map((photo, index) => (
-        <li key={photo.id}>
-          {missing.includes(photo.id) ? (
-            <p className="grid aspect-square place-items-center rounded-xl border border-line p-2 text-center text-sm text-muted">{t("jobs.photo.missing")}</p>
-          ) : (
-          /* Private photos come from our own API, so next/image cannot fetch them. */
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={photo.url} onError={() => setMissing((ids) => [...ids, photo.id])} alt={t("jobs.photo.alt", { n: index + 1 })} className="aspect-square w-full rounded-xl border border-line object-cover" />
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function Photos({ job }: { job: Job }) {
   const { t } = useTranslation();
   const { busy, problem, run } = useJobAction(job.id);
   return (
     <Panel title={t("jobs.photo.title")}>
       {job.photos.length === 0 && <p className="text-lg">{t("jobs.photo.help")}</p>}
-      <PhotoList job={job} />
+      <JobPhotos photos={job.photos} />
       <Problem text={problem} />
       <label className={`${ui.secondary} min-h-16 cursor-pointer border-2 border-brand-600 text-xl has-disabled:opacity-60 has-focus-visible:outline-3 has-focus-visible:outline-brand-600`}>
         <Camera aria-hidden className="size-6" /> {t(busy ? "jobs.photo.saving" : "jobs.photo.add")}
@@ -154,7 +134,7 @@ function FinishForm({ job }: { job: Job }) {
             <div className="grid gap-2">
               <Field name="stuckReason" label={t("jobs.finish.reason")} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={300} error={errorOf("stuckReason")} />
               <div className="flex flex-wrap gap-2">
-                {(t("jobs.finish.reasons", { returnObjects: true }) as string[]).map((text) => (
+                {Object.values(t("jobs.finish.reasons", { returnObjects: true }) as Record<string, string>).map((text) => (
                   <button key={text} type="button" className={ui.secondary} onClick={() => setReason(text)}>
                     {text}
                   </button>
@@ -199,9 +179,10 @@ function FarmerPanel({ job }: { job: Job }) {
           </div>
         ))}
       </dl>
-      <PhotoList job={job} />
-      {job.stage === "agreed" && <p className="rounded-xl bg-brand-100 p-4 text-lg font-semibold text-brand-800">{t("jobs.farmer.agreed")}</p>}
+      <JobPhotos photos={job.photos} />
+      {job.stage === "agreed" && <p className="rounded-xl bg-brand-100 p-4 text-lg font-semibold text-brand-800">{t(job.agreedBy ? "review.byOffice" : "jobs.farmer.agreed", job.agreedBy ?? {})}</p>}
       {job.stage === "disputed" && <p className="rounded-xl bg-danger-50 p-4 text-lg font-semibold text-danger">{t("jobs.farmer.disputed")}</p>}
+      {job.stage === "finished" && job.settled && <p className="rounded-xl bg-gold-50 p-4 text-lg text-gold-700">{t(job.settled.changed ? "review.toldChanged" : "review.toldKept", { reason: job.settled.reason })}</p>}
       {job.stage === "finished" && job.photos.length > 0 && !wrong && (
         <>
           <p className="text-xl font-semibold">{t("jobs.farmer.question", { name: job.farmerName })}</p>

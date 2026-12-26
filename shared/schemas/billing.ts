@@ -53,6 +53,8 @@ export type BillPart = {
   amount: string | null;
   /** agreed: can be billed. disputed: the office must settle it. waiting: the work or the farmer's yes is not there yet. */
   state: "agreed" | "disputed" | "waiting";
+  /** Staff agreed for the farmer. */
+  agreedByOffice: boolean;
   /** The live bill it is on. */
   invoiceId: number | null;
 };
