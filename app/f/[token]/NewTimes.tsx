@@ -40,10 +40,13 @@ export function NewTimes({ token, times }: { token: string; times: NewTime[] }) 
           <p className="mt-3 text-muted">{t("link.before")}: <s><When at={time.oldStartsAt} /></s></p>
           {time.answer !== "another_time" && <p className="mt-1 text-xl font-bold text-brand-700">{t("link.now")}: <When at={time.newStartsAt} /></p>}
           {time.answer === "waiting" ? (
-            <div className="mt-5 grid sm:grid-cols-2 gap-3">
+            <>
+            <p className="saved-only mt-4 font-medium">{t("saved.answer")}</p>
+            <div className="live-only mt-5 grid sm:grid-cols-2 gap-3">
               <button type="button" className={`${ui.primary} min-h-14 text-lg`} disabled={busy} onClick={() => send(time.id, "accepted")}>{t("link.ok")}</button>
               <button type="button" className={`${ui.secondary} min-h-14 text-lg`} disabled={busy} onClick={() => send(time.id, "another_time")}>{t("link.other")}</button>
             </div>
+            </>
           ) : (
             <p role="status" className="mt-4 rounded-xl bg-brand-50 p-3 font-medium">{t(time.answer === "accepted" ? "link.saidOk" : "link.saidOther")}</p>
           )}

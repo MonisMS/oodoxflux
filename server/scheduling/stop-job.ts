@@ -1,6 +1,7 @@
 import "server-only";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
+import { bookingDetails } from "../messages/details";
 import { queueMessage } from "../messages";
 import { dateText, timeText } from "@/shared/dates";
 import type { StopJob, StopJobResult } from "@/shared/schemas/jobs";
@@ -143,6 +144,7 @@ export async function stopJob(tx: Tx, jobCardId: number, input: StopJob, user: U
         operator_phone: operator?.phone ?? "",
       }),
     }),
+    details: await bookingDetails(tx, next!.id, ["operator"]),
   });
   await audit(tx, user, "job.stopped_by_breakdown", "job_card", jobCardId, { ...input, acresLeft: left, nextBookingId: next!.id, placed, ...(ago >= 60 && { minutesLate: Math.round(ago / 60) }) });
   return (await stopResult(tx, jobCardId))!;

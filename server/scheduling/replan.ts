@@ -1,6 +1,7 @@
 import "server-only";
 import { rows, sql, withTransaction, type Db, type Tx } from "../db";
 import { AppError, toAppError } from "../errors";
+import { bookingDetails } from "../messages/details";
 import { queueMessage, queueMessageToPhone } from "../messages";
 import { dateText, fromIndia, indiaDay, indiaHour, timeText } from "@/shared/dates";
 import type { Answer, NewTime, ReplanApply, ReplanEvent, ReplanJob, ReplanReason, ReplanResult } from "@/shared/schemas/replan";
@@ -338,6 +339,7 @@ export async function applyReplan(tx: Tx, input: ReplanApply, actor: Actor): Pro
           ...(newStart ? { new_time: when(newStart) } : {}),
         };
       },
+      details: await bookingDetails(tx, job.id),
     });
   }
   const stillAffected = new Set(affected.map((job) => job.id));

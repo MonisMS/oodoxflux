@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BillSheet } from "@/components/BillSheet";
+import { SavedCopy } from "@/components/SavedCopy";
 import { billToPrint } from "@/server/billing";
 import { upiAccount } from "@/server/billing/upi";
 import { getDb } from "@/server/db";
@@ -17,5 +18,12 @@ export default async function FarmerBillPage({ params }: PageProps<"/f/[token]/b
   const farmer = await readFarmerLink(db, token);
   const found = farmer && (await billToPrint(db, Number(id), farmer.id));
   if (!found) notFound();
-  return <BillSheet {...found} upi={upiAccount()} back={`/f/${token}`} />;
+  return (
+    <>
+      <div className="mx-auto max-w-3xl px-4 pt-4 print:hidden">
+        <SavedCopy madeAt={new Date().getTime()} paths={[`/f/${token}/bill/${Number(id)}`]} />
+      </div>
+      <BillSheet {...found} upi={upiAccount()} back={`/f/${token}`} />
+    </>
+  );
 }
