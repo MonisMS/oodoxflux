@@ -2,6 +2,7 @@ import "server-only";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { audit, type Actor } from "../scheduling/bookings";
+import { isEstimate } from "./auto";
 import { SOWING_RAIN_MM, type rainTotal as _rainTotal } from "./index";
 import { indiaDay } from "@/shared/dates";
 import type { RainfallLogItem, RainEntryInput, VillageRainSummary } from "@/shared/schemas/rain";
@@ -29,12 +30,14 @@ export async function listVillageRain(db: Db, asOfDay: string): Promise<VillageR
     readyForSowing: boolean;
     lastRainedOn: string | null;
     lastMm: number | null;
+    estimatedMm: number;
   }>(
     db,
     sql`SELECT v.id AS "villageId", v.name AS "villageName", v.name_hi AS "villageNameHi",
                d.name AS "districtName", v.latitude::float8 AS latitude, v.longitude::float8 AS longitude,
                round(coalesce(sum(r.mm), 0), 1)::float8 AS "totalMm",
                (coalesce(sum(r.mm), 0) >= ${SOWING_RAIN_MM}) AS "readyForSowing",
+               round(coalesce(sum(r.mm) FILTER (WHERE ${isEstimate}), 0), 1)::float8 AS "estimatedMm",
                last_r."lastRainedOn",
                last_r."lastMm"
         FROM village v
@@ -62,7 +65,7 @@ export async function listRecentRainfall(db: Db): Promise<RainfallLogItem[]> {
   return typedRows<RainfallLogItem>(
     db,
     sql`SELECT r.village_id AS "villageId", v.name AS "villageName", v.name_hi AS "villageNameHi",
-               r.rained_on::text AS "rainedOn", r.mm::float8 AS mm
+               r.rained_on::text AS "rainedOn", r.mm::float8 AS mm, ${isEstimate} AS estimate
         FROM rainfall r
         JOIN village v ON v.id = r.village_id
         ORDER BY r.rained_on DESC, v.name ASC

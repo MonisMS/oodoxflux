@@ -51,9 +51,9 @@ export const listJobs = (db: Db, operatorId: number, day: string) =>
         ORDER BY slot.starts_at`,
   );
 
-/** One job. For an operator, someone else's job is "not found". */
-export async function getJob(db: Db, id: number, user: User): Promise<Job> {
-  const mine = user.role === "operator" ? sql`${worker} = ${user.id}` : sql`true`;
+/** One job. For an operator or a farmer, someone else's job is "not found". */
+export async function getJob(db: Db, id: number, user: Who): Promise<Job> {
+  const mine = "farmerId" in user ? sql`b.farmer_id = ${user.farmerId}` : user.role === "operator" ? sql`${worker} = ${user.id}` : sql`true`;
   const [job] = await rows<Omit<Job, "fuel" | "photos">>(
     db,
     sql`SELECT ${summary}, jc.id AS "cardId", jc.hour_meter_start::text AS "hourMeterStart", jc.hour_meter_end::text AS "hourMeterEnd",
@@ -86,10 +86,14 @@ export async function getJob(db: Db, id: number, user: User): Promise<Job> {
 }
 
 /** Locks the job, so two taps run one after the other, then reads it. */
-export async function lockJob(tx: Tx, id: number, user: User): Promise<Job> {
+export async function lockJob(tx: Tx, id: number, user: Who): Promise<Job> {
   await tx.execute(sql`SELECT 1 FROM booking WHERE id = ${id} FOR UPDATE`);
   return getJob(tx, id, user);
 }
+
+/** Who acts on a job: a login, or the farmer on their own private link. */
+export type Who = User | { farmerId: number };
+const actorOf = (who: Who) => ({ id: "farmerId" in who ? null : who.id });
 
 const past = (job: Job, ...stages: JobStage[]) => stages.includes(job.stage);
 function mustBeStarted(job: Job) {
@@ -199,7 +203,7 @@ export async function addPhoto(tx: Tx, id: number, path: string, user: User): Pr
   return getJob(tx, id, user);
 }
 
-export async function photoPath(db: Db, id: number, photoId: number, user: User): Promise<string> {
+export async function photoPath(db: Db, id: number, photoId: number, user: Who): Promise<string> {
   await getJob(db, id, user);
   const [photo] = await rows<{ path: string }>(
     db,
@@ -254,32 +258,32 @@ export function mustBeFinished(job: Job) {
 }
 
 /** The yes itself, from the farmer or from staff for them. A harvest is then offered a straw reaper. */
-export async function confirmWork(tx: Tx, job: Job, user: User, how: { on: "operator_phone" | "office"; reason?: string }): Promise<Job> {
+export async function confirmWork(tx: Tx, job: Job, user: Who, how: { on: "operator_phone" | "farmer_phone" | "office"; reason?: string }): Promise<Job> {
   // A job stopped by a breakdown ends before its photo is taken.
   if (job.photos.length === 0) throw new AppError(409, "PHOTO_NEEDED", "Add a photo of the finished field first.");
   await tx.execute(sql`UPDATE job_card SET farmer_confirmed_at = now() WHERE booking_id = ${job.id}`);
-  await audit(tx, user, "job.agreed", "booking", job.id, how);
-  await createStrawReaperRequest(tx, job.id, user);
+  await audit(tx, actorOf(user), "job.agreed", "booking", job.id, how);
+  await createStrawReaperRequest(tx, job.id, actorOf(user));
   return getJob(tx, job.id, user);
 }
 
-/** The farmer agrees on the operator's phone. From here the job can be billed. */
-export async function agreeJob(tx: Tx, id: number, user: User): Promise<Job> {
+/** The farmer agrees on the operator's phone, or on their own. From here the job can be billed. */
+export async function agreeJob(tx: Tx, id: number, user: Who): Promise<Job> {
   const job = await lockJob(tx, id, user);
   mustBeFinished(job);
   if (job.stage === "agreed") return job;
   if (job.stage === "disputed") throw new AppError(409, "JOB_DISPUTED", "The farmer disputed this job. The office will settle it.");
-  return confirmWork(tx, job, user, { on: "operator_phone" });
+  return confirmWork(tx, job, user, { on: "farmerId" in user ? "farmer_phone" : "operator_phone" });
 }
 
 /** The farmer does not agree. The record stays as it is, and the office settles it before any bill. */
-export async function disputeJob(tx: Tx, id: number, input: JobDispute, user: User): Promise<Job> {
+export async function disputeJob(tx: Tx, id: number, input: JobDispute, user: Who): Promise<Job> {
   const job = await lockJob(tx, id, user);
   mustBeFinished(job);
   mustNotBeAgreed(job);
   if (job.stage === "disputed") return job;
   const note = input.note || null;
   await tx.execute(sql`UPDATE job_card SET farmer_disputed_at = now(), farmer_dispute_note = ${note ?? input.about} WHERE booking_id = ${id}`);
-  await audit(tx, user, "job.disputed", "booking", id, { about: input.about, note });
+  await audit(tx, actorOf(user), "job.disputed", "booking", id, { about: input.about, note });
   return getJob(tx, id, user);
 }

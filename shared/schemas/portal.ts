@@ -58,3 +58,32 @@ export interface FarmerPortalData {
   invoices: PortalInvoice[];
   payments: PortalPayment[];
 }
+
+/** A finished job as its farmer sees it, to say yes or no to. */
+export interface FarmerJob {
+  id: number;
+  serviceName: string;
+  serviceNameHi: string | null;
+  fieldLabel: string | null;
+  machineCode: string;
+  startsAt: string;
+  acres: string;
+  hourMeterStart: string;
+  hourMeterEnd: string;
+  stuckMinutes: number;
+  stuckReason: string | null;
+  /** They said something is wrong, and the office is checking. */
+  disputed: boolean;
+  settled: { reason: string; changed: boolean } | null;
+  photos: { id: number; url: string }[];
+}
+
+/** For the farmer's form that asks for a machine. */
+export interface AskOptions {
+  services: { id: number; name: string; nameHi: string; isTakeHome: boolean }[];
+  fields: { id: number; label: string; acres: string }[];
+  /** Asked before, and not booked yet. */
+  open: { id: number; name: string; nameHi: string; day: string }[];
+  today: string;
+  last: string;
+}

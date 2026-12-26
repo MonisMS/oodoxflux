@@ -192,6 +192,9 @@ const farmerRow = sql`SELECT f.id, f.full_name AS name, f.phone, v.name AS "vill
     ) bill WHERE so_far > fb.total_paid AND due_on < (now() AT TIME ZONE 'Asia/Kolkata')::date
   ) late ON true`;
 
+/** Everyone who owes money, for the Excel file. */
+export const farmersWhoOwe = (db: Db) => rows<KhataFarmer>(db, sql`${farmerRow} WHERE fb.balance_due > 0 ORDER BY fb.balance_due DESC, f.full_name`);
+
 /** Farmers who owe money or have a job to bill, or who match the search. */
 export async function khataList(db: Db, search: string): Promise<KhataList> {
   const ready = new Map<number, number>();

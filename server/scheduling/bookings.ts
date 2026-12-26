@@ -14,7 +14,8 @@ export interface Actor {
 }
 export const WORK_DAY = { start: 6, end: 20 }; // ASSUMPTION: 6 am to 8 pm
 
-export async function audit(tx: Tx, actor: Actor, action: string, entity: string, id: number, details: object) {
+/** `actor.id` is null when a farmer did it from their own link. */
+export async function audit(tx: Tx, actor: { id: number | null }, action: string, entity: string, id: number, details: object) {
   await tx.execute(sql`INSERT INTO audit_log (actor_id, action, entity, entity_id, details)
     VALUES (${actor.id}, ${action}, ${entity}, ${id}, ${JSON.stringify(details)}::jsonb)`);
 }

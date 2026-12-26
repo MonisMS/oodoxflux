@@ -43,6 +43,10 @@ export const jobDisputeSchema = z
   })
   .refine((dispute) => dispute.about !== "other" || dispute.note, { error: "jobs.errors.note", path: ["note"] });
 
+/** The farmer's answer on their own phone. A no says what is wrong. */
+export const jobAnswerSchema = z.object({ agree: z.boolean(), dispute: jobDisputeSchema.optional() })
+  .refine((answer) => answer.agree === (answer.dispute === undefined), { error: "jobs.errors.about", path: ["dispute"] });
+
 export type JobFuel = z.infer<typeof jobFuelSchema>;
 export type JobFinish = z.infer<typeof jobFinishSchema>;
 export type JobDispute = z.infer<typeof jobDisputeSchema>;

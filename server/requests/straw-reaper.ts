@@ -1,14 +1,14 @@
 import "server-only";
 import { rows, sql, type Tx } from "../db";
 import { queueMessage } from "../messages";
-import { audit, type Actor } from "../scheduling/bookings";
+import { audit } from "../scheduling/bookings";
 
 /**
  * Every harvest is followed by a straw reaper, so the stubble is not burnt. Call it when a job is agreed: it adds one
  * request for staff to call about, and the farmer's message. Other work is ignored, a harvest split by a breakdown
  * waits for its last part, and calling again adds nothing. Returns the new request's id.
  */
-export async function createStrawReaperRequest(tx: Tx, bookingId: number, actor: Actor): Promise<number | null> {
+export async function createStrawReaperRequest(tx: Tx, bookingId: number, actor: { id: number | null }): Promise<number | null> {
   const [first] = await rows<{ id: number }>(
     tx,
     sql`WITH RECURSIVE up AS (

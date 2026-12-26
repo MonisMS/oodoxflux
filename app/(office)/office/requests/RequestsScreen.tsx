@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { SpeakButton } from "@/components/SpeakButton";
+import { CalendarDate } from "@/components/CalendarDate";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -435,7 +436,7 @@ export function RequestsScreen({
                       <span>{item.callerPhone}</span>
                     )}{" "}
                     <span className="ml-2 rounded-full bg-gold-50 px-2.5 py-0.5 text-xs font-medium text-gold-700">
-                      {t(`requests.channels.${item.channel}`)}
+                      {t(item.asked ? "requests.fromLink" : `requests.channels.${item.channel}`)}
                     </span>
                   </p>
                   <p className="mt-1 text-sm text-muted">
@@ -448,6 +449,17 @@ export function RequestsScreen({
                     {" · "}
                     <When at={item.receivedAt} />
                   </p>
+                  {item.asked && (
+                    <p className="mt-2 text-sm font-medium">
+                      {[
+                        item.asked.toolKind && t(`board.tool.${item.asked.toolKind}`),
+                        !item.asked.toolKind && (item.fields.find((f) => f.id === item.asked!.fieldId)?.label ?? t("requests.askField")),
+                        item.asked.crop && t(`requests.crops.${item.asked.crop}`),
+                      ].filter(Boolean).join(", ")}
+                      {", "}
+                      <CalendarDate day={item.asked.preferredDate} />
+                    </p>
+                  )}
                   {item.note && <p className="mt-2 whitespace-pre-line text-sm">{item.note}</p>}
                   {item.fields.length > 0 && (
                     <p className="mt-2 text-xs text-muted">

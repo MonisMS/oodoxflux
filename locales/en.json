@@ -195,7 +195,10 @@
     "USE_RESCHEDULE": "This booking already has a time. Move it instead.",
     "WAITING_FOR_RAIN": "Soybean sowing waits until 100 mm of rain. This village has not reached it yet. The booking will stay in the queue.",
     "WRONG_FIELD": "This field does not belong to this farmer.",
-    "WRONG_MACHINE": "That machine is not on this job."
+    "WRONG_MACHINE": "That machine is not on this job.",
+    "RAIN_SERVICE_DOWN": "The weather service is not answering. Try again later, or enter the rain yourself.",
+    "ALREADY_BOOKED": "You already have this booking.",
+    "TOO_MANY_REQUESTS": "You have several open requests. The office will call you about them first."
   },
   "farmers": {
     "count_one": "{{count}} farmer",
@@ -311,7 +314,9 @@
     "audioFailedAfterSave": "Request was saved, but the voice note could not be uploaded. Attach it on the request row below.",
     "addToQueue": "Add booking to queue",
     "bookedQueued": "Booking #{{id}} added to queue (#{{pos}} in line).",
-    "bookedOk": "Booking #{{id}} saved."
+    "bookedOk": "Booking #{{id}} saved.",
+    "fromLink": "From their own link",
+    "askField": "Field not saved yet: please ask"
   },
   "rain": {
     "intro": "Track rainfall since 1 June for each village. Soybean sowing waits until a village reaches 100 mm.",
@@ -329,7 +334,20 @@
     "lastEntry": "Last entry: {{mm}} mm on {{date}}",
     "recentTitle": "Recent entries",
     "noLogs": "No rainfall recorded yet.",
-    "edit": "Edit"
+    "edit": "Edit",
+    "auto": {
+      "title": "Automatic rain",
+      "help": "Every morning the app fetches yesterday's rain for each village. It is a computer estimate: what you type is always kept.",
+      "credit": "Weather data by Open-Meteo.com",
+      "button": "Get rain now",
+      "saved_one": "{{count}} reading was saved.",
+      "saved_other": "{{count}} readings were saved.",
+      "same": "Checked. No new rain in the last 7 days.",
+      "noForecast": "The forecast cannot be shown now.",
+      "part": "{{mm}} mm of this is an estimate",
+      "ahead": "Forecast:",
+      "estimate": "Estimate"
+    }
   },
   "groups": {
     "intro": "Book one service and date for several families together. Each family gets their own booking and bill, and the group's price applies automatically.",
@@ -1321,5 +1339,106 @@
       "dispute": "Farmer's objection",
       "cash": "Cash"
     }
+  },
+  "ask": {
+    "button": "Ask for a machine",
+    "service": "What do you need?",
+    "tool": "Which tool?",
+    "field": "Which field?",
+    "otherField": "Another field (the office will ask)",
+    "crop": "Which crop?",
+    "day": "Which day?",
+    "note": "Anything else? (optional)",
+    "choose": "Choose",
+    "help": "The office will check it and tell you the time. Nothing is booked yet.",
+    "send": "Send to the office",
+    "cancel": "Go back",
+    "sent": "Sent. The office will tell you soon.",
+    "openTitle": "You asked for, and the office will reply:",
+    "need": {
+      "serviceId": "Choose what you need",
+      "toolKind": "Choose the tool",
+      "fieldId": "Choose your field",
+      "crop": "Choose the crop",
+      "preferredDate": "Choose today or a later day",
+      "note": "Keep the note short"
+    }
+  },
+  "check": {
+    "title": "Your work is done. Please check it",
+    "checking": "The office is checking this job",
+    "question": "Is this right?",
+    "office": "You said something is wrong. The office will check and call you.",
+    "thanks": "Thank you. You said this is right. Your bill comes next."
+  },
+  "listen": {
+    "start": "Listen",
+    "stop": "Stop",
+    "noVoice": "This phone has no voice for this language. Add it in the phone's text-to-speech settings.",
+    "hello": "Hello {{name}}.",
+    "newTime": "Your booking has a new time. Please answer below.",
+    "answer": "Your work is finished. Please check it below and say yes or no.",
+    "noBookings": "You have no bookings now.",
+    "working": "{{work}}: the work is going on.",
+    "booked": "{{work}} comes on {{day}} at {{time}}.",
+    "bookedWith": "{{work}} comes on {{day}} at {{time}}. The operator is {{operator}}.",
+    "rain": "{{work}} waits for rain. There are {{mm}} millimetres so far, and 100 are needed.",
+    "queued": "{{work}} for {{day}}: you are number {{position}} in the queue.",
+    "waiting": "{{work}} for {{day}} is waiting for a time.",
+    "due": "You have {{amount}} rupees to pay.",
+    "clear": "You have nothing to pay."
+  },
+  "tell": {
+    "coming": {
+      "button": "Tell the farmer you are coming",
+      "help": "Opens WhatsApp with the message ready. Press send there.",
+      "message": "नमस्ते {{name}} जी, धरती एग्री रेंटल्स से। हम {{machine}} लेकर आपके {{work}} के काम के लिए निकल चुके हैं। कृपया खेत पर मिलें।"
+    },
+    "check": {
+      "button": "Farmer not here? Ask on WhatsApp",
+      "help": "They can say yes or no on their own Dharti page.",
+      "message": "नमस्ते {{name}} जी, धरती एग्री रेंटल्स से। आपके खेत में {{work}} का काम पूरा हो गया है। कृपया अपने धरती पेज पर (जिसका लिंक हमने बुकिंग के समय भेजा था) काम देखकर हाँ या नहीं बताएँ।"
+    }
+  },
+  "gps": {
+    "start": "Measure by walking around the field",
+    "help": "Uses GPS and works without internet. The answer is approximate.",
+    "walk": "Walk once around the edge and come back to where you started.",
+    "now": "{{acres}} acres",
+    "finding": "Finding your place...",
+    "weak": "The signal is weak (up to {{metres}} m off). Stand in the open.",
+    "good": "Good signal (up to {{metres}} m off). {{count}} points.",
+    "finish": "I am back at the start",
+    "cancel": "Stop measuring",
+    "done": "About {{acres}} acres by GPS. Check it, and change it if it looks wrong.",
+    "tooSmall": "Too little was walked to measure. Walk all around the field.",
+    "notClosed": "You are not back at the start yet. Walk all around the field and try again.",
+    "blocked": "Location is not allowed. Allow it in the browser, or type the acres."
+  },
+  "excel": {
+    "download": "Download for Excel",
+    "machine": "Machine",
+    "type": "Type",
+    "daysWorked": "Days worked",
+    "hours": "Hours",
+    "jobs": "Jobs",
+    "income": "Income (Rs)",
+    "diesel": "Diesel (Rs)",
+    "repairs": "Repairs (Rs)",
+    "otherCost": "Other costs (Rs)",
+    "cost": "Total cost (Rs)",
+    "left": "Left (Rs)",
+    "tools": "Small tools",
+    "otherIncome": "Other income",
+    "pay": "Operators' pay",
+    "shared": "Shared costs",
+    "total": "Total",
+    "farmer": "Farmer",
+    "phone": "Phone",
+    "village": "Village",
+    "billed": "Billed (Rs)",
+    "paid": "Paid (Rs)",
+    "due": "Still to pay (Rs)",
+    "overdue": "Late since"
   }
 }

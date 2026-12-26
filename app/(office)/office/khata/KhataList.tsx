@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { ExcelButton } from "@/components/ExcelButton";
 import { RemindersButton } from "@/components/RemindersButton";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
@@ -33,6 +34,7 @@ export function KhataList() {
       </header>
       {list.data && list.data.cash.length > 0 && <Cash cash={list.data.cash} />}
       <RemindersButton />
+      <ExcelButton href="/api/khata/export" />
       <section className={`${ui.card} p-4 sm:p-6`}>
         <form className="flex flex-wrap items-end gap-3" role="search" onSubmit={find}>
           <label className="grid min-w-56 flex-1 gap-1.5 text-sm font-medium">

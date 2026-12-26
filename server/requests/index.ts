@@ -5,6 +5,7 @@ import { createFarmer } from "../farmers";
 import { audit, type Actor } from "../scheduling/bookings";
 import type {
   CallBackInput,
+  LinkRequest,
   DeclineRequestInput,
   RequestChannel,
   RequestCreateInput,
@@ -64,6 +65,7 @@ interface RequestBaseRow {
   receivedAt: string;
   status: "new" | "called_back" | "booked" | "declined";
   handledAt: string | null;
+  asked: LinkRequest | null;
 }
 
 async function attachFields(db: Db, items: RequestBaseRow[]): Promise<RequestItem[]> {
@@ -111,13 +113,16 @@ const requestSelectSql = sql`
          (br.voice_note_path IS NOT NULL) AS "hasVoiceNote",
          to_char(br.received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "receivedAt",
          br.status,
-         to_char(br.handled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "handledAt"
+         to_char(br.handled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "handledAt",
+         link.details AS asked
   FROM booking_request br
   LEFT JOIN farmer f ON f.id = br.farmer_id
   LEFT JOIN farmer known ON br.farmer_id IS NULL AND known.phone = br.caller_phone
   LEFT JOIN village v ON v.id = coalesce(f.village_id, known.village_id)
   LEFT JOIN farmer_group fg ON fg.id = br.farmer_group_id
   LEFT JOIN rental_service rs ON rs.id = br.rental_service_id
+  LEFT JOIN (SELECT DISTINCT ON (entity_id) entity_id, details FROM audit_log
+             WHERE entity = 'booking_request' AND action = 'request.from_link' ORDER BY entity_id, id DESC) link ON link.entity_id = br.id
 `;
 
 export async function listRequests(db: Db, query: RequestListQuery): Promise<RequestItem[]> {
@@ -176,6 +181,8 @@ export async function logRequest(
           WHERE caller_phone = ${input.callerPhone}
             AND status = 'new'
             AND channel = ${input.channel}::request_channel
+            -- What a farmer asked on their own link stays its own request.
+            AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.entity = 'booking_request' AND a.entity_id = booking_request.id AND a.action = 'request.from_link')
             ${
               input.rentalServiceId === undefined
                 ? sql``
