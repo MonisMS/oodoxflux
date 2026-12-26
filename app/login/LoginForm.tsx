@@ -64,13 +64,13 @@ export function LoginForm({ demo }: { demo: boolean }) {
   const [first, ...rest] = t("app.name").split(" ");
   return (
     <main className="grid min-h-dvh max-lg:grid-rows-[auto_1fr] lg:grid-cols-2">
-      <section className="relative isolate flex min-h-60 flex-col overflow-hidden rounded-b-[2rem] p-6 lg:sticky lg:top-0 lg:h-dvh lg:rounded-r-[2.5rem] lg:rounded-bl-none lg:p-10 xl:p-14">
+      <section className="relative isolate m-3 flex min-h-60 flex-col overflow-hidden rounded-3xl border border-line p-6 pt-14 lg:sticky lg:top-4 lg:m-4 lg:min-h-[calc(100dvh-2rem)] lg:self-start lg:rounded-[2rem] lg:p-9 xl:p-12">
         <Image src="/login-rows.webp" alt="" fill sizes="(min-width: 1024px) 50vw, 100vw" preload className="-z-10 object-cover object-[50%_45%] lg:object-center" />
         <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-2/5 bg-linear-to-t from-[#101c0ccc] to-transparent max-lg:hidden" />
         <span aria-hidden className="mb-5 grid size-14 place-items-center rounded-full bg-[#f6f8d8] text-brand-700 max-lg:hidden"><Sprout size={26} strokeWidth={1.7} /></span>
         <p className="max-w-[13ch] font-serif text-[1.75rem] lg:max-w-[11ch] leading-[1.150] font-semibold tracking-tight text-brand-800 lg:text-[3.250rem] [html:lang(hi)_&]:max-w-[14ch] [html:lang(hi)_&]:leading-[1.350]">{t("auth.headline")}</p>
         <span aria-hidden className="mt-4 h-[3px] w-14 rounded-full bg-leaf lg:mt-6" />
-        <p className="mt-5 max-w-xs text-[1.0625rem] text-[#3d4636] max-lg:hidden">{t("auth.tagline")}</p>
+        <p className="mt-5 mb-6 max-w-xs text-[1.0625rem] text-[#3d4636] max-lg:hidden">{t("auth.tagline")}</p>
         <ul className="mt-auto grid grid-cols-3 divide-x divide-white/20 rounded-2xl border border-white/10 bg-[#16240fbf] py-5 text-center text-white backdrop-blur-sm max-lg:hidden">
           {WHY.map(([key, Icon]) => (
             <li key={key} className="grid content-start justify-items-center gap-1 px-3">
@@ -81,7 +81,7 @@ export function LoginForm({ demo }: { demo: boolean }) {
           ))}
         </ul>
       </section>
-      <div className="absolute top-4 right-4 z-10 rounded-lg border border-line bg-surface/90 lg:top-6 lg:right-8 [&_button]:text-ink">
+      <div className="absolute top-6 right-6 z-10 rounded-lg border border-line bg-surface/90 lg:right-8 [&_button]:text-ink">
         <LanguageToggle />
       </div>
       <div className="flex justify-center px-6 py-7 lg:items-center lg:px-10 lg:py-8">
