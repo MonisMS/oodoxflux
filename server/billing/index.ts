@@ -2,6 +2,7 @@ import "server-only";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { queueMessage } from "../messages";
+import { dropBillReminder } from "../reminders";
 import { audit, type Actor } from "../scheduling/bookings";
 import { dateText, indiaDay } from "@/shared/dates";
 import { acresLookWrong } from "@/shared/money";
@@ -134,6 +135,7 @@ export async function createInvoice(tx: Tx, farmerId: number, jobCardIds: number
     if (part.stuckMinutes) await line(`${work}: ${hindi ? "फँसा समय, पैसे नहीं लगे" : "stuck time, not charged"}`, (part.stuckMinutes / 60).toFixed(2), "hour", "0");
   }
   const [{ total }] = (await rows<{ total: string }>(tx, sql`SELECT sum(amount)::text AS total FROM invoice_line WHERE invoice_id = ${invoice!.id}`)) as [{ total: string }];
+  await dropBillReminder(tx, farmerId);
   await queueMessage(tx, {
     farmerId, template: "bill_ready", key: `bill_ready:${invoice!.id}`,
     values: () => ({ amount: Number(total).toLocaleString("en-IN") }),
@@ -144,10 +146,11 @@ export async function createInvoice(tx: Tx, farmerId: number, jobCardIds: number
 
 /** A wrong bill is kept, marked as void with the reason. Its jobs can then go on a new bill. */
 export async function voidInvoice(tx: Tx, id: number, reason: string, actor: Actor): Promise<void> {
-  const [bill] = await rows<{ is_void: boolean }>(tx, sql`SELECT is_void FROM invoice WHERE id = ${id} FOR UPDATE`);
+  const [bill] = await rows<{ is_void: boolean; farmer_id: number }>(tx, sql`SELECT is_void, farmer_id FROM invoice WHERE id = ${id} FOR UPDATE`);
   if (!bill) throw notFound();
   if (bill.is_void) return;
   await tx.execute(sql`UPDATE invoice SET is_void = true, void_reason = ${reason} WHERE id = ${id}`);
+  await dropBillReminder(tx, bill.farmer_id);
   await audit(tx, actor, "invoice.void", "invoice", id, { reason });
 }
 
@@ -164,6 +167,7 @@ export async function recordPayment(tx: Tx, input: PaymentInput, actor: Actor): 
     sql`INSERT INTO payment (farmer_id, amount, method, reference, received_by)
         VALUES (${input.farmerId}, ${input.amount}::numeric, ${input.method}::payment_method, ${input.reference || null}, ${actor.id}) RETURNING id`,
   );
+  await dropBillReminder(tx, input.farmerId);
   await audit(tx, actor, "payment.recorded", "payment", payment!.id, { key: input.key, amount: input.amount, method: input.method });
   return payment!;
 }

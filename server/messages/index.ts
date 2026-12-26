@@ -22,7 +22,8 @@ export async function queueMessage(
     link: farmerLink(message.farmerId, target.link_version),
     ...message.values(target.language),
   };
-  const body = target.body.replace(/\{([a-z_]+)\}/g, (whole, name: string) => values[name] ?? whole);
+  const template = target.body.includes("{link}") ? target.body : target.body + " {link}";
+  const body = template.replace(/\{([a-z_]+)\}/g, (whole, name: string) => values[name] ?? whole);
   const saved = await rows(
     tx,
     sql`INSERT INTO notification_outbox (channel, to_phone, template_code, language, body, dedupe_key)

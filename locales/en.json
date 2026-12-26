@@ -1,9 +1,6 @@
 {
   "messages": {
-    "remind": "Queue reminders now",
     "noLongerPending": "This message is no longer pending. The list has been refreshed.",
-    "queued": "New reminders ready for WhatsApp: {{count}}",
-    "reminderError": "Could not queue reminders. Try again.",
     "empty": "No messages waiting to be sent.",
     "loadError": "Messages could not load. Try again.",
     "retry": "Try again",
@@ -117,7 +114,22 @@
     "DAYS_PAID": "Some of these days are already in a payout.",
     "STILL_WORKING": "A job from these days is not finished yet.",
     "NOTHING_TO_PAY": "There are no hours to pay for these days.",
-    "PAY_CHANGED": "The hours have changed. Refresh and check the new amount."
+    "PAY_CHANGED": "The hours have changed. Refresh and check the new amount.",
+    "BAD_GROUP": "Choose a group from the list.",
+    "BAD_SERVICE": "Choose a service from the list.",
+    "BAD_CALL_TIME": "Enter a valid call time from the last 7 days.",
+    "REQUEST_HANDLED": "This request has already been handled.",
+    "FARMER_NEEDED": "This number is not saved yet. Enter the farmer's name and village.",
+    "GROUP_EXISTS": "A group with this name already exists in that village.",
+    "DUPLICATE_ROW": "This row repeats a family and field already listed above.",
+    "OTHER_GROUP": "This farmer already belongs to another group.",
+    "FUTURE_DATE": "Rainfall date cannot be in the future.",
+    "MISSING_AUDIO": "Choose an audio file to attach.",
+    "EMPTY_AUDIO": "The audio file is empty.",
+    "AUDIO_TOO_LARGE": "Voice note must be under 4.5 MB.",
+    "BAD_AUDIO_TYPE": "Upload a valid audio voice note (mp3, m4a, ogg, opus, wav or webm).",
+    "UPLOAD_FAILED": "Could not save the voice note right now. Try again.",
+    "STORAGE_NOT_READY": "Voice note storage is not configured on this server."
   },
   "farmers": {
     "count_one": "{{count}} farmer",
@@ -163,7 +175,10 @@
     "acrePreview": "Saved as {{acres}} acres",
     "bookingsTitle": "Recent bookings",
     "noBookings": "No bookings yet.",
-    "toolsOut": "Tools currently out"
+    "toolsOut": "Tools currently out",
+    "prevPage": "Previous",
+    "nextPage": "Next",
+    "pageOf": "Page {{page}} of {{totalPages}}"
   },
   "requests": {
     "intro": "Log calls, missed calls, WhatsApp voice notes, walk-ins and group requests. The farmer keeps the time they first asked.",
@@ -184,6 +199,8 @@
     },
     "serviceOptional": "Service (optional)",
     "notSure": "Not sure yet",
+    "choose": "Choose",
+    "note": "Note (optional)",
     "group": "Farmer group",
     "knownFarmer": "Known farmer",
     "savedFields": "Saved fields",
@@ -224,6 +241,8 @@
     },
     "quantity": "Estimated ({{unit}})",
     "autoFieldSize": "Leave blank to use field size",
+    "badQuantity": "Enter a number between 0 and 500.",
+    "audioFailedAfterSave": "Request was saved, but the voice note could not be uploaded. Attach it on the request row below.",
     "addToQueue": "Add booking to queue",
     "bookedQueued": "Booking #{{id}} added to queue (#{{pos}} in line).",
     "bookedOk": "Booking #{{id}} saved."
@@ -257,6 +276,7 @@
     "saveGroup": "Save group",
     "created": "Group created.",
     "chooseGroup": "Choose a group first.",
+    "choose": "Choose",
     "summary": "{{members}} members · {{rates}} group rates",
     "bookTitle": "Book for the whole group",
     "selectGroup": "Group",
@@ -320,7 +340,18 @@
     "noBills": "No bills issued yet.",
     "issued": "Issued",
     "due": "Due",
-    "paymentsTitle": "Payments received"
+    "paymentsTitle": "Payments received",
+    "paymentMethods": {
+      "cash": "Cash",
+      "upi": "UPI",
+      "bank_transfer": "Bank transfer"
+    },
+    "units": {
+      "hour": "hour",
+      "acre": "acre",
+      "day": "day",
+      "item": "item"
+    }
   },
   "replan": {
     "title": "Re-plan",
@@ -1057,5 +1088,14 @@
       "percent": "Enter 1 to 100",
       "notOver": "Choose yesterday or earlier"
     }
+  },
+  "reminders": {
+    "title": "Reminders",
+    "help": "For bills past their date (once a week) and late tools (once a day). They go to the Messages list. This also runs by itself every morning.",
+    "send": "Send reminders now",
+    "done": "Added to Messages: {{bills}} for bills, {{tools}} for tools.",
+    "none": "Nobody needs a reminder right now.",
+    "failed_one": "{{count}} reminder could not be made. Try again.",
+    "failed_other": "{{count}} reminders could not be made. Try again."
   }
 }

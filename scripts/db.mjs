@@ -1,6 +1,6 @@
-// Loads the database: node scripts/db.mjs migrate | seed | reset
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+// Loads the database: node scripts/db.mjs migrate | seed | reset | demo
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import bcrypt from "bcryptjs";
 import pg from "pg";
 
@@ -66,11 +66,17 @@ async function run(client, dir, table) {
 
 const migrate = (client) => run(client, "db/migrations", "schema_migration");
 
-async function seed(client) {
+/** Online, 1234 is refused. Checked before anything is erased. */
+function demoPin() {
   const pin = process.env.DEMO_PIN;
   if (!isLocal && (!pin || pin === "1234")) {
     throw new Error("Set DEMO_PIN to something other than 1234 before seeding an online database");
   }
+  return pin;
+}
+
+async function seed(client) {
+  const pin = demoPin();
   await run(client, "db/seeds", "seed_applied");
   if (pin) await client.query("UPDATE app_user SET password_hash = $1", [await bcrypt.hash(pin, 10)]);
 }
@@ -79,20 +85,39 @@ async function reset(client) {
   if (!isLocal && process.env.ALLOW_RESET_OF !== host) {
     throw new Error(`Refusing to erase ${host}. To do it on purpose, set ALLOW_RESET_OF=${host}`);
   }
+  demoPin();
   await client.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
   await migrate(client);
   await seed(client);
 }
 
+/** Everything back to the start of the live demo. The same guard as reset protects an online database. */
 async function demo(client) {
-  if (!isLocal && !new URL(url).pathname.startsWith("/check_")) {
-    throw new Error("Demo reset requires a disposable check_ database on your test branch.");
-  }
-  if (!isLocal && (!process.env.DEMO_PIN || process.env.DEMO_PIN === "1234")) {
-    throw new Error("Set a private DEMO_PIN before resetting the demo.");
-  }
   await reset(client);
-  await client.query(readFileSync("db/demo.sql", "utf8"));
+  await run(client, "db/demo", "seed_applied");
+  await demoPhotos(client);
+}
+
+/** A sample picture for the jobs people open in the demo: this fortnight's, and any still waiting for the farmer. */
+async function demoPhotos(client) {
+  const { rows } = await client.query(
+    `SELECT p.photo_path FROM job_card_photo p JOIN job_card jc ON jc.id = p.job_card_id
+     WHERE jc.farmer_confirmed_at IS NULL OR jc.ended_at > now() - interval '14 days' ORDER BY p.id`,
+  );
+  const online = Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+  if (!isLocal && !online) return console.log("No photos added: set BLOB_READ_WRITE_TOKEN to add them to Vercel Blob");
+  const samples = readdirSync("db/demo").filter((file) => file.endsWith(".jpg")).sort().map((file) => readFileSync(join("db/demo", file)));
+  const { put } = online ? await import("@vercel/blob") : {};
+  for (const [i, { photo_path: name }] of rows.entries()) {
+    const bytes = samples[i % samples.length];
+    if (online) {
+      await put(name, bytes, { access: "private", contentType: "image/jpeg", addRandomSuffix: false, allowOverwrite: true });
+    } else {
+      mkdirSync(dirname(join("uploads", name)), { recursive: true });
+      writeFileSync(join("uploads", name), bytes);
+    }
+  }
+  console.log(`added ${rows.length} sample photos`);
 }
 
 const command = { migrate, seed, reset, demo }[process.argv[2]];

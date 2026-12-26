@@ -22,7 +22,8 @@
     "test:tools": "node --env-file=.env.local scripts/test-tools.mjs",
     "test:machines": "node --env-file=.env.local scripts/test-machines.mjs",
     "test:business": "node --env-file=.env.local scripts/test-business.mjs",
-    "test:rates": "node --env-file=.env.local scripts/test-rates.mjs"
+    "test:rates": "node --env-file=.env.local scripts/test-rates.mjs",
+    "test:reminders": "node --env-file=.env.local scripts/test-reminders.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans-devanagari": "^6.0.0",

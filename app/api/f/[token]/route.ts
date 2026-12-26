@@ -10,5 +10,8 @@ export const GET = publicApi(async (_request, context: { params: Promise<{ token
   const farmer = await readFarmerLink(getDb(), token);
   if (!farmer) throw new AppError(404, "NOT_FOUND", "Not found.");
   const data = await getFarmerPortalData(getDb(), farmer.id);
-  return { farmer: { fullName: farmer.fullName }, ...data };
+  return Response.json(
+    { farmer: { fullName: farmer.fullName }, ...data },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 });

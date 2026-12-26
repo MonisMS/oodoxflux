@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
+import { RemindersButton } from "@/components/RemindersButton";
 
 type Message = { id: number; phone: string; body: string };
 
@@ -12,10 +13,6 @@ export function MessageList() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [confirmId, setConfirmId] = useState<number | null>(null);
-  const reminders = useMutation({
-    mutationFn: () => call<{ queued: number }>("/api/messages/reminders", { method: "POST" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["messages"] }),
-  });
   const messages = useQuery({
     queryKey: ["messages"],
     queryFn: () => call<Message[]>("/api/messages"),
@@ -40,14 +37,8 @@ export function MessageList() {
   });
   return (
     <section className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{t("menu.messages")}</h1>
-        <button className={ui.primary} disabled={reminders.isPending} onClick={() => reminders.mutate()}>
-          {t("messages.remind")}
-        </button>
-      </header>
-      {reminders.isSuccess && <p role="status">{t("messages.queued", { count: reminders.data.queued })}</p>}
-      {reminders.isError && <p role="alert">{t("messages.reminderError")}</p>}
+      <h1 className="text-2xl font-bold">{t("menu.messages")}</h1>
+      <RemindersButton />
       {messages.isPending && <p role="status">{t("auth.wait")}</p>}
       {messages.isError && <div role="alert">
         <p>{t("messages.loadError")}</p>

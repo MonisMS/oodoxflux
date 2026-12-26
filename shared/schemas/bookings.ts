@@ -2,6 +2,19 @@ import { z } from "zod";
 
 const choose = { error: "Choose from the list" };
 export const idSchema = z.coerce.number(choose).int(choose).positive(choose);
+
+const STRICT_NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
+
+export function parseStrictNumber(value: unknown): unknown {
+  if (value === undefined) return undefined;
+  if (typeof value === "number") return Number.isFinite(value) ? value : Number.NaN;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed || !STRICT_NUMBER_RE.test(trimmed)) return Number.NaN;
+    return Number(trimmed);
+  }
+  return Number.NaN;
+}
 const reason = z
   .string({ error: "Give a reason" })
   .trim()

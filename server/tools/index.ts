@@ -3,6 +3,7 @@ import { DAYS_TO_PAY, lockFarmer, nextInvoiceNo } from "../billing";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { queueMessage } from "../messages";
+import { dropBillReminder, dropToolReminder } from "../reminders";
 import { audit, type Actor } from "../scheduling/bookings";
 import { lockSchedule } from "../scheduling/calendar";
 import { indiaDay } from "@/shared/dates";
@@ -126,6 +127,7 @@ export async function takeBack(tx: Tx, id: number, input: TakeBackInput, actor: 
       refund_method = ${refund > 0 ? input.method : null}::payment_method, refund_reference = ${(refund > 0 && input.reference) || null}
     WHERE id = ${id}`);
   await tx.execute(sql`UPDATE tool SET condition = ${input.condition}::tool_condition, is_active = ${input.condition !== "lost"} WHERE id = ${out.tool_id}`);
+  await dropToolReminder(tx, id);
   await audit(tx, actor, "tool.taken_back", "tool_checkout", id, { condition: input.condition, damage: input.damageCharge, refund });
   return billTool(tx, id, actor);
 }
@@ -166,6 +168,7 @@ export async function billTool(tx: Tx, id: number, actor: Actor): Promise<Settle
   if (Number(use!.fromDeposit) > 0) await line(hindi ? `नुकसान (${use!.note}), ₹${Number(use!.fromDeposit)} जमा राशि से कटे` : `damage (${use!.note}), ₹${Number(use!.fromDeposit)} taken from the deposit`, 1, "item", "0");
   if (Number(use!.extra) > 0) await line(hindi ? "जमा राशि से ज़्यादा नुकसान" : "damage beyond the deposit", 1, "item", use!.extra);
   const [{ total }] = (await rows<{ total: string }>(tx, sql`SELECT sum(amount)::text AS total FROM invoice_line WHERE invoice_id = ${invoice!.id}`)) as [{ total: string }];
+  await dropBillReminder(tx, owner.farmer_id);
   await queueMessage(tx, { farmerId: owner.farmer_id, template: "bill_ready", key: `bill_ready:${invoice!.id}`, values: () => ({ amount: Number(total).toLocaleString("en-IN") }) });
   await audit(tx, actor, "invoice.created", "invoice", invoice!.id, { toolCheckoutId: id, total });
   const { rentDays: days, rent, lateDays: late, lateFee, damage, fromDeposit, refund } = use!;

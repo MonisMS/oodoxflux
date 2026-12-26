@@ -1,66 +1,17 @@
 import "server-only";
 import { rows, sql, type Db } from "../db";
 import { SOWING_RAIN_MM } from "../rain";
+import { seasonStart } from "../rain/queries";
 import { indiaDay } from "@/shared/dates";
+import type {
+  FarmerPortalData,
+  PortalBooking,
+  PortalInvoice,
+  PortalInvoiceLine,
+  PortalPayment,
+} from "@/shared/schemas/portal";
 
-export interface PortalBooking {
-  id: number;
-  bookingCode: string;
-  serviceName: string;
-  serviceNameHi: string;
-  fieldLabel: string | null;
-  areaAcres: string | null;
-  villageName: string;
-  villageNameHi: string | null;
-  crop: string | null;
-  preferredDate: string;
-  status: "queued" | "scheduled" | "in_progress" | "completed" | "cancelled";
-  startsAt: string | null;
-  endsAt: string | null;
-  operatorName: string | null;
-  operatorPhone: string | null;
-  queuePosition: number | null;
-  waitingForRain: boolean;
-  rainMm: number | null;
-}
-
-export interface PortalInvoiceLine {
-  id: number;
-  description: string;
-  quantity: string;
-  unit: string;
-  rate: string;
-  amount: string;
-}
-
-export interface PortalInvoice {
-  id: number;
-  invoiceNo: string;
-  issuedOn: string;
-  dueOn: string;
-  taxNote: string;
-  totalAmount: string;
-  lines: PortalInvoiceLine[];
-}
-
-export interface PortalPayment {
-  id: number;
-  amount: string;
-  method: string;
-  receivedAt: string;
-}
-
-export interface FarmerPortalData {
-  bookings: PortalBooking[];
-  summary: {
-    totalBilled: string;
-    totalPaid: string;
-    balanceDue: string;
-    oldestDueOn: string | null;
-  };
-  invoices: PortalInvoice[];
-  payments: PortalPayment[];
-}
+export type { FarmerPortalData, PortalBooking, PortalInvoice, PortalInvoiceLine, PortalPayment };
 
 type RowOf<T> = T & Record<string, unknown>;
 const typedRows = <T>(db: Db, query: ReturnType<typeof sql>) => rows<RowOf<T>>(db, query);
@@ -71,8 +22,7 @@ const typedRows = <T>(db: Db, query: ReturnType<typeof sql>) => rows<RowOf<T>>(d
  */
 export async function getFarmerPortalData(db: Db, farmerId: number): Promise<FarmerPortalData> {
   const today = indiaDay(new Date());
-  const year = Number(today.slice(0, 4)) - (today.slice(5, 7) < "06" ? 1 : 0);
-  const seasonStart = `${year}-06-01`;
+  const start = seasonStart(today);
 
   const [bookingRows, summaryRows, invoiceRows, paymentRows] = await Promise.all([
     typedRows<{
@@ -99,10 +49,10 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
                  fl.label AS "fieldLabel", fl.area_acres::text AS "areaAcres",
                  v.name AS "villageName", v.name_hi AS "villageNameHi",
                  b.crop, b.preferred_date::text AS "preferredDate", b.status,
-                 (SELECT min(ms.starts_at + make_interval(mins => ms.travel_minutes::int))::text
+                 (SELECT to_char(min(ms.starts_at + make_interval(mins => coalesce(ms.travel_minutes, 0)::int)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                   FROM machine_schedule ms
                   WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled) AS "startsAt",
-                 (SELECT max(ms.ends_at)::text
+                 (SELECT to_char(max(ms.ends_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                   FROM machine_schedule ms
                   WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled) AS "endsAt",
                  op.full_name AS "operatorName",
@@ -111,7 +61,7 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
                  (SELECT coalesce(sum(rf.mm), 0)::float8
                   FROM rainfall rf
                   WHERE rf.village_id = v.id
-                    AND rf.rained_on BETWEEN ${seasonStart}::date AND ${today}::date) AS "rainMm"
+                    AND rf.rained_on BETWEEN ${start}::date AND ${today}::date) AS "rainMm"
           FROM booking b
           JOIN rental_service rs ON rs.id = b.rental_service_id
           JOIN farmer f ON f.id = b.farmer_id
@@ -129,7 +79,8 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
           WHERE b.farmer_id = ${farmerId} AND b.status <> 'cancelled'
           ORDER BY
             CASE b.status WHEN 'in_progress' THEN 0 WHEN 'scheduled' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,
-            b.preferred_date ASC,
+            CASE WHEN b.status = 'completed' THEN b.preferred_date END DESC,
+            CASE WHEN b.status <> 'completed' THEN b.preferred_date END ASC,
             b.id DESC
           LIMIT 25`,
     ),
@@ -161,7 +112,8 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
     ),
     typedRows<PortalPayment>(
       db,
-      sql`SELECT id, amount::text AS amount, method, received_at::text AS "receivedAt"
+      sql`SELECT id, amount::text AS amount, method,
+                 to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "receivedAt"
           FROM payment
           WHERE farmer_id = ${farmerId}
           ORDER BY received_at DESC, id DESC
@@ -175,7 +127,7 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
     const lineRows = await typedRows<PortalInvoiceLine & { invoiceId: number }>(
       db,
       sql`SELECT il.invoice_id AS "invoiceId", il.id, il.description,
-                 trim_scale(il.quantity)::text AS quantity, il.unit,
+                 trim_scale(il.quantity::numeric)::text AS quantity, il.unit,
                  il.rate::text AS rate, il.amount::text AS amount
           FROM invoice_line il
           JOIN invoice i ON i.id = il.invoice_id

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { When } from "@/components/When";
 import { ui } from "@/lib/ui";
 import { formatAcres, formatMoney } from "@/shared/format";
-import type { FarmerPortalData } from "@/server/farmers/portal";
+import type { FarmerPortalData } from "@/shared/schemas/portal";
 
 export function FarmerPortalContent({ data }: { data: FarmerPortalData }) {
   const { t, i18n } = useTranslation();
@@ -114,7 +114,7 @@ export function FarmerPortalContent({ data }: { data: FarmerPortalData }) {
                       <div>
                         <p>{line.description}</p>
                         <p className="text-xs text-muted">
-                          {line.quantity} {line.unit} × {formatMoney(line.rate)}
+                          {line.quantity} {t(`portal.units.${line.unit}`, line.unit)} × {formatMoney(line.rate)}
                         </p>
                       </div>
                       <span className="font-medium">{formatMoney(line.amount)}</span>
@@ -135,7 +135,9 @@ export function FarmerPortalContent({ data }: { data: FarmerPortalData }) {
             {data.payments.map((p) => (
               <li key={p.id} className="flex items-center justify-between p-3 text-sm">
                 <div>
-                  <p className="font-medium uppercase">{p.method.replace("_", " ")}</p>
+                  <p className="font-medium">
+                    {t(`portal.paymentMethods.${p.method}`, p.method.replaceAll("_", " "))}
+                  </p>
                   <p className="text-xs text-muted">
                     <When at={p.receivedAt} />
                   </p>

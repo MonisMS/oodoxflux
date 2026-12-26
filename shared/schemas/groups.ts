@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { idSchema } from "./bookings";
+import { idSchema, parseStrictNumber } from "./bookings";
 
 export const groupCreateSchema = z.object({
   name: z
@@ -16,7 +16,10 @@ export const groupBookingRowSchema = z.object({
   fieldId: idSchema.optional(),
   crop: z.enum(["soybean", "wheat", "other"], { error: "Choose the crop" }).optional(),
   toolKind: z.enum(["battery_sprayer", "water_pump"], { error: "Choose the tool" }).optional(),
-  estimatedQuantity: z.coerce.number().positive({ error: "Enter more than zero" }).max(500).optional(),
+  estimatedQuantity: z.preprocess(
+    parseStrictNumber,
+    z.number({ error: "Enter the hours, acres or days" }).positive({ error: "Enter more than zero" }).max(500).optional(),
+  ),
 });
 
 export const groupBookingSchema = z.object({

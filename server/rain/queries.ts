@@ -3,6 +3,7 @@ import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { audit, type Actor } from "../scheduling/bookings";
 import { SOWING_RAIN_MM, type rainTotal as _rainTotal } from "./index";
+import { indiaDay } from "@/shared/dates";
 import type { RainfallLogItem, RainEntryInput, VillageRainSummary } from "@/shared/schemas/rain";
 
 export { SOWING_RAIN_MM };
@@ -11,7 +12,7 @@ export type RainTotalFn = typeof _rainTotal;
 type RowOf<T> = T & Record<string, unknown>;
 const typedRows = <T>(db: Db, query: ReturnType<typeof sql>) => rows<RowOf<T>>(db, query);
 
-function seasonStart(day: string): string {
+export function seasonStart(day: string): string {
   const year = Number(day.slice(0, 4)) - (day.slice(5, 7) < "06" ? 1 : 0);
   return `${year}-06-01`;
 }
@@ -24,30 +25,35 @@ export async function listVillageRain(db: Db, asOfDay: string): Promise<VillageR
     villageNameHi: string | null;
     districtName: string;
     totalMm: number;
+    readyForSowing: boolean;
     lastRainedOn: string | null;
     lastMm: number | null;
   }>(
     db,
     sql`SELECT v.id AS "villageId", v.name AS "villageName", v.name_hi AS "villageNameHi",
                d.name AS "districtName",
-               coalesce(sum(r.mm), 0)::float8 AS "totalMm",
-               (SELECT r2.rained_on::text FROM rainfall r2
-                WHERE r2.village_id = v.id AND r2.rained_on BETWEEN ${start}::date AND ${asOfDay}::date
-                ORDER BY r2.rained_on DESC LIMIT 1) AS "lastRainedOn",
-               (SELECT r2.mm::float8 FROM rainfall r2
-                WHERE r2.village_id = v.id AND r2.rained_on BETWEEN ${start}::date AND ${asOfDay}::date
-                ORDER BY r2.rained_on DESC LIMIT 1) AS "lastMm"
+               round(coalesce(sum(r.mm), 0), 1)::float8 AS "totalMm",
+               (coalesce(sum(r.mm), 0) >= ${SOWING_RAIN_MM}) AS "readyForSowing",
+               last_r."lastRainedOn",
+               last_r."lastMm"
         FROM village v
         JOIN district d ON d.id = v.district_id
         LEFT JOIN rainfall r ON r.village_id = v.id AND r.rained_on BETWEEN ${start}::date AND ${asOfDay}::date
-        GROUP BY v.id, v.name, v.name_hi, d.name
+        LEFT JOIN LATERAL (
+          SELECT r2.rained_on::text AS "lastRainedOn", r2.mm::float8 AS "lastMm"
+          FROM rainfall r2
+          WHERE r2.village_id = v.id AND r2.rained_on BETWEEN ${start}::date AND ${asOfDay}::date
+          ORDER BY r2.rained_on DESC
+          LIMIT 1
+        ) last_r ON true
+        GROUP BY v.id, v.name, v.name_hi, d.name, last_r."lastRainedOn", last_r."lastMm"
         ORDER BY v.name, v.id`,
   );
   return data.map((row) => ({
     ...row,
-    totalMm: Math.round(row.totalMm * 10) / 10,
+    totalMm: row.totalMm,
     targetMm: SOWING_RAIN_MM,
-    readyForSowing: row.totalMm >= SOWING_RAIN_MM,
+    readyForSowing: Boolean(row.readyForSowing),
   }));
 }
 
@@ -65,13 +71,16 @@ export async function listRecentRainfall(db: Db): Promise<RainfallLogItem[]> {
 
 /** Inserts or updates the rainfall reading for a village and date. */
 export async function recordRainfall(tx: Tx, input: RainEntryInput, actor: Actor): Promise<{ updated: boolean }> {
+  if (input.rainedOn > indiaDay(new Date())) {
+    throw new AppError(400, "FUTURE_DATE", "Rainfall date cannot be in the future.", { rainedOn: "Cannot be in the future" });
+  }
   const [village] = await rows<{ id: number }>(tx, sql`SELECT id FROM village WHERE id = ${input.villageId}`);
   if (!village) {
     throw new AppError(400, "BAD_VILLAGE", "Choose a village from the list.", { villageId: "Choose a village from the list" });
   }
   const [existing] = await rows<{ mm: string }>(
     tx,
-    sql`SELECT mm::text AS mm FROM rainfall WHERE village_id = ${input.villageId} AND rained_on = ${input.rainedOn}::date`,
+    sql`SELECT mm::text AS mm FROM rainfall WHERE village_id = ${input.villageId} AND rained_on = ${input.rainedOn}::date FOR UPDATE`,
   );
   const roundedMm = Math.round(input.mm * 10) / 10;
   await tx.execute(sql`

@@ -70,6 +70,8 @@ const get = (job, as = operator) => send(as, "GET", `/api/jobs/${job.id}`);
 const card = (job) => one("SELECT * FROM job_card WHERE booking_id = $1", [job.id]);
 const billable = (job) => one("SELECT * FROM job_card_billable WHERE booking_id = $1", [job.id]);
 const engine = async (job) => (await one("SELECT engine_hours::float8 AS h FROM machine WHERE id = $1", [job.machineId])).h;
+/** Straw reaper requests made after a harvest. */
+const straw = (job) => q("SELECT r.status, s.code AS service, (SELECT id FROM booking WHERE field_id = h.field_id AND rental_service_id = s.id AND created_at > h.created_at LIMIT 1) AS booking FROM booking_request r JOIN rental_service s ON s.id = r.rental_service_id JOIN booking h ON h.id = r.parent_booking_id WHERE r.channel = 'system_followup' AND r.parent_booking_id = $1", [job.id]);
 /** A small file that starts like a real JPEG. `n` makes each one different. */
 const photo = (n = 1) => Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, n, n, n, n, 0xff, 0xd9]);
 const started = async (options) => {
@@ -223,7 +225,11 @@ const finished = async (hours, more, options) => {
 }
 {
   const job = await finished(3, { acres: 4 }, { service: "combine_harvester", machine: "CH-02", hours: 3, more: { estimatedQuantity: 4 } });
-  await act(job, "agree");
+  check("no straw reaper is offered before the farmer agrees", (await straw(job)).length === 0);
+  await Promise.all([act(job, "agree"), act(job, "agree")]);
+  const offered = await straw(job);
+  check("after a harvest there is one straw reaper request, for staff to call about", offered.length === 1 && offered[0].status === "new" && offered[0].service === "straw_reaper" && offered[0].booking === null, offered);
+  check("and one message to the farmer", (await one("SELECT count(*)::int AS n FROM notification_outbox WHERE dedupe_key = $1", [`straw_reaper_offer:${job.id}`])).n === 1);
   const bill = await billable(job);
   check("a combine is billed by acres done: 4 acres is 8,000 rupees", same(bill?.billable_quantity, 4) && same(bill.billable_amount, 8000), [job.finish.data, bill]);
 }
@@ -319,6 +325,7 @@ const start = (job, as = operator, meter = job.meter) => act(job, "start", { hou
   check("the farmer cannot agree before there is a photo", is(await act(job, "agree"), 409, "PHOTO_NEEDED"));
   await act(job, "photos", photo());
   check("then the farmer agrees to the 4 acres", (await act(job, "agree")).data?.stage === "agreed");
+  check("a split harvest waits for its last part before the straw reaper", (await straw(job)).length === 0);
   const waiting = await newJob({ service: "combine_harvester", machine: "CH-01", hours: 1, more: { estimatedQuantity: 1 } });
   await q("UPDATE machine SET status = 'under_repair' WHERE code = 'CH-01'");
   check("a broken machine cannot start the next farmer's job", is(await start(waiting), 409, "MACHINE_BROKEN"), (await get(waiting)).data);
@@ -333,6 +340,7 @@ const start = (job, as = operator, meter = job.meter) => act(job, "start", { hou
   await act(next, "photos", photo(), driver);
   await act(next, "finish", { hourMeterEnd: meter + 3, acres: 6 }, driver);
   await act(next, "agree", {}, driver);
+  check("after the last part there is one straw reaper request", (await straw(job)).length + (await straw(next)).length === 1);
   const parts = [await billable(job), await billable(next)];
   check("test 6: the 4 and 6 acres come to 20,000 rupees", same(parts[0]?.billable_amount, 8000) && same(parts[1]?.billable_amount, 12000), parts);
 }

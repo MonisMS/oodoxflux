@@ -133,6 +133,12 @@ import { base, book, check, code, farmerIn, finish, machine, nextDay, one, opera
   const cancelled = await send("POST", `/api/bookings/${b.data.id}/cancel`, { reason: "Farmer sold the crop early" });
   const move = await send("POST", `/api/bookings/${a.data.id}/reschedule`, slot(day, 14, 2, tr));
   check("cancelling frees the slot, so the move now works", cancelled.status === 200 && move.status === 200, [cancelled.data, move.data]);
+  const restored = await send("POST", `/api/bookings/${a.data.id}/reschedule`, slot(day, 8, 2, tr));
+  const notices = await q("SELECT id::int FROM notification_outbox WHERE dedupe_key LIKE $1 ORDER BY id", [`booking_confirmed:${a.data.id}:%`]);
+  const pending = (await send("GET", "/api/messages")).data;
+  const shown = notices.filter((notice) => pending.some((row) => row.id === notice.id));
+  check("returning to the original time shows only the current assignment",
+    restored.status === 200 && notices.length === 3 && shown.length === 1 && shown[0].id === notices[2].id);
 }
 // ---------- Messages and links ----------
 {
@@ -150,6 +156,7 @@ import { base, book, check, code, farmerIn, finish, machine, nextDay, one, opera
   check("the same link with another farmer's number does not", (await fetch(`${base}/f/${Number(id) + 1}-${version}-${mark}`)).status === 404);
   await q("UPDATE farmer SET link_version = 2 WHERE id = $1", [farmer.farmerId]);
   check("a stopped link does not open", (await fetch(base + path)).status === 404);
+  check("the outbox hides revoked links", !(await send("GET", "/api/messages")).data.some((row) => row.body.includes(path)));
   console.log("     ", messages[0].body);
 }
 // ---------- Wrong input ----------
