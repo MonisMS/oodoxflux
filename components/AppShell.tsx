@@ -29,6 +29,7 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { call } from "@/lib/api-client";
+import { useNavigationBusy } from "@/lib/useNavigationBusy";
 import { forgetDrafts } from "@/lib/draft";
 import { forgetFarmerPages } from "@/lib/offline/pages";
 import { forgetJobs, waitingCount } from "@/lib/offline/store";
@@ -72,7 +73,7 @@ const icons: Record<string, LucideIcon> = {
 export function AppShell({ role, name, children }: { role: Role; name: string; children: ReactNode }) {
   const { t } = useTranslation();
   const path = usePathname();
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useNavigationBusy();
   // For every login: job photos are kept on office computers too.
   const forget = async () => {
     await forgetJobs();
@@ -87,8 +88,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
       await call("/api/auth/logout", { method: "POST" });
       await forget();
       // A full page load, so nothing from this login stays in memory for the next person.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign("/login");
+      window.location.replace("/login");
     } catch {
       // Without signal the login cannot be closed, but farmers' details must not stay on a shared phone.
       await forget();
