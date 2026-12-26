@@ -43,3 +43,6 @@ next-env.d.ts
 !.env.example
 /local-db/data
 /local-db/node_modules
+
+# Photos saved on a laptop without Vercel Blob
+/uploads

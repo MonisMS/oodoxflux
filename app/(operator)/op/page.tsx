@@ -1,15 +1,8 @@
-import { ComingSoon } from "@/components/ComingSoon";
 import { requirePage } from "@/server/auth/session";
-import { getDb } from "@/server/db";
-import { runningJobs } from "@/server/scheduling/stop-job";
-import { RunningJobs } from "./RunningJobs";
+import { indiaDay } from "@/shared/dates";
+import { MyJobs } from "./MyJobs";
 
 export default async function MyJobsPage() {
-  const user = await requirePage(["operator"]);
-  return (
-    <>
-      <RunningJobs jobs={await runningJobs(getDb(), user)} />
-      <ComingSoon title="menu.myJobs" builder="Ujjwal" />
-    </>
-  );
+  await requirePage(["operator"]);
+  return <MyJobs today={indiaDay(new Date())} />;
 }

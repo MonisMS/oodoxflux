@@ -49,7 +49,20 @@
     "NOT_ALLOWED": "Your login cannot do this.",
     "SERVER_ERROR": "Something went wrong. Try again.",
     "PREVIEW_OLD": "Bookings have changed since you looked. See the new times again.",
-    "FIELD_DONE": "The whole field is done. Finish the job in the normal way."
+    "FIELD_DONE": "The whole field is done. Finish the job in the normal way.",
+    "NOT_FOUND": "Not found.",
+    "JOB_NOT_STARTED": "Start the job first.",
+    "JOB_NOT_FINISHED": "Finish the job first.",
+    "ALREADY_AGREED": "The farmer has already agreed to this job.",
+    "JOB_DISPUTED": "The farmer disputed this job. The office will settle it.",
+    "PHOTO_NEEDED": "Add a photo of the finished field first.",
+    "PHOTO_TOO_LARGE": "This photo is too large. Take it again.",
+    "BAD_PHOTO": "This photo cannot be read. Take it again.",
+    "TOO_MANY_PHOTOS": "A job can have 10 photos.",
+    "METER_START": "Check the meter reading.",
+    "METER_ORDER": "The meter cannot be lower than at the start.",
+    "METER_TOO_HIGH": "That reading is too high for the time worked. Check the meter.",
+    "STUCK_TOO_LONG": "Check the stuck time."
   },
   "soon": "This screen is being built.",
   "link": {
@@ -161,5 +174,103 @@
     "later_other": "{{count}} later jobs need another machine",
     "moveLater": "Move its later jobs",
     "repaired": "Repaired"
+  },
+  "jobs": {
+    "title": "My jobs today",
+    "none": "No jobs for today.",
+    "open": "Open",
+    "call": "Call farmer",
+    "back": "My jobs",
+    "loading": "Loading…",
+    "retry": "Try again",
+    "field": "Field",
+    "acresUnit": "acres",
+    "machine": "Machine",
+    "stage": {
+      "scheduled": "Not started",
+      "started": "Working",
+      "finished": "Farmer must agree",
+      "agreed": "Agreed",
+      "disputed": "With the office"
+    },
+    "start": {
+      "title": "Start the job",
+      "meter": "Start meter reading",
+      "last": "Last reading: {{meter}}",
+      "button": "Start job"
+    },
+    "photo": {
+      "title": "Photo of the finished field",
+      "help": "At least one photo is needed to finish.",
+      "add": "Take photo",
+      "saving": "Saving photo…",
+      "alt": "Finished field, photo {{n}}",
+      "missing": "Photo not found"
+    },
+    "fuel": {
+      "title": "Diesel",
+      "add": "Add diesel",
+      "litres": "Litres",
+      "amount": "Cost (₹)",
+      "meter": "Meter reading now",
+      "save": "Save diesel",
+      "row": "{{litres}} litres · ₹{{amount}} · meter {{meter}}"
+    },
+    "finish": {
+      "title": "Finish the job",
+      "meter": "End meter reading",
+      "started": "Started at {{meter}}",
+      "acres": "Acres done",
+      "stuck": "Was the machine stuck?",
+      "yes": "Yes",
+      "no": "No",
+      "minutes": "Stuck for how many minutes?",
+      "reason": "Why was it stuck?",
+      "engine": "Was the engine running while stuck?",
+      "on": "Yes, running",
+      "off": "No, switched off",
+      "button": "Finish job",
+      "reasons": [
+        "Wet black soil",
+        "Waited for the farmer",
+        "Machine problem"
+      ]
+    },
+    "farmer": {
+      "title": "Show this to the farmer",
+      "question": "{{name}}, is this right?",
+      "acres": "Acres done",
+      "meter": "Meter",
+      "hours": "Meter hours",
+      "stuck": "Stuck time (not charged)",
+      "minutes": "{{n}} minutes",
+      "agree": "Yes, this is right",
+      "disagree": "No, something is wrong",
+      "what": "What is wrong?",
+      "acresWrong": "Acres",
+      "stuckWrong": "Stuck time",
+      "other": "Something else",
+      "note": "Write what is wrong",
+      "send": "Send to the office",
+      "cancel": "Go back",
+      "agreed": "The farmer agreed. This job is done.",
+      "disputed": "The office will check this job and call the farmer."
+    },
+    "errors": {
+      "meter": "Enter the meter reading, such as 1204.5",
+      "litres": "Enter the litres, such as 25.5",
+      "amount": "Enter the cost in rupees",
+      "acres": "Enter the acres done, such as 3.5",
+      "stuckMinutes": "Enter the minutes, up to 1440",
+      "tooLong": "Keep it under 300 characters",
+      "stuckReason": "Say why it was stuck",
+      "stuckEngineOn": "Choose if the engine was running",
+      "about": "Choose what is wrong",
+      "note": "Write what is wrong",
+      "meterStart": "This is far from the machine's last reading. Check the meter.",
+      "meterOrder": "This cannot be lower than the start meter.",
+      "meterTooHigh": "That is too many hours for this job. Check the meter.",
+      "stuckTooLong": "The stuck time is longer than the engine ran."
+    }
   }
 }
