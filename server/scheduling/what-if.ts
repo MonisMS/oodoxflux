@@ -66,7 +66,7 @@ export async function rainWhatIf(db: Db, { villageIds, rainDay }: WhatIfInput): 
     const calendar = structuredClone(search.calendar);
     if (leave) for (const operator of calendar.operators) operator.blocks = operator.blocks.filter((block) => !away(block));
     // Only the drill is rented. One of our own tractors must be free to pull it, and an operator to drive.
-    if (rent) calendar.machines.push({ id: -1, code: "SD-RENT", typeId: drill, hoursLeft: null, blocks: [] });
+    if (rent) calendar.machines.push({ id: -1, code: "SD-RENT", typeId: drill, hoursLeft: null, hoursToService: null, underRepair: false, blocks: [] });
     return calendar;
   };
 
@@ -102,7 +102,8 @@ export async function rainWhatIf(db: Db, { villageIds, rainDay }: WhatIfInput): 
   for (const each of choices)
     if (each.choice !== "all" && each.served > mostServed) [best, mostServed] = [each.choice, each.served];
 
-  const { machines, operators } = search.calendar;
+  const { operators } = search.calendar;
+  const machines = search.calendar.machines.filter((machine) => !machine.underRepair);
   return {
     firstDay,
     lastDay: indiaDay(until.getTime() - 1),
