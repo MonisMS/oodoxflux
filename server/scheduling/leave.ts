@@ -21,8 +21,11 @@ export async function addLeave(tx: Tx, operatorId: number, input: Leave, actor: 
     sql`SELECT os.booking_id, min(ms.starts_at + make_interval(mins => ms.travel_minutes::int)) AS starts_at,
                (min(extract(epoch FROM ms.ends_at - ms.starts_at) / 3600 - ms.travel_minutes / 60.0))::float8 AS hours,
                array_agg(ms.machine_id) AS machine_ids
-        FROM operator_schedule os JOIN machine_schedule ms ON ms.booking_id = os.booking_id AND NOT ms.is_cancelled
+        FROM operator_schedule os
+        JOIN booking b ON b.id = os.booking_id
+        JOIN machine_schedule ms ON ms.booking_id = os.booking_id AND NOT ms.is_cancelled
         WHERE os.operator_id = ${operatorId} AND os.kind = 'job' AND NOT os.is_cancelled
+          AND b.status = 'scheduled' AND NOT EXISTS (SELECT 1 FROM job_card jc WHERE jc.booking_id = b.id)
           AND os.starts_at < ${input.to}::timestamptz AND os.ends_at > ${input.from}::timestamptz
         GROUP BY os.booking_id ORDER BY 2`,
   );
@@ -39,10 +42,32 @@ export async function addLeave(tx: Tx, operatorId: number, input: Leave, actor: 
     bookings.push({ ...job, booking: await lockOpenBooking(tx, job.booking_id) });
     await freeSlot(tx, job.booking_id);
   }
+  // A job already done or running today stays on the calendar, so the leave starts after it.
+  let from = new Date(input.from).toISOString();
+  const untilMs = Date.parse(input.to);
+  const left = await rows<{ kind: string; status: string | null; booking_id: number | null; ends_at: string }>(
+    tx,
+    sql`SELECT s.kind, b.status, s.booking_id, s.ends_at
+        FROM operator_schedule s LEFT JOIN booking b ON b.id = s.booking_id
+        WHERE s.operator_id = ${operatorId} AND NOT s.is_cancelled
+          AND s.starts_at < ${input.to}::timestamptz AND s.ends_at > ${input.from}::timestamptz
+        ORDER BY s.ends_at`,
+  );
+  for (const block of left) {
+    if (block.status === "completed") {
+      if (Date.parse(block.ends_at) > Date.parse(from)) from = new Date(block.ends_at).toISOString();
+    } else if (block.status === "in_progress" || block.booking_id !== null) {
+      throw new AppError(409, "JOB_IN_PROGRESS", `Job #${block.booking_id} is running then. Finish that job first.`);
+    } else {
+      throw new AppError(409, "ALREADY_BLOCKED", "This operator already has leave then.");
+    }
+  }
+  if (Date.parse(from) >= untilMs)
+    throw new AppError(409, "ALREADY_BLOCKED", "There is nothing left to block in that time.");
   const [leave] = await rows<{ id: number }>(
     tx,
     sql`INSERT INTO operator_schedule (operator_id, kind, starts_at, ends_at, note)
-        VALUES (${operatorId}, 'leave', ${input.from}, ${input.to}, ${input.note ?? null}) RETURNING id`,
+        VALUES (${operatorId}, 'leave', ${from}, ${input.to}, ${input.note ?? null}) RETURNING id`,
   );
   const reassigned: { bookingId: number; operatorId: number }[] = [];
   for (const { booking, starts_at, hours, machine_ids } of bookings) {

@@ -941,7 +941,7 @@ SELECT x.channel::request_channel, coalesce(f.phone, x.phone), CASE WHEN x.link 
 FROM (VALUES
     ('missed_call',     NULL,         '7000000001', false, NULL,                NULL, NULL, 0,  TIME '06:52', 'new'),
     ('missed_call',     '7000009001', NULL,         false, NULL,                NULL, NULL, 0,  TIME '07:05', 'new'),
-    ('whatsapp_voice',  NULL,         '7000000412', true,  'tractor_rotavator', NULL, 'uploads/voice/today-0718.ogg', 0, TIME '07:18', 'new'),
+    ('whatsapp_voice',  NULL,         '7000000412', true,  'tractor_rotavator', NULL, NULL, 0, TIME '07:18', 'new'),
     ('call',            NULL,         '7000000233', true,  'seed_drill',        'Wants a seed drill for 6 acres of wheat', NULL, 0, TIME '08:02', 'new'),
     ('walk_in',         NULL,         '7000000876', true,  'small_tools',       'Needs a sprayer for two days', NULL, 0, TIME '09:15', 'new'),
     ('group',           NULL,         'leader',     true,  'tractor_rotavator', 'Sarpanch booking for five farmers of the group', NULL, 0, TIME '09:40', 'new'),

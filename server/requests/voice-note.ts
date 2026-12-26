@@ -2,13 +2,29 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { del, get, put } from "@vercel/blob";
 import { AppError } from "../errors";
 import { MAX_VOICE_NOTE_BYTES } from "@/shared/schemas/requests";
 
-// Uses Vercel Blob REST API when BLOB_READ_WRITE_TOKEN is configured, and falls back to
+// Uses Vercel Blob when BLOB_READ_WRITE_TOKEN or BLOB_STORE_ID is configured, and falls back to
 // a private local directory only in non-Vercel development environments.
 const LOCAL_DIR = path.join(process.cwd(), ".local-uploads", "voice-notes");
 const LOCAL_FILE_NAME_RE = /^\d+-[0-9a-f-]+\.[a-z0-9]+$/;
+
+const hasBlobStore = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+
+function isTrustedBlobUrl(storedPath: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(storedPath);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:") return false;
+  if (!url.hostname.endsWith(".blob.vercel-storage.com")) return false;
+  if (url.username || url.password) return false;
+  return true;
+}
 
 const EXT_BY_MIME: Record<string, string> = {
   "audio/mpeg": "mp3",
@@ -113,33 +129,21 @@ export async function saveVoiceNote(requestId: number, file: File): Promise<stri
       : (EXT_BY_MIME[contentType] ?? "bin");
   const key = `voice-notes/${requestId}-${randomUUID()}.${ext}`;
 
-  const token = process.env.BLOB_READ_WRITE_TOKEN;
-  if (token) {
-    let response: Response;
-    let data: { url?: string };
+  if (hasBlobStore()) {
     try {
-      response = await fetch(`https://blob.vercel-storage.com/${key}`, {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "x-api-version": "7",
-          "x-content-type": contentType,
-          "x-cache-control-max-age": "31536000",
-        },
-        body: buffer,
+      const result = await put(key, buffer, {
+        access: "private",
+        contentType,
+        addRandomSuffix: false,
       });
-      if (!response.ok) {
+      if (!result.url) {
         throw new AppError(502, "UPLOAD_FAILED", "Could not save the voice note right now. Try again.");
       }
-      data = (await response.json()) as { url?: string };
+      return result.url;
     } catch (error) {
       if (error instanceof AppError) throw error;
       throw new AppError(502, "UPLOAD_FAILED", "Could not save the voice note right now. Try again.");
     }
-    if (!data.url) {
-      throw new AppError(502, "UPLOAD_FAILED", "Could not save the voice note right now. Try again.");
-    }
-    return data.url;
   }
 
   if (process.env.VERCEL) {
@@ -154,6 +158,9 @@ export async function saveVoiceNote(requestId: number, file: File): Promise<stri
 
 export async function readVoiceNote(storedPath: string): Promise<{ bytes: Uint8Array; contentType: string }> {
   if (storedPath.startsWith("local:")) {
+    if (process.env.VERCEL || hasBlobStore()) {
+      throw new AppError(404, "NOT_FOUND", "Voice note not found.");
+    }
     const fileName = storedPath.slice("local:".length);
     if (!LOCAL_FILE_NAME_RE.test(fileName)) {
       throw new AppError(404, "NOT_FOUND", "Voice note not found.");
@@ -167,60 +174,36 @@ export async function readVoiceNote(storedPath: string): Promise<{ bytes: Uint8A
     }
   }
 
-  let url: URL;
+  if (!isTrustedBlobUrl(storedPath)) {
+    throw new AppError(404, "NOT_FOUND", "Voice note not found.");
+  }
+  if (!hasBlobStore()) {
+    throw new AppError(503, "STORAGE_NOT_READY", "Voice note storage is not configured on this server.");
+  }
+
+  let result: Awaited<ReturnType<typeof get>>;
   try {
-    url = new URL(storedPath);
+    result = await get(storedPath, { access: "private" });
   } catch {
     throw new AppError(404, "NOT_FOUND", "Voice note not found.");
   }
-  if (url.protocol !== "https:" || !url.hostname.endsWith(".vercel-storage.com")) {
+  if (!result || result.statusCode !== 200) {
     throw new AppError(404, "NOT_FOUND", "Voice note not found.");
   }
-  const isPublicBlob = url.hostname.endsWith(".public.blob.vercel-storage.com");
-  const token = process.env.BLOB_READ_WRITE_TOKEN;
-  let response: Response;
-  try {
-    response = await fetch(url.toString(), {
-      headers: !isPublicBlob && token ? { Authorization: `Bearer ${token}` } : undefined,
-      redirect: "error",
-    });
-  } catch {
-    throw new AppError(404, "NOT_FOUND", "Voice note not found.");
-  }
-  if (!response.ok) {
-    throw new AppError(404, "NOT_FOUND", "Voice note not found.");
-  }
-  const contentType = response.headers.get("content-type") ?? "audio/mpeg";
-  return { bytes: new Uint8Array(await response.arrayBuffer()), contentType };
+  const contentType = result.blob.contentType || "audio/mpeg";
+  return { bytes: new Uint8Array(await new Response(result.stream).arrayBuffer()), contentType };
 }
 
 export async function deleteVoiceNote(storedPath: string): Promise<void> {
   if (storedPath.startsWith("local:")) {
+    if (process.env.VERCEL || hasBlobStore()) return;
     const fileName = storedPath.slice("local:".length);
     if (!LOCAL_FILE_NAME_RE.test(fileName)) return;
     await unlink(path.join(LOCAL_DIR, fileName)).catch(() => undefined);
     return;
   }
 
-  const token = process.env.BLOB_READ_WRITE_TOKEN;
-  if (!token) return;
+  if (!hasBlobStore() || !isTrustedBlobUrl(storedPath)) return;
 
-  let url: URL;
-  try {
-    url = new URL(storedPath);
-  } catch {
-    return;
-  }
-  if (url.protocol !== "https:" || !url.hostname.endsWith(".vercel-storage.com")) return;
-
-  await fetch("https://blob.vercel-storage.com/delete", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "x-api-version": "7",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ urls: [storedPath] }),
-    redirect: "error",
-  }).catch(() => undefined);
+  await del(storedPath).catch(() => undefined);
 }

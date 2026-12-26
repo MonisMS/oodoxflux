@@ -4,6 +4,7 @@ import { AppError } from "@/server/errors";
 import { deleteVoiceNote, readVoiceNote, saveVoiceNote } from "@/server/requests/voice-note";
 import { audit } from "@/server/scheduling/bookings";
 import { OFFICE } from "@/shared/roles";
+import { MAX_VOICE_NOTE_BYTES } from "@/shared/schemas/requests";
 
 const BASE_HEADERS = {
   "Accept-Ranges": "bytes",
@@ -93,6 +94,12 @@ export const POST = api(OFFICE, async ({ request, user, context }) => {
   if (!existing) throw new AppError(404, "NOT_FOUND", "Request not found.");
   if (existing.status === "booked" || existing.status === "declined") {
     throw new AppError(409, "REQUEST_HANDLED", "This request has already been handled.");
+  }
+
+  const rawContentLength = request.headers.get("content-length");
+  const contentLength = rawContentLength === null ? NaN : Number(rawContentLength);
+  if (Number.isFinite(contentLength) && contentLength > MAX_VOICE_NOTE_BYTES + 65_536) {
+    throw new AppError(400, "AUDIO_TOO_LARGE", "Voice note must be under 4.5 MB.");
   }
 
   const form = await request.formData().catch(() => null);

@@ -9,7 +9,7 @@ const text = (error: string) => z.string().trim().min(2, { error }).max(120, { e
 export const priceSchema = z.object({
   serviceId: idSchema,
   /** Null is the normal price. */
-  groupId: z.preprocess((value) => value || null, idSchema.nullable()),
+  groupId: z.preprocess((value) => (value === "" || value === undefined || value === null ? null : value), idSchema.nullable()),
   rate: money.max(100_000, { error: "rates.errors.money" }),
   from: day,
 });

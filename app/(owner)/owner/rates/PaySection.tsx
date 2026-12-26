@@ -4,9 +4,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Day, Problem, useErrorText } from "@/app/(office)/office/khata/parts";
 import { Field } from "@/components/Field";
-import { call } from "@/lib/api-client";
+import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
+import { indiaDay } from "@/shared/dates";
 import { rupees } from "@/shared/money";
 import type { PayBoard, PayRange, PayRow, Payout } from "@/shared/schemas/rates";
 
@@ -23,6 +24,8 @@ export function PaySection() {
     placeholderData: keepPreviousData,
   });
   const range = chosen ?? pay.data?.range;
+  const [maxTo] = useState(() => indiaDay(Date.now() - 86_400_000));
+  const toError = pay.isError && pay.error instanceof ApiError && pay.error.fields.to ? t(pay.error.fields.to) : undefined;
   const change = (part: Partial<PayRange>) => range && setChosen({ ...range, ...part });
   return (
     <section className={`${ui.card} p-4 sm:p-6`}>
@@ -31,14 +34,14 @@ export function PaySection() {
       {range && (
         <div className="mt-3 grid max-w-md grid-cols-2 gap-3">
           <Field label={t("rates.fromDay")}><input type="date" className={ui.input} value={range.from} onChange={(event) => change({ from: event.target.value })} /></Field>
-          <Field label={t("rates.toDay")}><input type="date" className={ui.input} value={range.to} onChange={(event) => change({ to: event.target.value })} /></Field>
+          <Field label={t("rates.toDay")} error={toError}><input type="date" className={ui.input} value={range.to} max={maxTo} onChange={(event) => change({ to: event.target.value })} /></Field>
         </div>
       )}
       <div className="mt-3"><Problem text={pay.isError ? errorText(pay.error) : undefined} /></div>
       {pay.data && !pay.isError && (
         <>
           {pay.data.rows.length === 0 && <p>{t("rates.noWork")}</p>}
-          <ul className="divide-y divide-line">{pay.data.rows.map((row) => <Operator key={row.operatorId} row={row} range={pay.data.range} stale={pay.isPlaceholderData} />)}</ul>
+          <ul className="divide-y divide-line">{pay.data.rows.map((row) => <Operator key={`${row.operatorId}-${pay.data.range.from}-${pay.data.range.to}`} row={row} range={pay.data.range} stale={pay.isPlaceholderData} />)}</ul>
           <h3 className="mt-5 font-bold">{t("rates.payouts")}</h3>
           <ul className="divide-y divide-line">{pay.data.payouts.map((payout) => <PayoutLine key={payout.id} payout={payout} />)}</ul>
         </>
@@ -49,7 +52,8 @@ export function PaySection() {
 
 function Operator({ row, range, stale }: { row: PayRow; range: PayRange; stale: boolean }) {
   const { t } = useTranslation();
-  const { busy, problem, run } = useAction(KEY);
+  const { busy, problem, run, errorOf } = useAction(KEY);
+  const toError = errorOf("to");
   return (
     <li className="py-2">
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
@@ -66,6 +70,7 @@ function Operator({ row, range, stale }: { row: PayRow; range: PayRange; stale: 
         </span>
       </div>
       <Problem text={problem} />
+      {toError && <p role="alert" className="text-sm text-danger">{toError}</p>}
     </li>
   );
 }

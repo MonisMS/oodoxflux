@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "@/lib/api-client";
-import { dateText } from "@/shared/dates";
+import { dateText, indiaDay } from "@/shared/dates";
 
 export const Problem = ({ text }: { text: string | undefined }) =>
   text ? <p role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger">{text}</p> : null;
@@ -11,7 +11,8 @@ export const Problem = ({ text }: { text: string | undefined }) =>
 /** A day such as 2026-06-25, in the reader's language. */
 export function Day({ day }: { day: string }) {
   const { i18n } = useTranslation();
-  return <time dateTime={day}>{dateText(new Date(`${day.slice(0, 10)}T12:00:00+05:30`), i18n.language)}</time>;
+  const isoDay = day.length > 10 ? indiaDay(new Date(day)) : day;
+  return <time dateTime={isoDay}>{dateText(new Date(`${isoDay}T12:00:00+05:30`), i18n.language)}</time>;
 }
 
 export function useErrorText() {

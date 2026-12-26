@@ -198,6 +198,8 @@ export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor):
   if (service.is_take_home) {
     if (!input.toolKind) missing.toolKind = "Choose the tool";
     if (input.slot) throw new AppError(400, "TOOLS_ARE_LENT", "Tools are handed out from the Tools screen, not scheduled.");
+    if (quantity !== undefined && (!Number.isInteger(quantity) || quantity < 1 || quantity > 30))
+      missing.estimatedQuantity = "Enter 1 to 30 days";
   } else {
     if (!input.fieldId) missing.fieldId = "Choose the field";
     if (!input.crop) missing.crop = "Choose the crop";

@@ -289,7 +289,8 @@ export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput,
       throw new AppError(400, "BAD_GROUP", "Choose a group from the list.", { farmerGroupId: "Choose a group from the list" });
     }
   }
-  if (input.phone !== undefined && input.phone !== current.phone) {
+  const phoneChanged = input.phone !== undefined && input.phone !== current.phone;
+  if (phoneChanged) {
     const [dup] = await rows<{ id: number }>(tx, sql`SELECT id FROM farmer WHERE phone = ${input.phone} AND id <> ${id}`);
     if (dup) {
       throw new AppError(409, "PHONE_EXISTS", "Another farmer already has this phone number.", { phone: "Already in use" });
@@ -301,6 +302,7 @@ export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput,
         full_name = coalesce(${input.fullName ?? null}, full_name),
         link_version = link_version + ${input.phone !== undefined && input.phone !== current.phone ? 1 : 0}::int,
         phone = coalesce(${input.phone ?? null}, phone),
+        link_version = CASE WHEN ${phoneChanged} THEN link_version + 1 ELSE link_version END,
         village_id = coalesce(${input.villageId ?? null}::int, village_id),
         farmer_group_id = CASE WHEN ${input.farmerGroupId !== undefined} THEN ${input.farmerGroupId ?? null}::int ELSE farmer_group_id END,
         preferred_language = coalesce(${input.preferredLanguage ?? null}::language_code, preferred_language)
@@ -317,7 +319,7 @@ export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput,
   const changed = Object.entries(input)
     .filter(([, value]) => value !== undefined)
     .map(([key]) => key);
-  await audit(tx, actor, "farmer.updated", "farmer", id, { changed });
+  await audit(tx, actor, "farmer.updated", "farmer", id, { changed, linkRotated: phoneChanged });
 }
 
 export async function addField(tx: Tx, farmerId: number, input: FieldCreateInput, actor: Actor): Promise<FieldItem> {

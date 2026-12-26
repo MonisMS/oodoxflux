@@ -15,7 +15,9 @@ function failure(error: unknown): Response {
 async function respond(work: () => Promise<unknown>): Promise<Response> {
   try {
     const result = await work();
-    return result instanceof Response ? result : Response.json(result ?? { ok: true });
+    return result instanceof Response
+      ? result
+      : Response.json(result ?? { ok: true }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return failure(error);
   }
@@ -70,6 +72,20 @@ export function doneAgo(request: Request): number {
   return seconds > 0 ? Math.min(seconds, LONGEST_WAIT) : 0;
 }
 
-/** Where the request came from, for counting wrong PINs. Vercel sets this header. */
-export const callerAddress = (request: Request) =>
-  request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+/** Where the request came from, for counting wrong PINs. Vercel sets these headers. */
+export function callerAddress(request: Request): string {
+  const vercelForwarded = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+  if (vercelForwarded) return vercelForwarded;
+  if (process.env.VERCEL) {
+    const realIp = request.headers.get("x-real-ip")?.trim();
+    if (realIp) return realIp;
+    const forwarded = request.headers
+      .get("x-forwarded-for")
+      ?.split(",")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .pop();
+    if (forwarded) return forwarded;
+  }
+  return "local";
+}

@@ -61,7 +61,7 @@ export function sanitizePublicOverrideReason(reason: string | null): string | nu
   if (!reason) return null;
   const preservedDates: string[] = [];
   const withPlaceholders = reason.replace(
-    /\b(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b/g,
+    /(?<![0-9A-Za-z_\u0966-\u096F])(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![0-9A-Za-z_\u0966-\u096F])/g,
     (match) => {
       const idx = preservedDates.length;
       preservedDates.push(match);
@@ -69,10 +69,13 @@ export function sanitizePublicOverrideReason(reason: string | null): string | nu
     },
   );
   const stripped = withPlaceholders
-    .replace(/\(\s*\+\d{1,4}\s*\)[\s.-]*(?:\d[\s().-]*){6,}\d/g, " ")
-    .replace(/(?:\+?\d[\s().-]*){9,}\d/g, " ")
-    .replace(/\b\d{3,5}[\s.-]\d{3,5}(?:[\s.-]\d{2,5})?\b/g, " ")
-    .replace(/\d{6,}/g, " ")
+    .replace(/\(\s*\+[0-9\u0966-\u096F]{1,4}\s*\)[\s().-]*(?:[0-9\u0966-\u096F][\s().-]*){6,}[0-9\u0966-\u096F]/g, " ")
+    .replace(/(?:\+?[0-9\u0966-\u096F][\s().-]*){9,}[0-9\u0966-\u096F]/g, " ")
+    .replace(
+      /(?<![0-9\u0966-\u096F])[0-9\u0966-\u096F]{3,5}[\s.-][0-9\u0966-\u096F]{3,5}(?:[\s.-][0-9\u0966-\u096F]{2,5})?(?![0-9\u0966-\u096F])/g,
+      " ",
+    )
+    .replace(/[0-9\u0966-\u096F]{6,}/g, " ")
     .replace(/\(\s*\)/g, " ")
     .replace(/\s+([,;:])/g, "$1")
     .replace(/([,;:])(?:\s*[,;:])+/g, "$1")
@@ -134,7 +137,9 @@ export async function listPublicQueue(db: Db, requestedFilter?: string): Promise
                (SELECT rp.cause
                 FROM replan_item ri
                 JOIN replan rp ON rp.id = ri.replan_id
-                WHERE ri.booking_id = b.id AND ri.result IN ('moved', 'queued')
+                WHERE ri.booking_id = b.id
+                  AND rp.ended_at IS NULL
+                  AND ((ri.result = 'queued' AND b.status = 'queued') OR (ri.result = 'moved' AND b.status = 'scheduled'))
                 ORDER BY rp.created_at DESC, ri.id DESC LIMIT 1) AS "replanCause",
                (SELECT coalesce(sum(rf.mm), 0)::float8
                 FROM rainfall rf

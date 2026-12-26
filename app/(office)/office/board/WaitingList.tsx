@@ -56,7 +56,7 @@ export function WaitingList({ rows, onBooked, onPlanned }: { rows: QueueRow[]; o
                       {open?.id !== row.bookingId && (
                         <div className="flex flex-wrap gap-2">
                           {row.suggestedHours !== null && <button type="button" className={ui.primary} onClick={() => setOpen({ id: row.bookingId, what: "time" })}>{t("board.queue.give")}</button>}
-                          {row.position > 1 && <button type="button" className={`${ui.secondary} min-h-12`} onClick={() => setOpen({ id: row.bookingId, what: "up" })}>{t("board.queue.up")}</button>}
+                          {row.position > 1 && row.priority < 9 && <button type="button" className={`${ui.secondary} min-h-12`} onClick={() => setOpen({ id: row.bookingId, what: "up" })}>{t("board.queue.up")}</button>}
                           <button type="button" className={`${ui.secondary} min-h-12 text-danger!`} onClick={() => setOpen({ id: row.bookingId, what: "cancel" })}>{t("board.cancel")}</button>
                         </div>
                       )}

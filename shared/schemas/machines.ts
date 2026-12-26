@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { idSchema } from "./bookings";
+import { idSchema, parseStrictNumber } from "./bookings";
 
 // Messages are keys in locales/.
-const whole = (max: number, error: string, min = 0) => z.coerce.number({ error }).int({ error }).min(min, { error }).max(max, { error });
-const money = z.coerce.number({ error: "machines.errors.money" }).min(0, { error: "machines.errors.money" }).max(1_000_000, { error: "machines.errors.money" }).multipleOf(0.01, { error: "machines.errors.money" });
+const whole = (max: number, error: string, min = 0) => z.preprocess(parseStrictNumber, z.number({ error }).int({ error }).min(min, { error }).max(max, { error }));
+const money = z.preprocess(parseStrictNumber, z.number({ error: "machines.errors.money" }).min(0, { error: "machines.errors.money" }).max(1_000_000, { error: "machines.errors.money" }).multipleOf(0.01, { error: "machines.errors.money" }));
 const startsAt = z.iso.datetime({ offset: true, error: "machines.errors.time" });
-const hours = z.coerce.number({ error: "machines.errors.hours" }).min(0.5, { error: "machines.errors.hours" }).max(72, { error: "machines.errors.hours" });
+const hours = z.preprocess(parseStrictNumber, z.number({ error: "machines.errors.hours" }).min(0.5, { error: "machines.errors.hours" }).max(72, { error: "machines.errors.hours" }));
 const parts = z
   .array(z.object({ partId: idSchema, quantity: whole(1000, "machines.errors.quantity", 1) }))
   .max(20)
@@ -19,7 +19,7 @@ export const serviceDoneSchema = z.object({
   startsAt,
   hours,
   /** The engine's reading when it was serviced. */
-  meter: z.coerce.number({ error: "machines.errors.meter" }).min(0, { error: "machines.errors.meter" }).max(99_999, { error: "machines.errors.meter" }),
+  meter: z.preprocess(parseStrictNumber, z.number({ error: "machines.errors.meter" }).min(0, { error: "machines.errors.meter" }).max(99_999, { error: "machines.errors.meter" })),
   note: z.string().trim().max(300).optional(),
   labourCost: money.default(0),
   parts,

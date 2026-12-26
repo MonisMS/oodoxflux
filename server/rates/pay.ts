@@ -22,11 +22,26 @@ const payRows = (range: PayRange, only?: number) => sql`
   WHERE u.role = 'operator' ${only === undefined ? sql`` : sql`AND u.id = ${only}`}
   ORDER BY u.full_name`;
 
-/** Without dates: from the day after the last payout to yesterday. */
+/** Without dates: from the earliest unpaid job day (or after the last payout) to yesterday. */
 async function defaultRange(db: Db): Promise<PayRange> {
   const to = yesterday();
-  const [last] = await rows<{ next: string | null }>(db, sql`SELECT (max(period_end) + 1)::text AS next FROM operator_payout`);
-  const from = last?.next ?? `${to.slice(0, 8)}01`;
+  const [unpaid] = await rows<{ first_unpaid: string | null }>(
+    db,
+    sql`SELECT min((jc.started_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS first_unpaid
+        FROM job_card jc
+        JOIN app_user u ON u.id = jc.operator_id AND u.role = 'operator'
+        WHERE (jc.started_at AT TIME ZONE 'Asia/Kolkata')::date <= ${to}::date
+          AND NOT EXISTS (
+            SELECT 1 FROM operator_payout p
+            WHERE p.operator_id = jc.operator_id
+              AND (jc.started_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN p.period_start AND p.period_end
+          )`,
+  );
+  let from = unpaid?.first_unpaid;
+  if (!from) {
+    const [last] = await rows<{ next: string | null }>(db, sql`SELECT (max(period_end) + 1)::text AS next FROM operator_payout`);
+    from = last?.next ?? `${to.slice(0, 8)}01`;
+  }
   return { from: from < to ? from : to, to };
 }
 

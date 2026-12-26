@@ -71,7 +71,8 @@ async function saveEvent(tx: Tx, event: ReplanEvent, actor: Actor, key: string |
   let operatorBlock: number | null = null;
   let maintenance: number | null = null;
   // A job already done or running today stays on the calendar, so the block starts after it.
-  let from = event.startsAt;
+  let from = new Date(event.startsAt).toISOString();
+  const untilMs = Date.parse(event.endsAt);
   if (event.cause !== "rain") {
     const table = event.cause === "breakdown" ? sql`machine_schedule s` : sql`operator_schedule s`;
     const owner = event.cause === "breakdown" ? sql`s.machine_id = ${event.machineId}` : sql`s.operator_id = ${event.operatorId}`;
@@ -82,12 +83,13 @@ async function saveEvent(tx: Tx, event: ReplanEvent, actor: Actor, key: string |
           ORDER BY s.ends_at`,
     );
     for (const block of left) {
-      if (block.status === "completed") from = new Date(block.ends_at).toISOString();
-      else if (block.booking_id !== null)
+      if (block.status === "completed") {
+        if (Date.parse(block.ends_at) > Date.parse(from)) from = new Date(block.ends_at).toISOString();
+      } else if (block.booking_id !== null)
         throw new AppError(409, "JOB_IN_PROGRESS", `Job #${block.booking_id} is running then. Finish that job first.`);
       else throw new AppError(409, "ALREADY_BLOCKED", event.cause === "leave" ? "This operator already has leave then." : "This machine is already in the workshop then.");
     }
-    if (from >= new Date(event.endsAt).toISOString()) throw new AppError(409, "ALREADY_BLOCKED", "There is nothing left to block in that time.");
+    if (Date.parse(from) >= untilMs) throw new AppError(409, "ALREADY_BLOCKED", "There is nothing left to block in that time.");
   }
   if (event.cause === "breakdown") {
     const [machine] = await rows<{ code: string; engine_hours: string }>(tx, sql`SELECT code, engine_hours FROM machine WHERE id = ${event.machineId}`);
@@ -137,21 +139,29 @@ async function saveEvent(tx: Tx, event: ReplanEvent, actor: Actor, key: string |
   return saved!.id;
 }
 
-/** The place is the village of the machine's last job that day, or the depot. */
-export async function tellMechanic(tx: Tx, alert: { eventId: number; machineId: number; code: string; engineHours: string; note: string; at: string }) {
-  const [place] = await rows<{ name_hi: string | null; name: string }>(
-    tx,
-    sql`SELECT v.name, v.name_hi FROM machine_schedule ms JOIN booking b ON b.id = ms.booking_id JOIN field f ON f.id = b.field_id JOIN village v ON v.id = f.village_id
-        WHERE ms.machine_id = ${alert.machineId} AND ms.starts_at <= ${alert.at}::timestamptz AND ms.ends_at > ${alert.at}::timestamptz - interval '12 hours'
-        ORDER BY ms.starts_at DESC LIMIT 1`,
-  );
+/** The place is the given village, the village of the machine's last job that day, or the depot. */
+export async function tellMechanic(
+  tx: Tx,
+  alert: { eventId: number; machineId: number; code: string; engineHours: string; note: string; at: string; village?: string | null },
+) {
+  let villageName = alert.village?.trim() ? alert.village : null;
+  if (!villageName) {
+    const [place] = await rows<{ name_hi: string | null; name: string }>(
+      tx,
+      sql`SELECT v.name, v.name_hi FROM machine_schedule ms JOIN booking b ON b.id = ms.booking_id JOIN field f ON f.id = b.field_id JOIN village v ON v.id = f.village_id
+          WHERE ms.machine_id = ${alert.machineId} AND NOT ms.is_cancelled
+            AND ms.starts_at <= ${alert.at}::timestamptz AND ms.ends_at > ${alert.at}::timestamptz - interval '12 hours'
+          ORDER BY ms.starts_at DESC LIMIT 1`,
+    );
+    villageName = place ? (place.name_hi ?? place.name) : "डिपो";
+  }
   const [mechanic] = await rows<{ mechanic_phone: string }>(tx, sql`SELECT mechanic_phone FROM app_settings`);
   await queueMessageToPhone(tx, {
     phone: mechanic!.mechanic_phone,
     language: "hi",
     template: "breakdown_alert",
     key: `breakdown_alert:${alert.eventId}`,
-    values: { machine_name: alert.code, village_name: place ? (place.name_hi ?? place.name) : "डिपो", description: alert.note, engine_hours: alert.engineHours },
+    values: { machine_name: alert.code, village_name: villageName, description: alert.note, engine_hours: alert.engineHours },
   });
 }
 
@@ -159,7 +169,7 @@ export async function tellMechanic(tx: Tx, alert: { eventId: number; machineId: 
 function* startingTimes(old: Date, hours: number, until: number): Generator<Date> {
   const fits = (at: Date) => at.getTime() > Date.now() && indiaHour(at) >= WORK_DAY.start && indiaHour(at) + hours <= WORK_DAY.end;
   if (fits(old)) yield old;
-  for (let day = old.getTime(); day <= until; day += DAY) {
+  for (let day = fromIndia(indiaDay(old), 0).getTime(); day <= until; day += DAY) {
     for (let hour = WORK_DAY.start; hour + hours <= WORK_DAY.end; hour += 0.5) {
       const at = fromIndia(indiaDay(day), hour);
       if (at > old && at.getTime() <= until && fits(at)) yield at;
@@ -357,11 +367,18 @@ export async function endReplan(tx: Tx, replanId: number, actor: Actor) {
   if (replan.machine_block_id) await tx.execute(sql`UPDATE machine_schedule ${cut} WHERE id = ${replan.machine_block_id}`);
   if (replan.operator_block_id) await tx.execute(sql`UPDATE operator_schedule ${cut} WHERE id = ${replan.operator_block_id}`);
   if (replan.maintenance_event_id) {
-    const [event] = await rows<{ machine_id: number }>(
+    const [event] = await rows<{ job_card_id: number | null; machine_id: number }>(
       tx,
-      sql`UPDATE maintenance_event SET resolved_at = coalesce(resolved_at, now()) WHERE id = ${replan.maintenance_event_id} RETURNING machine_id`,
+      sql`SELECT job_card_id, machine_id FROM maintenance_event WHERE id = ${replan.maintenance_event_id}`,
     );
-    await tx.execute(sql`UPDATE machine SET status = 'available' WHERE id = ${event!.machine_id} AND status = 'under_repair'`);
+    if (event && event.job_card_id === null) {
+      await tx.execute(sql`UPDATE maintenance_event SET resolved_at = coalesce(resolved_at, now()) WHERE id = ${replan.maintenance_event_id}`);
+      await tx.execute(
+        sql`UPDATE machine SET status = 'available'
+            WHERE id = ${event.machine_id} AND status = 'under_repair'
+              AND NOT EXISTS (SELECT 1 FROM maintenance_event WHERE machine_id = ${event.machine_id} AND kind <> 'scheduled_service' AND resolved_at IS NULL)`,
+      );
+    }
   }
   await audit(tx, actor, "replan.ended", "replan", replanId, {});
 }
