@@ -73,6 +73,9 @@
     "METER_ALREADY_USED": "The last job on this machine ended at a higher reading. Check the meter.",
     "METER_NOT_MOVED": "The meter has not moved since the start. Read it again.",
     "NOT_AGREED": "The farmer has not agreed to this job yet.",
+    "SETTLE_FIRST": "Settle what the farmer disputed first.",
+    "ON_A_BILL": "This job is on a bill. Cancel the bill first.",
+    "METER_OVER_NEXT": "The next job on this machine started below that reading. Check the meter.",
     "ALREADY_BILLED": "One of these jobs is already on a bill.",
     "PART_NOT_READY": "Another machine is still finishing this field. Bill both parts together.",
     "PARTS_TOGETHER": "Put every part of this field on the same bill.",
@@ -445,11 +448,11 @@
       "on": "Yes, running",
       "off": "No, switched off",
       "button": "Finish job",
-      "reasons": {
-        "0": "Wet black soil",
-        "1": "Waited for the farmer",
-        "2": "Machine problem"
-      }
+      "reasons": [
+        "Wet black soil",
+        "Waited for the farmer",
+        "Machine problem"
+      ]
     },
     "farmer": {
       "title": "Show this to the farmer",
@@ -579,6 +582,92 @@
       "reference": "Enter the UPI reference: 6 to 35 letters and numbers",
       "reason": "Write the reason",
       "jobs": "Choose a job"
+    }
+  },
+  "review": {
+    "intro": "Finished jobs on their way to a bill. Settle what a farmer disputed, and agree for a farmer who is away.",
+    "tab": {
+      "disputed": "Disputed",
+      "waiting": "Waiting for the farmer",
+      "agreed": "Agreed, no bill yet"
+    },
+    "none": {
+      "disputed": "No farmer has disputed a job.",
+      "waiting": "No job is waiting for a farmer.",
+      "agreed": "Every agreed job has a bill."
+    },
+    "state": {
+      "disputed": "Disputed",
+      "waiting": "Waiting for the farmer",
+      "agreed": "Agreed",
+      "working": "Not finished"
+    },
+    "about": {
+      "acres": "The farmer says the acres are wrong",
+      "stuck_time": "The farmer says the stuck time is wrong",
+      "other": "The farmer says something is wrong"
+    },
+    "settle": "Settle",
+    "open": "Check the job",
+    "back": "All jobs",
+    "proof": "What was recorded",
+    "booked": "Acres booked",
+    "fieldSize": "Saved field size",
+    "amount": "Amount",
+    "engineOn": "engine on",
+    "engineOff": "engine off",
+    "parts": "This field was done in parts: {{acres}} acres in all",
+    "noPhoto": "No photo yet. {{name}} can add it from their phone.",
+    "settleTitle": "Settle it",
+    "settleHelp": "Correct what is wrong, or leave it all as it is if the operator was right. Then the farmer is asked again.",
+    "correctTitle": "Correct the record",
+    "correctHelp": "If something was written wrong, correct it before the farmer agrees.",
+    "stuckMinutes": "Stuck minutes",
+    "choose": "Choose",
+    "sameAmount": "The amount stays {{amount}}.",
+    "newAmount": "The amount changes from {{before}} to {{after}}.",
+    "whyChange": "Why are you changing it?",
+    "whyKeep": "Why is the record right?",
+    "saveChange": "Save the correction",
+    "saveKeep": "Keep the record as it is",
+    "askTitle": "Now the farmer must agree",
+    "askHelp": "{{name}} can show the job on their phone, and the farmer agrees there.",
+    "photoFirst": "A photo of the finished field is needed first.",
+    "agreeOpen": "The farmer is away",
+    "agreeHelp": "Phone {{name}} first. The job will show that the office agreed for the farmer.",
+    "whyAgree": "What did the farmer say?",
+    "agreeSave": "Agree for the farmer",
+    "byFarmer": "The farmer agreed on the operator's phone.",
+    "byOffice": "{{name}} from the office agreed for the farmer: {{reason}}",
+    "officeSaidYes": "The office agreed for the farmer",
+    "toBill": "Make the bill",
+    "seeBill": "See the bill",
+    "billFirst": "This job is on a bill. To correct the job, cancel the bill first.",
+    "reopen": "This job is wrong",
+    "reopenHelp": "You can then correct it. The farmer must agree again before it is billed.",
+    "whyReopen": "What is wrong?",
+    "reopenSave": "Open the job again",
+    "history": "What happened",
+    "kept": "The record was kept as it was.",
+    "step": {
+      "disputed": "The farmer disputed it",
+      "settled": "The office checked it",
+      "agreed": "The farmer agreed",
+      "agreed_by_office": "The office agreed for the farmer",
+      "reopened": "The office opened it again"
+    },
+    "what": {
+      "acres": "Acres",
+      "hourMeterEnd": "End meter",
+      "stuckMinutes": "Stuck minutes",
+      "stuckReason": "Why it was stuck",
+      "stuckEngineOn": "While stuck"
+    },
+    "toldChanged": "The office corrected this: {{reason}}",
+    "toldKept": "The office checked this and it is right: {{reason}}",
+    "errors": {
+      "reason": "Write the reason in a few words",
+      "meterNext": "This is higher than the next job's start."
     }
   },
   "board": {
