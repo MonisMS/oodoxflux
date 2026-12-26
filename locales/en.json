@@ -798,5 +798,57 @@
       "name": "Enter the part name",
       "partTaken": "Already saved"
     }
+  },
+  "business": {
+    "title": "How the business is doing",
+    "period": "Period",
+    "today": "Today",
+    "week": "This week",
+    "season": "This season",
+    "income": "Billed",
+    "incomeHelp": "For work done in this period",
+    "cost": "Running cost",
+    "costHelp": "Diesel, repairs, EMIs, pay and other costs",
+    "left": "What is left",
+    "leftHelp": "Billed minus running cost",
+    "received": "Received",
+    "receivedHelp": "Money farmers paid in this period",
+    "machines": "Each machine",
+    "pulled": "A rotavator or seed drill works behind a tractor, so its income is counted once, on the tractor.",
+    "machine": "Machine",
+    "busy": "Busy",
+    "onTractor": "On the tractor",
+    "satIdle": "Idle",
+    "daysOf": "{{worked}} of {{days}} days",
+    "hours": "{{hours}} h",
+    "costs": {
+      "diesel": "diesel",
+      "repairs": "repairs",
+      "other": "EMI and other"
+    },
+    "tools": "Small tools",
+    "otherIncome": "Other bills",
+    "pay": "Operator pay",
+    "shared": "Shared costs",
+    "total": "Total",
+    "idle_one": "{{count}} machine sat idle",
+    "idle_other": "{{count}} machines sat idle",
+    "noneIdle": "Every machine worked.",
+    "owed": "Money owed by village",
+    "owedNow_one": "Today {{count}} farmer owes {{amount}}.",
+    "owedNow_other": "Today {{count}} farmers owe {{amount}}.",
+    "share": {
+      "title": "Share these numbers",
+      "help": "Anyone with the link can read this page without a login. It has no farmer names or phone numbers, and you can switch it off at any time.",
+      "days": "Link works for",
+      "make": "Make a link",
+      "until": "Works until",
+      "copy": "Copy",
+      "copied": "Copied",
+      "stop": "Switch off"
+    },
+    "errors": {
+      "days": "Choose 1 to 90 days"
+    }
   }
 }
