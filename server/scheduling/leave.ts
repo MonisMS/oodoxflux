@@ -1,0 +1,64 @@
+import "server-only";
+import { rows, sql, type Tx } from "../db";
+import { AppError } from "../errors";
+import type { Leave } from "@/shared/schemas/bookings";
+import { audit, freeSlot, lockOpenBooking, placeInSlot, tellScheduled, type Actor } from "./bookings";
+import { lockSchedule } from "./calendar";
+
+/**
+ * Saves an operator's leave. It refuses when they have jobs then, unless `reassign` is set: each job then keeps its
+ * time and machines and goes to another free operator. If one job has nobody, nothing is saved.
+ */
+export async function addLeave(tx: Tx, operatorId: number, input: Leave, actor: Actor) {
+  await lockSchedule(tx);
+  const [operator] = await rows<{ full_name: string }>(
+    tx,
+    sql`SELECT full_name FROM app_user WHERE id = ${operatorId} AND role = 'operator' AND is_active`,
+  );
+  if (!operator) throw new AppError(404, "NOT_FOUND", "That operator does not exist.");
+  const jobs = await rows<{ booking_id: number; starts_at: string; hours: number; machine_ids: number[] }>(
+    tx,
+    sql`SELECT os.booking_id, min(ms.starts_at + make_interval(mins => ms.travel_minutes::int)) AS starts_at,
+               (min(extract(epoch FROM ms.ends_at - ms.starts_at) / 3600 - ms.travel_minutes / 60.0))::float8 AS hours,
+               array_agg(ms.machine_id) AS machine_ids
+        FROM operator_schedule os JOIN machine_schedule ms ON ms.booking_id = os.booking_id AND NOT ms.is_cancelled
+        WHERE os.operator_id = ${operatorId} AND os.kind = 'job' AND NOT os.is_cancelled
+          AND os.starts_at < ${input.to}::timestamptz AND os.ends_at > ${input.from}::timestamptz
+        GROUP BY os.booking_id ORDER BY 2`,
+  );
+  if (jobs.length > 0 && !input.reassign)
+    throw new AppError(
+      409,
+      "OPERATOR_HAS_JOBS",
+      `${operator.full_name} has ${jobs.length} job(s) then (${jobs.map((j) => `#${j.booking_id}`).join(", ")}). Give them to other operators, or re-plan first.`,
+    );
+
+  // Free the jobs and save the leave first, so the search below cannot pick this operator again.
+  const bookings = [];
+  for (const job of jobs) {
+    bookings.push({ ...job, booking: await lockOpenBooking(tx, job.booking_id) });
+    await freeSlot(tx, job.booking_id);
+  }
+  const [leave] = await rows<{ id: number }>(
+    tx,
+    sql`INSERT INTO operator_schedule (operator_id, kind, starts_at, ends_at, note)
+        VALUES (${operatorId}, 'leave', ${input.from}, ${input.to}, ${input.note ?? null}) RETURNING id`,
+  );
+  const reassigned: { bookingId: number; operatorId: number }[] = [];
+  for (const { booking, starts_at, hours, machine_ids } of bookings) {
+    const placed = await placeInSlot(
+      tx,
+      { bookingId: booking.id, serviceId: booking.service_id, serviceCode: booking.service_code, villageId: booking.village_id, crop: booking.crop },
+      { startsAt: new Date(starts_at).toISOString(), hours, machineIds: machine_ids },
+    ).catch((error: unknown) => {
+      if (error instanceof AppError)
+        throw new AppError(409, "NO_OTHER_OPERATOR", `Nobody else can take booking #${booking.id}, so the leave was not saved. Re-plan that job first.`);
+      throw error;
+    });
+    reassigned.push({ bookingId: booking.id, operatorId: placed.operatorId! });
+    // The farmer's message names the operator, so they hear about the new one.
+    await tellScheduled(tx, booking.id);
+  }
+  await audit(tx, actor, "operator.leave", "app_user", operatorId, { ...input, reassigned });
+  return { leaveId: leave!.id, reassigned };
+}

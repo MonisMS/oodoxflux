@@ -7,7 +7,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "db:local": "npm --prefix local-db install --no-audit --no-fund && node local-db/start.mjs",
+    "db:migrate": "node --env-file=.env.local scripts/db.mjs migrate",
+    "db:seed": "node --env-file=.env.local scripts/db.mjs seed",
+    "db:reset": "node --env-file=.env.local scripts/db.mjs reset",
+    "db:types": "node --env-file=.env.local scripts/db-types.mjs",
+    "test:access": "node --env-file-if-exists=.env.local scripts/test-access.mjs",
+    "test:booking": "node --env-file=.env.local scripts/test-booking.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans-devanagari": "^6.0.0",

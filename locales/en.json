@@ -1,0 +1,56 @@
+{
+  "app": {
+    "name": "Dharti Agri Rentals",
+    "tagline": "Farm machines, on time",
+    "signOut": "Sign out",
+    "otherLanguage": "हिंदी"
+  },
+  "roles": {
+    "owner": "Owner",
+    "staff": "Staff",
+    "operator": "Operator"
+  },
+  "menu": {
+    "office": "Office home",
+    "requests": "Requests",
+    "board": "Board and queue",
+    "replan": "Re-plan",
+    "review": "Job review",
+    "khata": "Bills and payments",
+    "tools": "Tools",
+    "groups": "Groups",
+    "rain": "Rain",
+    "business": "Business",
+    "rates": "Rates and pay",
+    "myJobs": "My jobs",
+    "farmers": "Farmers",
+    "machines": "Service and parts",
+    "messages": "Messages"
+  },
+  "auth": {
+    "title": "Welcome",
+    "subtitle": "For staff and operators. Sign in with your mobile number and PIN.",
+    "phone": "Mobile number",
+    "pin": "PIN",
+    "signIn": "Sign in",
+    "wait": "Please wait…",
+    "seeQueue": "See the public queue"
+  },
+  "errors": {
+    "phone": "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.",
+    "pin": "Enter your PIN.",
+    "noConnection": "No connection. Check your internet and try again."
+  },
+  "api": {
+    "BAD_LOGIN": "The phone number or PIN is not right.",
+    "TOO_MANY_TRIES": "Too many tries. Wait 15 minutes, or call the office.",
+    "CHECK_FORM": "Check the form and try again.",
+    "SIGN_IN": "Sign in first.",
+    "NOT_ALLOWED": "Your login cannot do this.",
+    "SERVER_ERROR": "Something went wrong. Try again."
+  },
+  "soon": "This screen is being built.",
+  "link": {
+    "title": "Your bookings and bills"
+  }
+}

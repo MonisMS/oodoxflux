@@ -1,0 +1,230 @@
+// Checks the booking rules through the real API, including people booking at the same second.
+//   npm run test:booking     with the app running on a LOCAL database. It adds rows: run npm run db:reset after it.
+import pg from "pg";
+
+const base = process.argv[2] ?? "http://localhost:3000";
+const url = new URL(process.env.DATABASE_URL);
+if (!["localhost", "127.0.0.1"].includes(url.hostname)) throw new Error("This test changes data: use a local database");
+const db = new pg.Client({ connectionString: url.href });
+await db.connect();
+const q = async (text, values) => (await db.query(text, values)).rows;
+const one = async (text, values) => (await q(text, values))[0];
+let failed = 0;
+const check = (name, ok, detail) => {
+  if (!ok) failed += 1;
+  console.log(ok ? "PASS" : "FAIL", name, ok ? "" : JSON.stringify(detail));
+};
+let cookie = "";
+const send = async (method, path, body, as = cookie) => {
+  const response = await fetch(base + path, { method, headers: { cookie: as, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  return { status: response.status, headers: response.headers, data: await response.json().catch(() => null) };
+};
+const login = async (phone) => (await send("POST", "/api/auth/login", { phone, pin: process.env.DEMO_PIN || "1234" })).headers.getSetCookie()[0].split(";")[0];
+cookie = await login("9000000021");
+const operatorCookie = await login("9000000030");
+const code = (r) => r.data?.error?.code;
+
+// Each test uses its own day, so tests do not get in each other's way.
+let days = 14;
+const nextDay = () => new Date(Date.now() + 5.5 * 3_600_000 + days++ * 86_400_000).toISOString().slice(0, 10);
+const time = (day, hour) => `${day}T${String(Math.floor(hour)).padStart(2, "0")}:${String((hour % 1) * 60).padStart(2, "0")}:00+05:30`;
+const services = Object.fromEntries((await q("SELECT id, code FROM rental_service")).map((r) => [r.code, r.id]));
+const machine = async (name) => (await one("SELECT id FROM machine WHERE code = $1", [name])).id;
+const operators = (await q("SELECT id FROM app_user WHERE role = 'operator' AND is_active ORDER BY id")).map((r) => Number(r.id));
+const used = new Set();
+/** A farmer with a field in a village, a new one each time. */
+const farmerIn = async (village) => {
+  const row = await one(
+    `SELECT f.id AS "farmerId", fi.id AS "fieldId", fi.area_acres::float8 AS acres, v.id AS village FROM farmer f JOIN field fi ON fi.farmer_id = f.id
+     JOIN village v ON v.id = fi.village_id WHERE v.name = $1 AND NOT f.id = ANY($2::bigint[]) AND f.farmer_group_id IS NULL AND fi.area_acres <= 8
+     AND NOT EXISTS (SELECT 1 FROM booking b WHERE b.farmer_id = f.id AND b.status IN ('queued', 'scheduled')) LIMIT 1`,
+    [village, [...used]],
+  );
+  used.add(row.farmerId);
+  return { ...row, farmerId: Number(row.farmerId), fieldId: Number(row.fieldId) };
+};
+const book = async (day, village, extra = {}, who) => {
+  const farmer = who ?? (await farmerIn(village));
+  return send("POST", "/api/bookings", {
+    farmerId: farmer.farmerId, fieldId: farmer.fieldId, serviceId: services.tractor_rotavator, crop: "wheat", preferredDate: day, estimatedQuantity: 2, ...extra,
+  });
+};
+const slot = (day, hour, hours, more = {}) => ({ slot: { startsAt: time(day, hour), hours, ...more } });
+
+// ---------- The last tractor ----------
+{
+  const day = nextDay();
+  const tractors = await q("SELECT m.id FROM machine m JOIN machine_type t ON t.id = m.machine_type_id WHERE t.code = 'tractor' ORDER BY m.code");
+  for (const t of tractors.slice(1)) await q("INSERT INTO machine_schedule (machine_id, kind, starts_at, ends_at) VALUES ($1, 'service', $2, $3)", [t.id, time(day, 5), time(day, 21)]);
+  const people = [];
+  for (let i = 0; i < 10; i += 1) people.push(await farmerIn("Rau"));
+  const before = await one("SELECT (SELECT count(*) FROM booking) b, (SELECT count(*) FROM notification_outbox) m");
+  const results = await Promise.all(people.map((p) => book(day, "Rau", slot(day, 9, 2), p)));
+  const won = results.filter((r) => r.status === 200);
+  check("ten people book the last tractor at once: one gets it", won.length === 1 && results.filter((r) => code(r) === "SLOT_NOT_FREE").length === 9, results.map((r) => [r.status, code(r)]));
+  const after = await one("SELECT (SELECT count(*) FROM booking) b, (SELECT count(*) FROM notification_outbox) m");
+  check("the nine refused leave nothing behind", after.b - before.b === 1 && after.m - before.m === 1, { before, after });
+}
+// ---------- Two services, one tractor ----------
+{
+  const day = nextDay();
+  const tr3 = await machine("TR-03");
+  const a = await book(day, "Rau", slot(day, 9, 2, { machineIds: [tr3] }));
+  const b = await book(day, "Rau", { serviceId: services.seed_drill, ...slot(day, 10, 2, { machineIds: [tr3] }) });
+  check("rotavator and seed drill cannot share TR-03", a.status === 200 && a.data.placed.machines.some((m) => m.code === "TR-03") && b.status === 409, [a.data, b.data]);
+  check("a rotavator job books tractor, rotavator and operator", a.data.placed.machines.length === 2 && a.data.placed.operatorId > 0, a.data);
+  check("the first job of the day includes the drive from the depot", a.data.placed.machines[0].travelMinutes > 0, a.data);
+}
+// ---------- Drive time, both ways ----------
+{
+  const day = nextDay();
+  const tr = await machine("TR-01");
+  const only = { machineIds: [tr], operatorId: operators[0] };
+  const first = await book(day, "Mhow", slot(day, 12, 2, only));
+  const drive = async (hour) => book(day, "Sanwer", slot(day, hour, 2, only));
+  const straightAfter = await drive(14);
+  const straightBefore = await drive(10);
+  check("a job is booked in Mhow at noon", first.status === 200, first.data);
+  check("the next job in Sanwer cannot start with no time to drive", straightAfter.status === 409, straightAfter.data);
+  check("nor can one end in Sanwer just as Mhow starts", straightBefore.status === 409, straightBefore.data);
+  const later = await drive(16.5);
+  check("it can start after the drive", later.status === 200 && later.data.placed.machines[0].travelMinutes > 60, later.data);
+  const otherTractor = await book(day, "Sanwer", slot(day, 9.5, 2, { machineIds: [await machine("TR-02")], operatorId: operators[0] }));
+  check("the operator needs drive time too, even on another tractor", otherTractor.status === 409, otherTractor.data);
+}
+{
+  const day = nextDay();
+  const only = { machineIds: [await machine("TR-01")] };
+  const [x, y] = [await farmerIn("Mhow"), await farmerIn("Sanwer")];
+  const both = await Promise.all([book(day, "", slot(day, 9, 2, only), x), book(day, "", slot(day, 11, 2, only), y)]);
+  check("neighbouring jobs saved at the same second still leave time to drive", both.filter((r) => r.status === 200).length === 1, both.map((r) => r.data));
+}
+// ---------- Leave ----------
+{
+  const day = nextDay();
+  const [away] = operators;
+  const job = await book(day, "Rau", slot(day, 9, 2, { operatorId: away }));
+  const leave = (more) => send("POST", `/api/operators/${away}/leave`, { from: time(day, 0), to: time(day, 23), note: "Sowing at home", ...more });
+  check("leave is refused while the operator has a job", code(await leave()) === "OPERATOR_HAS_JOBS");
+  const moved = await leave({ reassign: true });
+  check("the job goes to another operator at the same time", moved.status === 200 && moved.data.reassigned[0].operatorId !== away, moved.data);
+  const blocks = await q("SELECT machine_id FROM machine_schedule WHERE booking_id = $1 AND NOT is_cancelled ORDER BY 1", [job.data.id]);
+  check("it keeps the same machines", JSON.stringify(blocks.map((b) => b.machine_id)) === JSON.stringify(job.data.placed.machines.map((m) => m.machineId).sort((a, b) => a - b)), blocks);
+  check("the farmer is told about the new operator", (await one("SELECT count(*)::int n FROM notification_outbox WHERE dedupe_key LIKE $1", [`booking_confirmed:${job.data.id}:%`])).n === 2);
+  check("an operator on leave cannot be booked", (await book(day, "Rau", slot(day, 15, 1, { operatorId: away }))).status === 409);
+}
+// ---------- 100 mm of rain ----------
+{
+  const day = nextDay();
+  const farmer = await farmerIn("Betma");
+  const sow = () => book(day, "", { serviceId: services.seed_drill, crop: "soybean", ...slot(day, 9, 2) }, farmer);
+  const rain = (mm, on) => q("INSERT INTO rainfall (village_id, rained_on, mm, entered_by) VALUES ($1, $2, $3, 1) ON CONFLICT (village_id, rained_on) DO UPDATE SET mm = excluded.mm", [farmer.village, on, mm]);
+  check("soybean sowing waits for rain", code(await sow()) === "WAITING_FOR_RAIN");
+  await rain(99.9, day);
+  check("99.9 mm is not enough", code(await sow()) === "WAITING_FOR_RAIN");
+  await rain(500, "2026-05-31");
+  check("rain before 1 June does not count", code(await sow()) === "WAITING_FOR_RAIN");
+  check("wheat does not wait", (await book(day, "Betma", { serviceId: services.seed_drill, crop: "wheat", ...slot(day, 9, 2) })).status === 200);
+  const queued = await book(day, "", { serviceId: services.seed_drill, crop: "soybean" }, farmer);
+  check("soybean can still join the queue", queued.status === 200 && queued.data.status === "queued", queued.data);
+  await rain(100, day);
+  const sown = await send("POST", `/api/bookings/${queued.data.id}/reschedule`, slot(day, 13, 2));
+  check("at 100 mm the waiting farmer can be given a time", sown.status === 200, sown.data);
+}
+// ---------- The queue ----------
+{
+  const day = nextDay();
+  const early = await farmerIn("Rau");
+  const request = await one("INSERT INTO booking_request (channel, caller_phone, received_at) VALUES ('missed_call', '9811111111', now() - interval '300 days') RETURNING id").catch(async () =>
+    one("SELECT id FROM booking_request WHERE status = 'new' ORDER BY received_at LIMIT 1"));
+  const requestId = Number(request.id);
+  const normal = await book(day, "Rau");
+  const twice = await Promise.all([book(day, "", { requestId }, early), book(day, "", { requestId, serviceId: services.seed_drill }, early)]);
+  const kept = twice.find((r) => r.status === 200);
+  check("two staff answer one request: it is booked once", twice.filter((r) => r.status === 200).length === 1, twice.map((r) => r.data));
+  const at = await one("SELECT b.queued_at = r.received_at AS same FROM booking b JOIN booking_request r ON r.id = b.booking_request_id WHERE b.id = $1", [kept.data.id]);
+  check("the farmer keeps the time they first asked", at.same);
+  const move = (body) => send("POST", `/api/bookings/${normal.data.id}/move-up`, body);
+  check("moving up without a reason is refused", (await move({ priority: 5, reason: "" })).status === 400);
+  const up = await move({ priority: 5, reason: "Field floods tomorrow" });
+  check("moving up with a reason works and is recorded", up.status === 200 && up.data.to < up.data.from && (await q("SELECT 1 FROM audit_log WHERE action = 'booking.moved_up' AND entity_id = $1", [normal.data.id])).length === 1, up.data);
+  const list = await send("GET", `/api/queue?serviceId=${services.tractor_rotavator}`);
+  check("the office queue lists them in order", list.data.every((r, i) => r.position === i + 1) && list.data.some((r) => r.suggestedHours === 2), list.data);
+}
+{
+  const day = nextDay();
+  const farmer = await farmerIn("Rau");
+  const taps = await Promise.all([1, 2, 3].map(() => book(day, "", {}, farmer)));
+  check("tapping Save three times makes one booking", taps.filter((r) => r.status === 200).length === 1 && taps.filter((r) => code(r) === "SAME_BOOKING").length === 2, taps.map((r) => r.data));
+}
+// ---------- Prices ----------
+{
+  const day = nextDay();
+  const member = await farmerIn("Rau");
+  const group = await one("INSERT INTO farmer_group (name, village_id, leader_farmer_id) VALUES ('Test group ' || now(), $1, $2) RETURNING id", [member.village, member.farmerId]);
+  await q("UPDATE farmer SET farmer_group_id = $1 WHERE id = $2", [group.id, member.farmerId]);
+  await q("INSERT INTO rate_card (rental_service_id, farmer_group_id, rate, valid_from) VALUES ($1, $2, 850, '2026-04-01')", [services.tractor_rotavator, group.id]);
+  const [inGroup, alone] = [await book(day, "", {}, member), await book(day, "Rau")];
+  check("a group member gets the group's rate, others the normal one", inGroup.data.rate === "850.00" && alone.data.rate === "1000.00", [inGroup.data, alone.data]);
+  await q("UPDATE rate_card SET rate = 950 WHERE farmer_group_id = $1", [group.id]);
+  check("a later price change does not touch a booking", (await one("SELECT quoted_rate FROM booking WHERE id = $1", [inGroup.data.id])).quoted_rate === "850.00");
+}
+// ---------- Moving and cancelling ----------
+{
+  const day = nextDay();
+  const tr = { machineIds: [await machine("TR-02")] };
+  const [a, b] = [await book(day, "Rau", slot(day, 8, 2, tr)), await book(day, "Rau", slot(day, 14, 2, tr))];
+  const blocks = () => q("SELECT machine_id, starts_at FROM machine_schedule WHERE booking_id = $1 AND NOT is_cancelled ORDER BY 1", [a.data.id]);
+  const before = JSON.stringify(await blocks());
+  const clash = await send("POST", `/api/bookings/${a.data.id}/reschedule`, slot(day, 14, 2, tr));
+  check("moving onto a taken slot is refused and the old slot stays", clash.status === 409 && JSON.stringify(await blocks()) === before, clash.data);
+  check("cancelling needs a reason", (await send("POST", `/api/bookings/${b.data.id}/cancel`, {})).status === 400);
+  const cancelled = await send("POST", `/api/bookings/${b.data.id}/cancel`, { reason: "Farmer sold the crop early" });
+  const move = await send("POST", `/api/bookings/${a.data.id}/reschedule`, slot(day, 14, 2, tr));
+  check("cancelling frees the slot, so the move now works", cancelled.status === 200 && move.status === 200, [cancelled.data, move.data]);
+}
+// ---------- Messages and links ----------
+{
+  const day = nextDay();
+  const farmer = await farmerIn("Rau");
+  await q("UPDATE farmer SET preferred_language = 'hi' WHERE id = $1", [farmer.farmerId]);
+  const booked = await book(day, "", {}, farmer);
+  await send("POST", `/api/bookings/${booked.data.id}/reschedule`, slot(day, 9, 2));
+  const messages = await q("SELECT body, status FROM notification_outbox o JOIN farmer f ON f.phone = o.to_phone WHERE f.id = $1 ORDER BY o.id DESC LIMIT 2", [farmer.farmerId]);
+  check("the farmer gets a Hindi message for the queue and for the time", messages.length === 2 && messages.every((m) => /[ऀ-ॿ]/.test(m.body) && !/\{\w+\}/.test(m.body) && m.status === "queued"), messages);
+  const path = new URL(/https?:\S+/.exec(messages[0].body)[0]).pathname;
+  const open = await fetch(base + path);
+  check("the link in the message opens without a login", open.status === 200);
+  const [id, version, mark] = path.replace("/f/", "").split(/-(\d+)-(.*)/s);
+  check("the same link with another farmer's number does not", (await fetch(`${base}/f/${Number(id) + 1}-${version}-${mark}`)).status === 404);
+  await q("UPDATE farmer SET link_version = 2 WHERE id = $1", [farmer.farmerId]);
+  check("a stopped link does not open", (await fetch(base + path)).status === 404);
+  console.log("     ", messages[0].body);
+}
+// ---------- Wrong input ----------
+{
+  const day = nextDay();
+  const combine = { serviceId: services.combine_harvester, estimatedQuantity: undefined };
+  check("CH-01 is overdue for service, so it is refused", (await book(day, "Rau", { ...combine, ...slot(day, 9, 2, { machineIds: [await machine("CH-01")] }) })).status === 409);
+  const farmer = await farmerIn("Rau");
+  const harvest = await book(day, "", { ...combine, ...slot(day, 9, 2) }, farmer);
+  check("CH-02 can be booked, and the size comes from the field", harvest.status === 200 && Number((await one("SELECT estimated_quantity q FROM booking WHERE id = $1", [harvest.data.id])).q) === farmer.acres, harvest.data);
+  check("a machine job needs a crop", (await book(day, "Rau", { crop: undefined })).data.error.fields.crop);
+  check("another farmer's field is refused", code(await book(day, "", { fieldId: farmer.fieldId }, await farmerIn("Mhow"))) === "WRONG_FIELD");
+  check("a past date is refused", code(await book("2026-07-01", "Rau")) === "PAST_DATE");
+  check("work before 6 am or after 8 pm is refused", code(await book(day, "Rau", slot(day, 5, 1))) === "OUTSIDE_WORK_DAY" && code(await book(day, "Rau", slot(day, 19, 2))) === "OUTSIDE_WORK_DAY");
+  const tool = async (toolKind) => send("POST", "/api/bookings", { farmerId: (await farmerIn("Rau")).farmerId, serviceId: services.small_tools, toolKind, preferredDate: day, estimatedQuantity: 2 });
+  const [s1, s2, p1] = [await tool("battery_sprayer"), await tool("battery_sprayer"), await tool("water_pump")];
+  check("sprayers and pumps have separate waiting lists", s2.data.queuePosition === s1.data.queuePosition + 1 && p1.data.queuePosition === 1, [s1.data, s2.data, p1.data]);
+  const tries = await Promise.all([
+    send("POST", "/api/bookings", {}, operatorCookie), send("GET", "/api/queue", undefined, operatorCookie), send("GET", `/api/schedule?date=${day}`, undefined, operatorCookie),
+    send("POST", "/api/bookings/1/cancel", {}, operatorCookie), send("POST", "/api/bookings/1/reschedule", {}, operatorCookie), send("POST", "/api/bookings/1/move-up", {}, operatorCookie),
+    send("PATCH", "/api/bookings/1", {}, operatorCookie), send("POST", "/api/operators/1/leave", {}, operatorCookie), send("GET", "/api/availability", undefined, operatorCookie),
+  ]);
+  check("an operator is refused by every booking API", tries.every((r) => r.status === 403), tries.map((r) => r.status));
+  const board = await send("GET", `/api/schedule?date=${day}`);
+  check("the board shows the day", board.data.machines.length === 25 && board.data.operators.length === 10 && board.data.machineBlocks.length > 0, board.data);
+}
+console.log(failed ? `\n${failed} FAILED` : "\nAll passed");
+process.exitCode = failed ? 1 : 0;
+await db.end();

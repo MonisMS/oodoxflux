@@ -1,6 +1,6 @@
 # Neo: tools, owner screens and demo data
 
-You own the tool store, what the owner sees, all messages, and the data that makes the demo look real.
+You own the tool store, machine service and spare parts, what the owner sees, all messages, and the data that makes the demo look real.
 Read `00-TEAM-PLAN.md` first.
 
 **Your main rule:** never work out a bill or book a machine yourself. Use Ujjwal's and Monis's functions.
@@ -21,15 +21,15 @@ Read `00-TEAM-PLAN.md` first.
 
 ## Hour 1–4
 
-### Messages
+### Messages: `/office/messages`
 
-Move `modules/outbox/` and write `queueMessage(tx, input)` first, because Monis needs it.
+`queueMessage` in `server/messages/` is ready. It saves the text in the farmer's language, with their private link, and only once for each key. You build the screen.
 
-- Every message is saved with its text, phone number and status.
-- Each has a unique key, so sending twice saves only one.
-- Farmers see their messages inside the app.
-- Staff get a button that opens WhatsApp with the text ready. A person still presses send.
-- **Never show "sent" unless someone sent it.** Use "shown in app" or "waiting to be sent".
+- List the messages waiting to be sent, newest first.
+- One button opens WhatsApp with the phone number and text ready (`https://wa.me/91<phone>?text=...`). Staff press send, then mark it as sent.
+- **Never show "sent" unless someone marked it.**
+- To add a new kind of message, add its Hindi and English text to `message_template` in the seed file.
+- The mechanic isn't a farmer, so add a second function for messages to a plain phone number.
 
 ### Tools: `/office/tools`
 
@@ -53,6 +53,20 @@ Example: 2 days booked, returned 3 days late, ₹400 damage.
 
 The deposit is not income. Don't count it on the Business page.
 
+**Waiting list.** Forty farmers may want a sprayer the same morning, and the store has 25.
+
+- Staff add each farmer with `createBooking`, using `toolKind` and the number of days. The queue order is automatic, and sprayers and pumps have separate lists.
+- When a tool comes back, show who is next. Handing it out completes that booking.
+
+### Service and spare parts: `/office/machines`
+
+Copy from `features/workshop/` and `features/machines/`, with `modules/maintenance/` and `modules/parts/`.
+
+- **Service:** each machine's engine hours, and hours left before its service. Overdue machines come first. CH-01 starts 80 hours overdue, as in the PDF.
+- Recording a service needs a service block on the machine's calendar. Ask Monis if the database refuses.
+- **Parts:** stock count, and a low-stock warning at the reorder level. Record parts bought and parts used on a repair.
+- **Before the season:** one list of everything to buy.
+
 ### Business page: `/owner`
 
 Copy from `features/dashboard/` and `modules/dashboard/`.
@@ -65,6 +79,14 @@ Copy from `features/dashboard/` and `modules/dashboard/`.
 - A tractor and drill job must not count its income twice. Check that the machine totals add up to total income.
 
 ## Hour 4–8
+
+### Sharing the owner's numbers
+
+The PDF asks for this: "share these numbers when needed".
+
+- The owner makes a read-only link that needs no login. The old `report_share` table and `modules/dashboard/shares.*` do this already.
+- Show totals, machines and money owed by village. Never show farmer names or phone numbers.
+- The owner can switch a link off, and it stops at once.
 
 ### Alerts
 
@@ -98,12 +120,12 @@ The database tables already exist. You mainly build the screens.
 
 Put the EMI on a **tractor** and the 40% subsidy on the **new harvester**, as the problem statement says.
 
-**If time is short, drop these in order:** EMIs and subsidy, then operator pay. Keep prices.
+**If time is short, drop these in order:** EMIs and subsidy, then operator pay. Keep prices, service, spare parts and sharing.
 
 ## Demo data
 
 - [ ] One command, `npm run demo:reset`, that puts everything back to the start. Never point it at someone else's database.
-- [ ] Fix the two demo combines, which are overdue for service and refuse jobs. Keep one other machine overdue to show the warning.
+- [x] CH-02 can now be booked. CH-01 stays 80 hours overdue, as in the PDF.
 - [ ] The exact fleet from the PDF: 8 tractors, 5 seed drills, 2 combines, 2 straw reapers and 10 operators.
 - [ ] A farmer with a **10-acre** wheat field, for the 4 + 6 acre story.
 - [ ] A busy rain day with several jobs in two villages.
@@ -120,6 +142,6 @@ Put the EMI on a **tractor** and the 40% subsidy on the **new harvester**, as th
 
 ## Done when
 
-- [ ] Tests 10, 15 and 16 in the team plan pass on the live link.
+- [ ] Tests 10 and 15 to 19 in the team plan pass on the live link.
 - [ ] Business page totals match the bills.
 - [ ] The demo data can be reset in one command.
