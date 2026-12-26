@@ -1,0 +1,74 @@
+import "server-only";
+import { rows, sql, type Db, type Tx } from "../db";
+import { AppError } from "../errors";
+import { audit, type Actor } from "../scheduling/bookings";
+import { indiaDay } from "@/shared/dates";
+import type { PayBoard, PayInput, PayRange, PayRow, Payout } from "@/shared/schemas/rates";
+
+// ASSUMPTION: pay uses clock hours, from start to finish, so an operator is also paid while the machine is stuck.
+// A job counts on the India day it started.
+
+const yesterday = () => indiaDay(Date.now() - 86_400_000);
+
+/** Hours are rounded once, and the amount is those hours times the wage, so anyone can check it by hand. */
+const payRows = (range: PayRange, only?: number) => sql`
+  SELECT u.id AS "operatorId", u.full_name AS name, u.hourly_wage::text AS wage, round(w.hours, 1)::float8 AS hours, round(round(w.hours, 1) * u.hourly_wage, 2)::text AS amount,
+         CASE WHEN EXISTS (SELECT 1 FROM operator_payout p WHERE p.operator_id = u.id AND daterange(p.period_start, p.period_end, '[]') && daterange(${range.from}::date, ${range.to}::date, '[]')) THEN 'paid'
+              WHEN w.working THEN 'working' ELSE 'ready' END AS state
+  FROM app_user u JOIN (
+    SELECT operator_id, coalesce(sum(extract(epoch FROM ended_at - started_at) / 3600), 0)::numeric AS hours, bool_or(ended_at IS NULL) AS working
+    FROM job_card WHERE (started_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${range.from}::date AND ${range.to}::date GROUP BY operator_id
+  ) w ON w.operator_id = u.id
+  WHERE u.role = 'operator' ${only === undefined ? sql`` : sql`AND u.id = ${only}`}
+  ORDER BY u.full_name`;
+
+/** Without dates: from the day after the last payout to yesterday. */
+async function defaultRange(db: Db): Promise<PayRange> {
+  const to = yesterday();
+  const [last] = await rows<{ next: string | null }>(db, sql`SELECT (max(period_end) + 1)::text AS next FROM operator_payout`);
+  const from = last?.next ?? `${to.slice(0, 8)}01`;
+  return { from: from < to ? from : to, to };
+}
+
+export async function payBoard(db: Db, chosen: PayRange | null): Promise<PayBoard> {
+  const range = chosen ?? (await defaultRange(db));
+  return {
+    range,
+    rows: await rows<PayRow>(db, payRows(range)),
+    // Everything still to be paid, then the latest ones.
+    payouts: await rows<Payout>(
+      db,
+      sql`SELECT p.id, u.full_name AS name, p.period_start::text AS "from", p.period_end::text AS "to", p.hours::float8 AS hours, p.amount::text, to_json(p.paid_at) #>> '{}' AS "paidAt"
+          FROM operator_payout p JOIN app_user u ON u.id = p.operator_id
+          WHERE p.paid_at IS NULL OR p.id IN (SELECT id FROM operator_payout WHERE paid_at IS NOT NULL ORDER BY paid_at DESC, id DESC LIMIT 10)
+          ORDER BY p.paid_at DESC NULLS FIRST, u.full_name`,
+    ),
+  };
+}
+
+export async function payOperator(tx: Tx, input: PayInput, actor: Actor): Promise<{ id: number }> {
+  if ((await rows(tx, sql`SELECT 1 FROM app_user WHERE id = ${input.operatorId} AND role = 'operator' FOR UPDATE`)).length === 0) throw new AppError(404, "NOT_FOUND", "Not found.");
+  // More work may still be done today, and it would never be paid.
+  if (input.to > yesterday()) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { to: "rates.errors.notOver" });
+  const [row] = await rows<PayRow>(tx, payRows(input, input.operatorId));
+  if (row?.state === "paid") throw new AppError(409, "DAYS_PAID", "Some of these days are already in a payout.");
+  if (row?.state === "working") throw new AppError(409, "STILL_WORKING", "A job from these days is not finished yet.");
+  if (!row || row.hours <= 0) throw new AppError(409, "NOTHING_TO_PAY", "There are no hours to pay for these days.");
+  if (row.amount !== input.amount) throw new AppError(409, "PAY_CHANGED", "The hours have changed. Check the new amount.");
+  const [payout] = await rows<{ id: number }>(
+    tx,
+    sql`INSERT INTO operator_payout (operator_id, period_start, period_end, hours, amount, paid_at)
+        VALUES (${input.operatorId}, ${input.from}, ${input.to}, ${row.hours}, ${row.amount}, now()) RETURNING id`,
+  );
+  await audit(tx, actor, "pay.paid", "operator_payout", payout!.id, { ...input, hours: row.hours });
+  return payout!;
+}
+
+/** For a payout that was worked out earlier and not handed over yet. A second tap changes nothing. */
+export async function markPaid(tx: Tx, id: number, actor: Actor): Promise<void> {
+  const [payout] = await rows<{ paid: boolean }>(tx, sql`SELECT paid_at IS NOT NULL AS paid FROM operator_payout WHERE id = ${id} FOR UPDATE`);
+  if (!payout) throw new AppError(404, "NOT_FOUND", "Not found.");
+  if (payout.paid) return;
+  await tx.execute(sql`UPDATE operator_payout SET paid_at = now() WHERE id = ${id}`);
+  await audit(tx, actor, "pay.paid", "operator_payout", id, {});
+}
