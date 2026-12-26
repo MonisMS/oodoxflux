@@ -7,12 +7,13 @@ import { dateText, indiaDay } from "@/shared/dates";
 import { fromPaise, rupees, toPaise } from "@/shared/money";
 import type { Invoice, KhataFarmer } from "@/shared/schemas/billing";
 import type { UpiAccount } from "@/shared/upi";
+import { Badge } from "./kit";
 import { LanguageToggle } from "./LanguageToggle";
 import { Logo } from "./Logo";
 import { PayByUpi } from "./PayByUpi";
 
 /** One bill as a page of paper. The browser prints it or saves it as a PDF, so Hindi always comes out right. */
-export function BillSheet({ bill, farmer, upi, back }: { bill: Invoice; farmer: Pick<KhataFarmer, "id" | "name" | "phone" | "villageName" | "villageNameHi" | "due">; upi: UpiAccount | null; back: string }) {
+export function BillSheet({ bill, farmer, upi, back, own = false }: { bill: Invoice; farmer: Pick<KhataFarmer, "id" | "name" | "phone" | "villageName" | "villageNameHi" | "due">; upi: UpiAccount | null; back: string; /** The farmer is reading it, on their own phone. */ own?: boolean }) {
   const { t, i18n } = useTranslation();
   const hindi = i18n.language === "hi";
   const day = (value: string) => {
@@ -21,6 +22,7 @@ export function BillSheet({ bill, farmer, upi, back }: { bill: Invoice; farmer: 
   };
   const unpaid = toPaise(bill.total) - toPaise(bill.paid);
   const left = unpaid > BigInt(0) ? fromPaise(unpaid) : "0.00";
+  const late = bill.dueOn < indiaDay(new Date());
   const owes = toPaise(farmer.due) > BigInt(0);
   // Columns that a phone shows under the work instead. Paper always has them.
   const wide = "hidden whitespace-nowrap pr-6 text-right sm:table-cell print:table-cell";
@@ -40,6 +42,7 @@ export function BillSheet({ bill, farmer, upi, back }: { bill: Invoice; farmer: 
           <div className="sm:text-right print:text-right">
             <h1>{t("bill.title")}</h1>
             <p className="text-muted">{bill.invoiceNo}</p>
+            {own && <p className="mt-1 print:hidden"><Badge tone={left === "0.00" ? "good" : late ? "bad" : Number(bill.paid) > 0 ? "warn" : "neutral"}>{t(`khata.bill.${left === "0.00" ? "paid" : late ? "late" : Number(bill.paid) > 0 ? "part" : "unpaid"}`)}</Badge></p>}
           </div>
         </header>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-line-strong py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-x-12 print:grid-cols-[minmax(0,1fr)_auto_auto] print:gap-x-12">
@@ -90,7 +93,7 @@ export function BillSheet({ bill, farmer, upi, back }: { bill: Invoice; farmer: 
             <Sum label={t("bill.left")} value={rupees(left)} strong />
             {owes && toPaise(farmer.due) !== toPaise(left) && <Sum label={t("bill.allDue")} value={rupees(farmer.due)} />}
           </dl>
-          {upi && owes && <div className="break-inside-avoid max-sm:border-t max-sm:border-line max-sm:pt-6 sm:col-start-1 sm:row-start-1 print:col-start-1 print:row-start-1"><PayByUpi account={upi} farmerId={farmer.id} amount={farmer.due} /></div>}
+          {upi && owes && <div className="break-inside-avoid max-sm:border-t max-sm:border-line max-sm:pt-6 sm:col-start-1 sm:row-start-1 print:col-start-1 print:row-start-1"><PayByUpi account={upi} farmerId={farmer.id} amount={farmer.due} tap={own} /></div>}
         </div>
         {bill.toolDeposits && bill.toolDeposits.length > 0 && (
           <section className="break-inside-avoid border-t border-line pt-4">
