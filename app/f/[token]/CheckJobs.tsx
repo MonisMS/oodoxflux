@@ -3,26 +3,35 @@ import { ClipboardCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { CallOffice } from "@/components/CallOffice";
 import { JobPhotos } from "@/components/JobPhotos";
 import { Notice } from "@/components/kit";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
+import { formatMoney } from "@/shared/format";
 import { DISPUTE_ABOUT, jobDisputeSchema, type JobDispute } from "@/shared/schemas/jobs";
-import type { FarmerJob } from "@/shared/schemas/portal";
+import type { FarmerJob, PortalBooking } from "@/shared/schemas/portal";
 
 /** Finished work waiting for the farmer's yes or no. The bill comes only after a yes, or after the office has checked. */
-export function CheckJobs({ token, jobs }: { token: string; jobs: FarmerJob[] }) {
-  return jobs.map((job) => <CheckJob key={`${job.id}-${job.disputed}`} token={token} job={job} />);
+export function CheckJobs({ token, jobs, bookings }: { token: string; jobs: FarmerJob[]; bookings: PortalBooking[] }) {
+  const { t } = useTranslation();
+  // Kept here, because the job leaves the list once it is answered.
+  const [thanks, setThanks] = useState(false);
+  return (
+    <>
+      {thanks && <Notice tone="good" role="status">{t("check.thanks")}</Notice>}
+      {jobs.map((job) => <CheckJob key={`${job.id}-${job.disputed}`} token={token} job={job} booking={bookings.find(({ id }) => id === job.id)} onYes={() => setThanks(true)} />)}
+    </>
+  );
 }
 
-function CheckJob({ token, job }: { token: string; job: FarmerJob }) {
+function CheckJob({ token, job, booking, onYes }: { token: string; job: FarmerJob; booking?: PortalBooking; onYes: () => void }) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const [wrong, setWrong] = useState(false);
   const [about, setAbout] = useState<JobDispute["about"] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [thanks, setThanks] = useState(false);
   const [problem, setProblem] = useState("");
   // Meters have one decimal, so count in tenths.
   const hours = (Math.round(Number(job.hourMeterEnd) * 10) - Math.round(Number(job.hourMeterStart) * 10)) / 10;
@@ -32,8 +41,8 @@ function CheckJob({ token, job }: { token: string; job: FarmerJob }) {
     setProblem("");
     try {
       await call(`/api/f/${token}/jobs/${job.id}/answer`, { body: dispute ? { agree: false, dispute } : { agree: true } });
-      if (!dispute) setThanks(true);
-      else router.refresh();
+      if (!dispute) onYes();
+      router.refresh();
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       setProblem(error.status === 0 ? t("errors.noConnection") : t(`api.${error.code}`, error.message));
@@ -50,7 +59,6 @@ function CheckJob({ token, job }: { token: string; job: FarmerJob }) {
     if (checked.success) void answer(checked.data);
     else setProblem(t(checked.error.issues[0]!.message));
   }
-  if (thanks) return <Notice tone="good" role="status">{t("check.thanks")}</Notice>;
   return (
     <section className={`${ui.card} space-y-4 border-gold! p-4 text-base sm:p-5`}>
       <header>
@@ -60,14 +68,21 @@ function CheckJob({ token, job }: { token: string; job: FarmerJob }) {
       <dl className="grid grid-cols-2 gap-3">
         <div><dt className="text-sm text-muted">{t("jobs.farmer.acres")}</dt><dd className="text-2xl font-semibold">{job.acres}</dd></div>
         <div><dt className="text-sm text-muted">{t("jobs.farmer.hours")}</dt><dd className="text-2xl font-semibold">{hours}</dd></div>
-        <div className="col-span-2"><dt className="text-sm text-muted">{t("jobs.farmer.meter")}</dt><dd className="text-lg font-semibold">{job.hourMeterStart} → {job.hourMeterEnd}</dd></div>
+        <div><dt className="text-sm text-muted">{t("jobs.farmer.meter")}</dt><dd className="font-semibold">{job.hourMeterStart} → {job.hourMeterEnd}</dd></div>
+        {booking && (
+          <div>
+            <dt className="text-sm text-muted">{t("portal.rate")}</dt>
+            <dd className="font-semibold">{formatMoney(booking.quotedRate)}/{t(`portal.units.${booking.billingUnit}`)}</dd>
+            {booking.minimumCharge && <dd className="text-sm text-muted">{t("portal.minimumCharge", { amount: formatMoney(booking.minimumCharge) })}</dd>}
+          </div>
+        )}
         {job.stuckMinutes > 0 && <div className="col-span-2"><dt className="text-sm text-muted">{t("jobs.farmer.stuck")}</dt><dd className="text-lg font-semibold">{t("jobs.farmer.minutes", { n: job.stuckMinutes })} · {job.stuckReason}</dd></div>}
       </dl>
       <div className="live-only"><JobPhotos photos={job.photos} /></div>
       {job.settled && !job.disputed && <Notice tone="warn">{t(job.settled.changed ? "review.toldChanged" : "review.toldKept", { reason: job.settled.reason })}</Notice>}
       {problem && <Notice tone="bad" role="alert">{problem}</Notice>}
       {job.disputed ? (
-        <Notice tone="warn">{t("check.office")}</Notice>
+        <div className="grid gap-3"><Notice tone="warn">{t("check.office")}</Notice><CallOffice /></div>
       ) : wrong ? (
         <form onSubmit={sendWrong} noValidate className="space-y-3">
           <fieldset>

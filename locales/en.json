@@ -576,8 +576,8 @@
     },
     "before": "Before",
     "now": "New time",
-    "ok": "OK",
-    "other": "Another time",
+    "ok": "Yes, this time is fine",
+    "other": "I need another time",
     "saidOk": "You said OK. We will come at this time.",
     "saidOther": "You asked for another time. You keep your old place in the queue. We will tell you soon."
   },
@@ -614,7 +614,6 @@
     },
     "payNow": "See bills and pay",
     "phone": "Your mobile number",
-    "officeChangesPhone": "To change it, call the office.",
     "crop": "Crop",
     "tool": "Tool",
     "quantity": "Booked for",
@@ -638,7 +637,11 @@
     },
     "cancelReason": "Cancelled: {{reason}}",
     "fieldPhoto": "Photos of the finished field",
-    "details": "Booking details"
+    "details": "Booking details",
+    "callOperator": "Call operator",
+    "lateSince": "Late. It was due on",
+    "advance": "You have paid {{amount}} in advance.",
+    "officeHelps": "To change your number, or to change or cancel a booking, call the office."
   },
   "replan": {
     "title": "Re-plan",
@@ -1910,7 +1913,11 @@
       "hour": "Hours in total (optional)",
       "acre": "Acres in total (optional)",
       "day": "For how many days? (optional)"
-    }
+    },
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "anotherDay": "Or another day",
+    "another": "Ask for another machine"
   },
   "check": {
     "title": "Your work is done. Please check it",
