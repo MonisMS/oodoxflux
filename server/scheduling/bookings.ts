@@ -1,5 +1,5 @@
 import "server-only";
-import { rows, sql, type Tx } from "../db";
+import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { bookingDetails } from "../messages/details";
 import { queueMessage } from "../messages";
@@ -139,7 +139,7 @@ export async function tellScheduled(tx: Tx, bookingId: number) {
 }
 
 /** The price for this farmer on this day. A farmer group's agreed rate wins over the normal one. */
-async function rateFor(tx: Tx, serviceId: number, groupId: number | null, day: string): Promise<string> {
+async function rateFor(tx: Db, serviceId: number, groupId: number | null, day: string): Promise<string> {
   const [rate] = await rows<{ rate: string }>(
     tx,
     sql`SELECT rate FROM rate_card WHERE rental_service_id = ${serviceId}
@@ -149,6 +149,17 @@ async function rateFor(tx: Tx, serviceId: number, groupId: number | null, day: s
   );
   if (!rate) throw new AppError(400, "NO_RATE", "No price is set for that service on that date.", { preferredDate: "fieldErrors.noPrice" });
   return rate.rate;
+}
+
+/** What a booking would cost per acre, hour or day, to tell the farmer before it is made. Null when no price is set. */
+export async function priceFor(db: Db, input: { serviceId: number; farmerId?: number | undefined; day: string }): Promise<{ rate: string | null }> {
+  const [farmer] = input.farmerId === undefined ? [] : await rows<{ group: number | null }>(db, sql`SELECT farmer_group_id AS "group" FROM farmer WHERE id = ${input.farmerId}`);
+  try {
+    return { rate: await rateFor(db, input.serviceId, farmer?.group ?? null, input.day) };
+  } catch (error) {
+    if (error instanceof AppError && error.code === "NO_RATE") return { rate: null };
+    throw error;
+  }
 }
 
 /** ASSUMPTION: Kharif is June to October, Rabi November to April, and May is Zaid, the short summer season. */

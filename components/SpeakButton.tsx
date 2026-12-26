@@ -74,8 +74,10 @@ function follow(stream: MediaStream, onQuiet: () => void) {
  * Listens and hands over the parts of the form that were said. With `listenAt` the server writes down the recording.
  * Without it the browser listens by itself. Not shown where neither can be done.
  */
-export function SpeakButton({ help, villages, listenAt, big = false, onHeard }: {
+export function SpeakButton({ help, name, villages, listenAt, big = false, onHeard }: {
   help: string;
+  /** What the button says before it listens. */
+  name?: string;
   villages: Parameters<typeof understand>[1];
   listenAt?: string | undefined;
   /** For the farmer's own page: one large round button. */
@@ -178,7 +180,7 @@ export function SpeakButton({ help, villages, listenAt, big = false, onHeard }: 
     if (able === "server") void record();
     else listen();
   }
-  const label = t(state === "ready" ? "speak.start" : state === "listening" ? "speak.stop" : "speak.thinking");
+  const label = state === "ready" && name ? name : t(state === "ready" ? "speak.start" : state === "listening" ? "speak.stop" : "speak.thinking");
   const line = state === "ready" ? help : state === "thinking" ? t("speak.wait") : words || t("speak.listening");
   const Icon = state === "ready" ? Mic : state === "listening" ? Square : LoaderCircle;
   return (

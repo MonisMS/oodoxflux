@@ -1,6 +1,5 @@
 "use client";
 import { format } from "date-fns";
-import { MapPin, Tractor, UserRound } from "lucide-react";
 import { useState, useSyncExternalStore, type ComponentProps } from "react";
 import { enIN, hi } from "react-day-picker/locale";
 import { useTranslation } from "react-i18next";
@@ -27,6 +26,9 @@ const saveClock = (clock: string) => {
   localStorage.setItem(CLOCK, clock);
   listeners.forEach((changed) => changed());
 };
+
+/** 12 or 24 hours, as this person chose. */
+export const useClock = () => useSyncExternalStore(watchClock, readClock, () => "12h" as const);
 
 /** A day: a dot under today, and the month's name on the first day of the next month. */
 function Day({ children, ...props }: ComponentProps<typeof CalendarDayButton>) {
@@ -57,7 +59,7 @@ export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, l
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === "hi" ? hi : enIN;
-  const clock = useSyncExternalStore(watchClock, readClock, () => "12h" as const);
+  const clock = useClock();
   // The month follows the day when the day changes elsewhere, such as after speaking.
   const [turned, setTurned] = useState<{ day: string; month: Date } | null>(null);
   const month = turned?.day === day ? turned.month : toDate(day);
@@ -144,22 +146,6 @@ export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, l
         )}
       </div>
       {lost && <Notice tone="bad" role="alert">{t("desk.lost")}</Notice>}
-      {times?.rough && (
-        <p className="text-sm text-muted-foreground" aria-live="polite">
-          {chosen && <strong className="font-semibold text-foreground">{format(toDate(dayOf(chosen.startsAt)), "d MMM", { locale })}, {timeText(new Date(chosen.startsAt), i18n.language, clock)}. </strong>}
-          {t(chosen ? "desk.roughPicked" : "desk.rough")}
-        </p>
-      )}
-      {chosen && times && !times.rough && (
-        <div className="grid gap-2 rounded-lg bg-brand-800 px-4 py-3 text-white" aria-live="polite">
-          <p className="flex flex-wrap items-baseline gap-x-3"><span className="font-serif text-xl font-semibold">{format(toDate(dayOf(chosen.startsAt)), "d MMM", { locale })}, {timeText(new Date(chosen.startsAt), i18n.language, clock)}</span> <span className="text-sm text-brand-100">{t("desk.hours", { count: times.hours })}</span></p>
-          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <li className="flex items-center gap-1.5"><Tractor aria-hidden size={16} /> {chosen.machines.join(" + ")}</li>
-            {chosen.operator && <li className="flex items-center gap-1.5"><UserRound aria-hidden size={16} /> {chosen.operator}</li>}
-            <li className="flex items-center gap-1.5"><MapPin aria-hidden size={16} /> {t("desk.drive", { minutes: chosen.travelMinutes })}</li>
-          </ul>
-        </div>
-      )}
     </div>
   );
 }

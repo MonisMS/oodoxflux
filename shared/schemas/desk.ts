@@ -53,6 +53,8 @@ export interface Times {
   next: string | null;
 }
 
+export const priceSchema = z.object({ serviceId: idSchema, farmerId: idSchema.optional(), day: bookingCreateSchema.shape.preferredDate });
+
 /** How a farmer can reach staff who are filling in the form at that moment. */
 export const DESK_CHANNELS = ["call", "whatsapp_voice", "walk_in"] as const;
 

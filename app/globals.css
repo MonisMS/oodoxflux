@@ -25,6 +25,8 @@
   /* The names shadcn/ui uses (components/ui), in our colours. Its "muted" background is left out: here muted is a text colour. */
   --color-background: #ffffff;
   --color-foreground: var(--color-ink);
+  --color-card: #ffffff;
+  --color-card-foreground: var(--color-ink);
   --color-popover: #ffffff;
   --color-popover-foreground: var(--color-ink);
   --color-primary: var(--color-brand-600);
