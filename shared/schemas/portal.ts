@@ -1,5 +1,18 @@
 export type PortalBookingStatus = "queued" | "scheduled" | "in_progress" | "completed" | "cancelled";
 
+/** How far a request has come: this many of the six steps are done. */
+export const PROGRESS = ["asked", "checked", "timed", "worked", "billed", "paid"] as const;
+
+/** Asked for, and not booked yet. */
+export interface PortalAsk {
+  id: number;
+  serviceName: string | null;
+  serviceNameHi: string | null;
+  askedOn: string;
+  preferredDate: string | null;
+  status: "new" | "called_back" | "declined";
+}
+
 export interface PortalBooking {
   id: number;
   bookingCode: string;
@@ -17,6 +30,8 @@ export interface PortalBooking {
   operatorName: string | null;
   operatorPhone: string | null;
   queuePosition: number | null;
+  /** How many of the PROGRESS steps are done. */
+  steps: number;
   waitingForRain: boolean;
   rainMm: number | null;
 }
@@ -48,6 +63,7 @@ export interface PortalPayment {
 }
 
 export interface FarmerPortalData {
+  asks: PortalAsk[];
   bookings: PortalBooking[];
   summary: {
     totalBilled: string;
@@ -80,10 +96,8 @@ export interface FarmerJob {
 
 /** For the farmer's form that asks for a machine. */
 export interface AskOptions {
-  services: { id: number; name: string; nameHi: string; isTakeHome: boolean }[];
-  fields: { id: number; label: string; acres: string }[];
-  /** Asked before, and not booked yet. */
-  open: { id: number; name: string; nameHi: string; day: string }[];
+  services: { id: number; code: string; name: string; nameHi: string; billingUnit: "hour" | "acre" | "day"; isTakeHome: boolean }[];
+  fields: { id: number; label: string; acres: string; acresPerBigha: string }[];
   today: string;
   last: string;
 }

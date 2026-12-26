@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/kit";
 import { Logo } from "@/components/Logo";
+import { DemoBack } from "@/components/DemoBack";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { SavedCopy } from "@/components/SavedCopy";
 import { upiAccount } from "@/server/billing/upi";
@@ -9,6 +10,8 @@ import { getDb } from "@/server/db";
 import { readFarmerLink } from "@/server/farmers/link";
 import { getFarmerPortalData } from "@/server/farmers/portal";
 import { jobsToAnswer } from "@/server/jobs/for-farmer";
+import { canListen } from "@/server/requests/listen";
+import { demoLoginOn } from "@/server/auth/demo";
 import { askOptions } from "@/server/requests/from-link";
 import { newTimesFor } from "@/server/scheduling/replan";
 import { AskForMachine } from "./AskForMachine";
@@ -40,7 +43,10 @@ export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">
       <header className="bar py-2.5">
         <div className="mx-auto flex max-w-xl items-center justify-between gap-3 px-4">
           <Logo />
-          <LanguageToggle />
+          <div className="flex shrink-0 items-center whitespace-nowrap">
+            {demoLoginOn() && <DemoBack />}
+            <LanguageToggle />
+          </div>
         </div>
       </header>
       <main className="mx-auto grid max-w-xl gap-6 px-4 pt-6 pb-16 [--side:max(1rem,calc(50vw-17rem))] [--top:1.5rem]">
@@ -48,7 +54,7 @@ export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">
         <SavedCopy madeAt={new Date().getTime()} paths={[`/f/${token}`, ...portalData.invoices.slice(0, BILLS_TO_SAVE).map((bill) => `/f/${token}/bill/${bill.id}`)]} />
         <NewTimes token={token} times={times} />
         <CheckJobs token={token} jobs={jobs} />
-        <AskForMachine token={token} options={options} />
+        <AskForMachine token={token} options={options} listens={canListen()} waiting={portalData.asks.length > 0} />
         <FarmerPortalContent data={portalData} token={token} farmerId={farmer.id} upi={upiAccount()} />
       </main>
     </div>

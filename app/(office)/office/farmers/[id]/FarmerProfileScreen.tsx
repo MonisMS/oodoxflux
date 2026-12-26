@@ -1,5 +1,6 @@
 "use client";
-import { Plus } from "lucide-react";
+import { CalendarPlus, Plus, Smartphone } from "lucide-react";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, Empty, PageHeader, Section, Segments, Sheet, Stats, type Tone } from "@/components/kit";
@@ -23,10 +24,13 @@ export function FarmerProfileScreen({
   initialProfile,
   villages,
   groups,
+  ownPage,
 }: {
   initialProfile: FarmerProfile;
   villages: VillageItem[];
   groups: GroupOption[];
+  /** The page this farmer opens on their own phone. */
+  ownPage: string;
 }) {
   const { t, i18n } = useTranslation();
   const [profile, setProfile] = useState(initialProfile);
@@ -104,6 +108,9 @@ export function FarmerProfileScreen({
           </>
         }
         actions={
+          <>
+          <Link href={`/office/new-booking?phone=${profile.phone}`} className={ui.primary}><CalendarPlus aria-hidden size={18} /> {t("menu.newBooking")}</Link>
+          <a href={ownPage} target="_blank" rel="noreferrer" className={ui.secondary}><Smartphone aria-hidden size={17} /> {t("desk.farmerSees")}</a>
           <button
             type="button"
             className={ui.secondary}
@@ -114,6 +121,7 @@ export function FarmerProfileScreen({
           >
             {t("farmers.edit")}
           </button>
+          </>
         }
       />
 

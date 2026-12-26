@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { CalendarDate } from "@/components/CalendarDate";
 import { Badge, Empty, Section, Stats, type Tone } from "@/components/kit";
 import { PayByUpi } from "@/components/PayByUpi";
+import { Progress } from "@/components/Progress";
 import { When } from "@/components/When";
 import { ui } from "@/lib/ui";
 import { formatAcres, formatMoney } from "@/shared/format";
@@ -43,6 +44,7 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
               {b.queuePosition && <span className="block font-medium">{t("portal.queuePos", { pos: b.queuePosition })}</span>}
             </p>
           )}
+          <Progress steps={b.steps} />
           {b.waitingForRain && <p className="font-medium text-gold-700">{t("portal.waitingForRain", { mm: b.rainMm ?? 0 })}</p>}
           <p className="text-sm text-muted">
             {b.fieldLabel ? `${b.fieldLabel} ` : ""}
@@ -80,7 +82,22 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
           <Tabs.Trigger value="bills" className={tab}>{t("design.account")}</Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="jobs">
-          {data.bookings.length === 0 ? (
+          {data.asks.length > 0 && (
+            <ul className="divide-y divide-line text-base">
+              {data.asks.map((ask) => (
+                <li key={ask.id} className="grid gap-1 py-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="text-[1.0625rem] font-semibold">{(hindi && ask.serviceNameHi) || ask.serviceName || t("progress.request")}</p>
+                    <Badge tone={ask.status === "declined" ? "bad" : "warn"}>{t(`progress.${ask.status}`)}</Badge>
+                  </div>
+                  <p>{t("progress.askedOn")} <CalendarDate day={ask.askedOn} />{ask.preferredDate && <>, {t("progress.for")} <CalendarDate day={ask.preferredDate} /></>}</p>
+                  <Progress steps={1} stopped={ask.status === "declined"} />
+                  <p className="text-sm text-muted">{t(`progress.${ask.status}Help`)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {data.asks.length > 0 && data.bookings.length === 0 ? null : data.bookings.length === 0 ? (
             <div className="pt-4"><Empty icon={CalendarCheck}>{t("portal.noBookings")}</Empty></div>
           ) : (
             <>

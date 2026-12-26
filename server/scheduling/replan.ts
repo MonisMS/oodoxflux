@@ -167,7 +167,7 @@ export async function tellMechanic(
 }
 
 /** Starting times to try: the same time first, then every half hour after it, day by day. */
-function* startingTimes(old: Date, hours: number, until: number): Generator<Date> {
+export function* startingTimes(old: Date, hours: number, until: number): Generator<Date> {
   const fits = (at: Date) => at.getTime() > Date.now() && indiaHour(at) >= WORK_DAY.start && indiaHour(at) + hours <= WORK_DAY.end;
   if (fits(old)) yield old;
   for (let day = fromIndia(indiaDay(old), 0).getTime(); day <= until; day += DAY) {
