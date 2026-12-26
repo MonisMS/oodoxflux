@@ -11,10 +11,10 @@ import { DayBoard } from "./DayBoard";
 import { addDays, REFRESH } from "./parts";
 import { WaitingList } from "./WaitingList";
 
-export function BoardScreen({ today }: { today: string }) {
+export function BoardScreen({ today, first = "board" }: { today: string; first?: "board" | "queue" }) {
   const { t } = useTranslation();
   const errorText = useErrorText();
-  const [tab, setTab] = useState<"board" | "queue">("board");
+  const [tab, setTab] = useState(first);
   const [day, setDay] = useState(today);
   const [open, setOpen] = useState<number | null>(null);
   const [saved, setSaved] = useState<{ day: string; farmer: string } | null>(null);
@@ -61,7 +61,7 @@ export function BoardScreen({ today }: { today: string }) {
             </p>
           )}
           {queue.isPending && <p>{t("jobs.loading")}</p>}
-          {queue.data && <WaitingList rows={queue.data} onBooked={(on, farmer) => setSaved({ day: on, farmer })} />}
+          {queue.data && <WaitingList rows={queue.data} onBooked={(on, farmer) => setSaved({ day: on, farmer })} onPlanned={show} />}
         </>
       )}
       {open !== null && <BookingDialog key={open} id={open} onClose={() => setOpen(null)} onMoved={(on) => { setOpen(null); show(on); }} />}

@@ -191,7 +191,7 @@ export async function previewReplan(event: ReplanEvent, actor: Actor): Promise<R
 }
 
 /** Reads what is free and which villages are too wet, once, to search for several jobs. */
-export async function loadSearch(tx: Tx, from: Date, until: Date) {
+export async function loadSearch(tx: Db, from: Date, until: Date) {
   const calendar = await loadCalendar(tx, from, until);
   const wet = await rows<{ village_id: number; starts_at: string; ends_at: string }>(
     tx,
@@ -207,7 +207,9 @@ export async function bookFirstFree(
   search: Awaited<ReturnType<typeof loadSearch>>,
   job: { id: number; service_id: number; service_code: string; village_id: number; crop: string | null; hours: number; machine_ids: number[]; operator_id: number | null },
   from: Date,
-): Promise<ReplanJob["new"]> {
+  /** Refuses a time by when the machine and operator would have to set off. */
+  mayLeave: (departure: number) => boolean = () => true,
+): Promise<(NonNullable<ReplanJob["new"]> & { travelMinutes: number }) | null> {
   const { calendar, wet, until, needs } = search;
   const service = needs.get(job.service_id) ?? (await loadServiceNeeds(tx, job.service_id));
   needs.set(job.service_id, service);
@@ -217,7 +219,7 @@ export async function bookFirstFree(
     const end = start.getTime() + job.hours * 3_600_000;
     if (closed.some(([wetFrom, wetTo]) => start.getTime() < wetTo && end > wetFrom)) continue;
     const { pick } = checkSlot(calendar, service, place, start, job.hours, {}, { machineIds: job.machine_ids, operatorId: job.operator_id });
-    if (!pick) continue;
+    if (!pick || !mayLeave(pick.departure)) continue;
     const machineIds = pick.machines.map((m) => m.machineId);
     const slot = { startsAt: start.toISOString(), hours: job.hours, machineIds, ...(pick.operatorId === null ? {} : { operatorId: pick.operatorId }) };
     // Really book it, so the database's own rules agree. A step of its own, so a refusal undoes only this try.
@@ -232,6 +234,7 @@ export async function bookFirstFree(
     return {
       startsAt: start.toISOString(), machineIds, machines: pick.machines.map((m) => m.code), operatorId: pick.operatorId,
       operator: calendar.operators.find((o) => o.id === pick.operatorId)?.name ?? null,
+      travelMinutes: Math.max(0, ...pick.machines.map((m) => m.travelMinutes)),
     };
   }
   return null;

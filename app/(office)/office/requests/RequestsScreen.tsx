@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { SpeakButton } from "@/components/SpeakButton";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -15,6 +16,7 @@ import {
   type RequestStatus,
   type ServiceOption,
 } from "@/shared/schemas/requests";
+import { understand } from "@/shared/spoken";
 import { VillagePicker, villageLabel } from "../farmers/VillagePicker";
 import { BookFromRequestForm } from "./BookFromRequestForm";
 
@@ -46,6 +48,7 @@ export function RequestsScreen({
   const [note, setNote] = useState("");
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [lookup, setLookup] = useState<FarmerLookupResult["farmer"]>(null);
+  const [heard, setHeard] = useState("");
   const [saving, setSaving] = useState(false);
   const [formFields, setFormFields] = useState<Record<string, string>>({});
 
@@ -107,6 +110,19 @@ export function RequestsScreen({
     }
   }
 
+  /** Fills the form from what was said. The words themselves stay in the note, so nothing is lost. */
+  function fillFrom(text: string) {
+    const found = understand(text, villages);
+    const service = services.find((one) => one.code === found.serviceCode);
+    const village = villages.find((one) => one.id === found.villageId);
+    if (channel === "missed_call") setChannel("call");
+    if (found.phone) void handlePhoneChange(found.phone);
+    if (service) setRentalServiceId(service.id);
+    setNote((old) => (old.trim() ? `${old.trim()}\n${text}` : text));
+    const filled = [found.phone, service && ((i18n.language === "hi" && service.nameHi) || service.name), village && villageLabel(village, i18n.language)].filter(Boolean);
+    setHeard(filled.length > 0 ? t("speak.filled", { list: filled.join(", ") }) : t("speak.noteOnly"));
+  }
+
   async function uploadVoiceNote(reqId: number, file: File) {
     const fd = new FormData();
     fd.append("audio", file);
@@ -156,6 +172,7 @@ export function RequestsScreen({
       }
       lookupSeqRef.current += 1;
       setCallerPhone("");
+      setHeard("");
       setNote("");
       setRentalServiceId("");
       setFarmerGroupId("");
@@ -275,6 +292,9 @@ export function RequestsScreen({
             </button>
           ))}
         </div>
+
+        <SpeakButton help={t("speak.requestHelp")} onHeard={fillFrom} />
+        {heard && <p role="status" className="rounded-xl bg-gold-50 p-3 text-sm font-medium text-gold-700">{heard}</p>}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block text-sm font-medium">
@@ -457,6 +477,9 @@ export function RequestsScreen({
                           void handleCallBack(item, false);
                         } else {
                           resetRowActionState();
+                          // The village the caller named, when the note has one.
+                          const said = item.note ? understand(item.note, villages).villageId : undefined;
+                          if (said !== undefined) setCbVillageId(said);
                           setCallBackId(callBackId === item.id ? null : item.id);
                           setDeclineId(null);
                           setBookingId(null);
@@ -603,6 +626,7 @@ export function RequestsScreen({
                 <BookFromRequestForm
                   request={item}
                   services={services}
+                  villages={villages}
                   defaultDate={today}
                   onBooked={(id, pos) => {
                     setBookingId(null);

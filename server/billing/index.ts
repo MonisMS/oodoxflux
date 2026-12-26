@@ -230,3 +230,13 @@ export async function farmerKhata(db: Db, farmerId: number): Promise<FarmerKhata
   );
   return { farmer, jobs: await jobsToBill(db, farmerId), invoices: invoices.map((bill) => ({ ...bill, lines: bill.lines ?? [] })), payments };
 }
+
+/** One bill to print. With `farmerId` it must be that farmer's own bill. A cancelled bill is never printed. */
+export async function billToPrint(db: Db, invoiceId: number, farmerId?: number): Promise<{ bill: Invoice; farmer: KhataFarmer } | null> {
+  if (!Number.isSafeInteger(invoiceId) || invoiceId <= 0) return null;
+  const [owner] = await rows<{ farmer_id: number }>(db, sql`SELECT farmer_id FROM invoice WHERE id = ${invoiceId} AND NOT is_void`);
+  if (!owner || (farmerId !== undefined && owner.farmer_id !== farmerId)) return null;
+  const { farmer, invoices } = await farmerKhata(db, owner.farmer_id);
+  const bill = invoices.find((one) => one.id === invoiceId);
+  return bill ? { bill, farmer } : null;
+}
