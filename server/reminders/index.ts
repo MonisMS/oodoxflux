@@ -1,4 +1,5 @@
 import "server-only";
+import { collectOnline } from "../billing/online";
 import { getDb, rows, sql, withTransaction, type Tx } from "../db";
 import { payTo } from "../messages/details";
 import { queueMessage } from "../messages";
@@ -97,6 +98,8 @@ async function each(ids: number[], remind: (tx: Tx, id: number) => Promise<boole
 
 /** Adds every reminder that is due. Running it again adds nothing. */
 export async function sendReminders(): Promise<RemindersDone> {
+  // Whoever paid online and closed the page must not be asked again.
+  await collectOnline();
   const db = getDb();
   const farmers = await rows<{ id: number }>(db, sql`SELECT fb.farmer_id AS id FROM ${lateBalance} AND NOT ${remindedLately(sql`fb.farmer_id`)} ORDER BY fb.balance_due DESC`);
   const tools = await rows<{ id: number }>(db, sql`SELECT tc.id FROM tool_checkout tc WHERE tc.returned_at IS NULL AND tc.due_back_at < now() AND NOT ${remindedToday(sql`tc.id`)} ORDER BY tc.due_back_at`);
