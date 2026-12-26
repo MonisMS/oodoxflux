@@ -17,7 +17,8 @@
     "test:booking": "node --env-file=.env.local scripts/test-booking.mjs",
     "test:replan": "node --env-file=.env.local scripts/test-replan.mjs",
     "test:breakdown": "node --env-file=.env.local scripts/test-breakdown.mjs",
-    "test:jobs": "node --env-file=.env.local scripts/test-jobs.mjs"
+    "test:jobs": "node --env-file=.env.local scripts/test-jobs.mjs",
+    "test:tools": "node --env-file=.env.local scripts/test-tools.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans-devanagari": "^6.0.0",

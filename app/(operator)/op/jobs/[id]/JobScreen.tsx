@@ -134,7 +134,7 @@ function FinishForm({ job }: { job: Job }) {
             <div className="grid gap-2">
               <Field name="stuckReason" label={t("jobs.finish.reason")} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={300} error={errorOf("stuckReason")} />
               <div className="flex flex-wrap gap-2">
-                {(t("jobs.finish.reasons", { returnObjects: true }) as string[]).map((text) => (
+                {Object.values(t("jobs.finish.reasons", { returnObjects: true }) as Record<string, string>).map((text) => (
                   <button key={text} type="button" className={ui.secondary} onClick={() => setReason(text)}>
                     {text}
                   </button>
