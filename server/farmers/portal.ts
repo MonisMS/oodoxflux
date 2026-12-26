@@ -1,6 +1,7 @@
 import "server-only";
 import { rows, sql, type Db } from "../db";
 import { SOWING_RAIN_MM } from "../rain";
+import { seasonStart } from "../rain/queries";
 import { indiaDay } from "@/shared/dates";
 
 export interface PortalBooking {
@@ -71,8 +72,7 @@ const typedRows = <T>(db: Db, query: ReturnType<typeof sql>) => rows<RowOf<T>>(d
  */
 export async function getFarmerPortalData(db: Db, farmerId: number): Promise<FarmerPortalData> {
   const today = indiaDay(new Date());
-  const year = Number(today.slice(0, 4)) - (today.slice(5, 7) < "06" ? 1 : 0);
-  const seasonStart = `${year}-06-01`;
+  const start = seasonStart(today);
 
   const [bookingRows, summaryRows, invoiceRows, paymentRows] = await Promise.all([
     typedRows<{
@@ -111,7 +111,7 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
                  (SELECT coalesce(sum(rf.mm), 0)::float8
                   FROM rainfall rf
                   WHERE rf.village_id = v.id
-                    AND rf.rained_on BETWEEN ${seasonStart}::date AND ${today}::date) AS "rainMm"
+                    AND rf.rained_on BETWEEN ${start}::date AND ${today}::date) AS "rainMm"
           FROM booking b
           JOIN rental_service rs ON rs.id = b.rental_service_id
           JOIN farmer f ON f.id = b.farmer_id
@@ -129,7 +129,8 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
           WHERE b.farmer_id = ${farmerId} AND b.status <> 'cancelled'
           ORDER BY
             CASE b.status WHEN 'in_progress' THEN 0 WHEN 'scheduled' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,
-            b.preferred_date ASC,
+            CASE WHEN b.status = 'completed' THEN b.preferred_date END DESC,
+            CASE WHEN b.status <> 'completed' THEN b.preferred_date END ASC,
             b.id DESC
           LIMIT 25`,
     ),

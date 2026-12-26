@@ -4,6 +4,7 @@ import { rows, sql, type Db, type Tx } from "../db";
 type RowOf<T> = T & Record<string, unknown>;
 const typedRows = <T>(db: Db, query: ReturnType<typeof sql>) => rows<RowOf<T>>(db, query);
 import { AppError } from "../errors";
+import { isUniqueViolation } from "./pg-errors";
 import { audit, type Actor } from "../scheduling/bookings";
 import { toAcres } from "@/shared/format";
 import {
@@ -251,12 +252,22 @@ export async function createFarmer(tx: Tx, input: FarmerCreateInput, actor: Acto
       phone: "Already saved",
     });
   }
-  const [created] = await rows<{ id: number }>(
-    tx,
-    sql`INSERT INTO farmer (full_name, phone, village_id, farmer_group_id, preferred_language)
-        VALUES (${input.fullName}, ${input.phone}, ${input.villageId}, ${input.farmerGroupId ?? null}, ${input.preferredLanguage}::language_code)
-        RETURNING id`,
-  );
+  let created: { id: number } | undefined;
+  try {
+    [created] = await rows<{ id: number }>(
+      tx,
+      sql`INSERT INTO farmer (full_name, phone, village_id, farmer_group_id, preferred_language)
+          VALUES (${input.fullName}, ${input.phone}, ${input.villageId}, ${input.farmerGroupId ?? null}, ${input.preferredLanguage}::language_code)
+          RETURNING id`,
+    );
+  } catch (error) {
+    if (isUniqueViolation(error, "farmer_phone_key")) {
+      throw new AppError(409, "PHONE_EXISTS", "A farmer with this phone number is already saved.", {
+        phone: "Already saved",
+      });
+    }
+    throw error;
+  }
   const id = created!.id;
   await audit(tx, actor, "farmer.created", "farmer", id, { villageId: input.villageId });
   return { id };
@@ -285,13 +296,22 @@ export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput,
     }
   }
 
-  await tx.execute(sql`UPDATE farmer SET
-      full_name = coalesce(${input.fullName ?? null}, full_name),
-      phone = coalesce(${input.phone ?? null}, phone),
-      village_id = coalesce(${input.villageId ?? null}::int, village_id),
-      farmer_group_id = CASE WHEN ${input.farmerGroupId !== undefined} THEN ${input.farmerGroupId ?? null}::int ELSE farmer_group_id END,
-      preferred_language = coalesce(${input.preferredLanguage ?? null}::language_code, preferred_language)
-    WHERE id = ${id}`);
+  try {
+    await tx.execute(sql`UPDATE farmer SET
+        full_name = coalesce(${input.fullName ?? null}, full_name),
+        phone = coalesce(${input.phone ?? null}, phone),
+        village_id = coalesce(${input.villageId ?? null}::int, village_id),
+        farmer_group_id = CASE WHEN ${input.farmerGroupId !== undefined} THEN ${input.farmerGroupId ?? null}::int ELSE farmer_group_id END,
+        preferred_language = coalesce(${input.preferredLanguage ?? null}::language_code, preferred_language)
+      WHERE id = ${id}`);
+  } catch (error) {
+    if (isUniqueViolation(error, "farmer_phone_key")) {
+      throw new AppError(409, "PHONE_EXISTS", "Another farmer already has this phone number.", {
+        phone: "Already in use",
+      });
+    }
+    throw error;
+  }
 
   const changed = Object.entries(input)
     .filter(([, value]) => value !== undefined)
@@ -343,20 +363,39 @@ export async function addField(tx: Tx, farmerId: number, input: FieldCreateInput
     });
   }
 
-  const [created] = await rows<{
-    id: number;
-    villageId: number;
-    label: string;
-    areaAcres: string;
-    enteredArea: string;
-    enteredUnit: "acre" | "bigha";
-  }>(
-    tx,
-    sql`INSERT INTO field (farmer_id, village_id, label, area_acres, entered_area, entered_unit)
-        VALUES (${farmerId}, ${input.villageId}, ${input.label}, ${areaAcres}, ${input.enteredArea}, ${input.enteredUnit}::area_unit)
-        RETURNING id, village_id AS "villageId", label, area_acres::text AS "areaAcres",
-                  entered_area::text AS "enteredArea", entered_unit AS "enteredUnit"`,
-  );
+  let created:
+    | {
+        id: number;
+        villageId: number;
+        label: string;
+        areaAcres: string;
+        enteredArea: string;
+        enteredUnit: "acre" | "bigha";
+      }
+    | undefined;
+  try {
+    [created] = await rows<{
+      id: number;
+      villageId: number;
+      label: string;
+      areaAcres: string;
+      enteredArea: string;
+      enteredUnit: "acre" | "bigha";
+    }>(
+      tx,
+      sql`INSERT INTO field (farmer_id, village_id, label, area_acres, entered_area, entered_unit)
+          VALUES (${farmerId}, ${input.villageId}, ${input.label}, ${areaAcres}, ${input.enteredArea}, ${input.enteredUnit}::area_unit)
+          RETURNING id, village_id AS "villageId", label, area_acres::text AS "areaAcres",
+                    entered_area::text AS "enteredArea", entered_unit AS "enteredUnit"`,
+    );
+  } catch (error) {
+    if (isUniqueViolation(error, "field_farmer_id_label_key")) {
+      throw new AppError(409, "FIELD_EXISTS", "This farmer already has a field with that name.", {
+        label: "Use a different field name",
+      });
+    }
+    throw error;
+  }
 
   await audit(tx, actor, "field.created", "field", created!.id, {
     farmerId,
