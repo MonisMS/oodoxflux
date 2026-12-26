@@ -1,6 +1,8 @@
 "use client";
+import Link from "next/link";
 import { useTranslation } from "react-i18next";
-import { Empty } from "@/components/kit";
+import { Notice, Segments } from "@/components/kit";
+import { useUrlTab } from "@/lib/useUrlTab";
 import { fromIndia, timeText } from "@/shared/dates";
 import type { BoardBlock, DaySchedule } from "@/shared/schemas/board";
 import { useName } from "./parts";
@@ -33,19 +35,16 @@ type Line = {
   name: string;
   note: string | null;
   bad: boolean;
-  blocks: (BoardBlock & { workStart: number })[];
+  blocks: (BoardBlock & { workStart: number; /** On an operator's line: what they drive. */ machines?: string })[];
 };
 
 export function DayBoard({
   data,
   now,
-  busyOnly,
   onOpen,
 }: {
   data: DaySchedule;
   now: number;
-  /** Hides machines and operators without a booking. */
-  busyOnly: boolean;
   onOpen: (bookingId: number) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -69,8 +68,14 @@ export function DayBoard({
   const drawnEnd = (block: BoardBlock) =>
     Math.max(Date.parse(block.endsAt), block.status === "in_progress" && now > opens && now < shuts ? now : 0);
   const types = [...new Set(data.machines.map((m) => m.type))];
-  const groups: { title: string; lines: Line[] }[] = [
+  // A job stands under its operator, its tractor and its implement. Operators come first, because there each job shows once.
+  const [group, setGroup] = useUrlTab("by", [...types, "operators", "all"], "operators");
+  const machinesOf = (block: BoardBlock) => data.machineBlocks.filter((b) => block.bookingId !== null && b.bookingId === block.bookingId)
+    .flatMap((b) => data.machines.filter((m) => m.id === b.machineId))
+    .sort((a, b) => Number(b.type === "Tractor") - Number(a.type === "Tractor")).map((m) => m.code).join(" + ");
+  const groups: { key: string; title: string; lines: Line[] }[] = [
     ...types.map((type) => ({
+      key: type,
       title: t(`board.type.${type}`),
       lines: data.machines
         .filter((m) => m.type === type)
@@ -90,25 +95,35 @@ export function DayBoard({
         })),
     })),
     {
+      key: "operators",
       title: t("board.operators"),
       lines: data.operators.map((o) => ({
         key: `o${o.id}`,
         name: o.name,
         note: null,
         bad: false,
-        blocks: shown(data.operatorBlocks.filter((b) => b.operatorId === o.id)),
+        blocks: shown(data.operatorBlocks.filter((b) => b.operatorId === o.id)).map((block) => ({ ...block, machines: machinesOf(block) })),
       })),
     },
   ];
-  const visible = groups.map((group) => ({
-    ...group,
-    lines: group.lines.filter((line) => !busyOnly || line.blocks.some((b) => b.bookingId !== null)),
-  }));
-  const groupsShown = visible.filter((group) => group.lines.length > 0);
-  if (groupsShown.length === 0) return <div role="status"><Empty>{t("design.noJobs")}</Empty></div>;
+  const groupsShown = groups.filter((each) => each.lines.length > 0 && (group === "all" || each.key === group));
+  const broken = data.machines.filter((m) => m.status === "under_repair");
+  const due = data.machines.filter((m) => m.status !== "under_repair" && m.hoursLeft !== null && m.hoursLeft <= 0);
+  // Machines and people with nothing on this day share one line.
+  const isFree = (line: Line) => line.blocks.length === 0 && !line.note;
   const isNow = now > opens && now < shuts;
   return (
     <>
+      <div>
+        <Segments label={t("board.show")} value={group} onSelect={setGroup}
+          items={[...groups.filter((each) => each.key === "operators"), ...groups.filter((each) => each.key !== "operators")].map((each) => ({ value: each.key, label: each.title })).concat({ value: "all", label: t("board.queue.all") })} />
+      </div>
+      {(broken.length > 0 || due.length > 0) && (
+        <Notice tone="warn">
+          {broken.length > 0 && <span><strong className="font-semibold">{t("board.underRepair")}:</strong> {broken.map((m) => m.code).join(", ")} <Link href="/office/machines#broken" className="font-semibold underline underline-offset-2">{t("desk.see")}</Link></span>}
+          {due.length > 0 && <span><strong className="font-semibold">{t("board.serviceDue")}:</strong> {due.map((m) => m.code).join(", ")} <Link href="/office/machines#service" className="font-semibold underline underline-offset-2">{t("desk.see")}</Link></span>}
+        </Notice>
+      )}
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem] text-muted max-md:hidden" aria-label={t("board.legend")}>
         {(Object.keys(LOOK) as Look[]).map((look) => (
           <li key={look} className="flex items-center gap-1.5">
@@ -137,7 +152,7 @@ export function DayBoard({
                   <span className="font-semibold text-ink">{group.title}</span> {group.lines.length}
                 </span>
               </h2>
-              {group.lines.map((line) => (
+              {group.lines.filter((line) => !isFree(line)).map((line) => (
                 <div key={line.key} className="flex h-12 items-stretch border-t border-line hover:bg-[#fcfbf9] [html:lang(hi)_&]:h-14">
                   <div className="sticky left-0 z-10 flex shrink-0 flex-col justify-center bg-surface pr-2 pl-4" style={{ width: NAMES }}>
                     <span className="truncate text-sm leading-5!" title={line.name}>{line.name}</span>
@@ -173,6 +188,11 @@ export function DayBoard({
                   </div>
                 </div>
               ))}
+              {group.lines.some(isFree) && (
+                <p className="relative z-10 border-t border-line bg-canvas px-4 py-3 text-sm text-muted">
+                  <span className="font-medium text-brand-700">{t("board.freeAllDay")}:</span> {group.lines.filter(isFree).map((line) => line.name).join(", ")}
+                </p>
+              )}
             </section>
           ))}
           {isNow && (
@@ -187,8 +207,6 @@ export function DayBoard({
       </div>
       <div className="grid gap-7 md:hidden">
         {groupsShown.map((group) => {
-          // Machines with nothing on this day share one line.
-          const isFree = (line: Line) => line.blocks.length === 0 && !line.note;
           const free = group.lines.filter(isFree);
           return (
             <section key={group.title}>
@@ -269,7 +287,7 @@ function Times({ block, opens, shuts }: { block: BoardBlock & { workStart: numbe
   );
 }
 
-function BlockText({ block }: { block: BoardBlock }) {
+function BlockText({ block }: { block: Line["blocks"][number] }) {
   const { t } = useTranslation();
   const name = useName();
   if (block.kind !== "job")
@@ -283,7 +301,7 @@ function BlockText({ block }: { block: BoardBlock }) {
     <>
       <span className="truncate font-semibold">{block.farmerName}</span>
       <span className="truncate max-md:whitespace-normal">
-        {name(block.villageName, block.villageNameHi)}, {name(block.serviceName, block.serviceNameHi)}
+        {name(block.villageName, block.villageNameHi)}, {block.machines || name(block.serviceName, block.serviceNameHi)}
       </span>
     </>
   );

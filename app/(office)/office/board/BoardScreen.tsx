@@ -26,7 +26,6 @@ export function BoardScreen({ today }: { today: string }) {
   const params = useSearchParams();
   const linked = Number(params.get("booking")) || null;
   const [day, setDay] = useState(() => (/^20\d\d-\d\d-\d\d$/.test(params.get("day") ?? "") && !Number.isNaN(Date.parse(params.get("day")!)) ? params.get("day")! : today));
-  const [busyOnly, setBusyOnly] = useState(false);
   const [open, setOpen] = useState(tab === "board" ? linked : null);
   const [saved, setSaved] = useState<{ day: string; farmer: string } | null>(null);
   const board = useQuery({
@@ -108,15 +107,11 @@ export function BoardScreen({ today }: { today: string }) {
               min="1000-01-01"
               max="9999-12-24"
             />
-            <label className="inline-flex min-h-9 items-center gap-2 text-sm max-sm:order-last sm:ml-auto pointer-coarse:min-h-11">
-              <input name="busyOnly" type="checkbox" className="size-4 pointer-coarse:size-5" checked={busyOnly} onChange={(e) => setBusyOnly(e.target.checked)} />
-              {t("design.active")}
-            </label>
           </div>
           {board.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
           {board.data && (
             <div inert={board.isPlaceholderData} className={`grid gap-4 ${board.isPlaceholderData ? "pointer-events-none opacity-50" : ""}`}>
-              <DayBoard data={board.data} now={board.dataUpdatedAt} busyOnly={busyOnly} onOpen={setOpen} />
+              <DayBoard data={board.data} now={board.dataUpdatedAt} onOpen={setOpen} />
             </div>
           )}
         </div>

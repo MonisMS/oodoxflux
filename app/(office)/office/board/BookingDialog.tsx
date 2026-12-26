@@ -1,5 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Phone, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -30,7 +31,7 @@ export function BookingDialog({ id, onClose, onMoved }: { id: number; onClose: (
     <dialog ref={box} onCancel={onClose} aria-label={t("board.open")} className="m-auto w-[min(42rem,calc(100vw-1.5rem))] rounded-xl bg-surface text-ink">
       <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
         <div>
-          <h2>{b?.farmerName ?? t("board.open")}</h2>
+          <h2>{b ? <Link href={`/office/farmers/${b.farmerId}`} className="hover:underline">{b.farmerName}</Link> : t("board.open")}</h2>
           {b && (
             <p className="text-sm text-muted">
               {name(b.villageName, b.villageNameHi)} · <a className="underline underline-offset-2 hover:text-ink" href={`tel:${b.farmerPhone}`}>{b.farmerPhone}</a>

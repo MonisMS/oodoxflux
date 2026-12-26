@@ -1,8 +1,12 @@
 "use client";
+import { Search } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Empty, Notice, Section, Segments, Sheet, Paged } from "@/components/kit";
+import { Input } from "@/components/ui/input";
 import { ui } from "@/lib/ui";
+import { indiaDay } from "@/shared/dates";
 import type { QueueRow } from "@/shared/schemas/board";
 import { Day } from "../khata/parts";
 import { QueuePlan } from "./QueuePlan";
@@ -18,12 +22,18 @@ export function WaitingList({ rows, linked = null, onBooked, onPlanned }: { rows
   const [only, setOnly] = useState("");
   const [open, setOpen] = useState<{ id: number; what: "time" | "up" | "cancel" } | null>(null);
   const [notice, setNotice] = useState("");
+  const [search, setSearch] = useState("");
+  const [today] = useState(() => indiaDay(Date.now()));
+  const words = search.trim().toLowerCase();
+  const found = words ? rows.filter((row) => [row.farmerName, row.farmerPhone, row.villageName, row.villageNameHi ?? ""].some((text) => text.toLowerCase().includes(words))) : rows;
   const one = rows.find((row) => row.bookingId === linked);
   const groups = new Map<string, QueueRow[]>();
-  for (const row of one ? [one] : rows) {
+  for (const row of one ? [one] : found) {
     const key = `${row.serviceId}-${row.toolKind ?? ""}`;
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
+  // One service at a time, because each has its own line. A search looks in all of them.
+  const shown = groups.has(only) ? only : [...groups.keys()][0];
   const title = (row: QueueRow) => (row.toolKind ? t(`board.tool.${row.toolKind}`) : name(row.serviceName, row.serviceNameHi));
   const chosen = open && rows.find((row) => row.bookingId === open.id);
   const close = () => setOpen(null);
@@ -33,19 +43,26 @@ export function WaitingList({ rows, linked = null, onBooked, onPlanned }: { rows
       {notice && <Notice role="status" tone="warn">{notice}</Notice>}
       {one && <OnlyOne name={one.farmerName} />}
       {rows.length === 0 && <Empty>{t("board.queue.empty")}</Empty>}
-      {groups.size > 1 && (
-        <div>
-          <Segments
-            label={t("board.queue.filter")}
-            value={groups.has(only) ? only : ""}
-            items={[{ value: "", label: t("board.queue.all") }, ...[...groups].map(([key, list]) => ({ value: key, label: `${title(list[0]!)} (${list.length})` }))]}
-            onSelect={setOnly}
-          />
+      {rows.length > 0 && !one && (
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          {!words && groups.size > 1 && (
+            <Segments
+              label={t("board.queue.filter")}
+              value={shown ?? ""}
+              items={[...groups].map(([key, list]) => ({ value: key, label: `${title(list[0]!)} (${list.length})` }))}
+              onSelect={setOnly}
+            />
+          )}
+          <div className="relative w-full sm:w-60">
+            <Search aria-hidden size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" name="search" autoComplete="off" aria-label={t("find.help")} placeholder={t("find.help")} value={search} onChange={(event) => setSearch(event.target.value)} className="h-10 bg-surface pl-9 pointer-coarse:h-11" />
+          </div>
         </div>
       )}
-      {[...groups].filter(([key]) => !only || !groups.has(only) || key === only).map(([key, list]) => (
+      {rows.length > 0 && found.length === 0 && <Empty>{t("khata.nobody")}</Empty>}
+      {[...groups].filter(([key]) => words || one || key === shown).map(([key, list]) => (
         <Section key={key} title={title(list[0]!)}>
-          <Paged rows={list}>{(page) => (
+          <Paged key={words} rows={list}>{(page) => (
             <table className="data md:table-fixed">
               <thead>
                 <tr>
@@ -63,7 +80,7 @@ export function WaitingList({ rows, linked = null, onBooked, onPlanned }: { rows
                       <span className="flex gap-3">
                         <span className="w-5 shrink-0 text-muted">{row.position}</span>
                         <span>
-                          <span className="block font-medium">{row.farmerName}</span>
+                          <Link href={`/office/farmers/${row.farmerId}`} className="block font-medium hover:underline">{row.farmerName}</Link>
                           <span className="block text-sm text-muted">
                             {name(row.villageName, row.villageNameHi)}
                             <span className="md:hidden"> · <a className="underline underline-offset-2" href={`tel:${row.farmerPhone}`}>{row.farmerPhone}</a></span>
@@ -73,10 +90,11 @@ export function WaitingList({ rows, linked = null, onBooked, onPlanned }: { rows
                       </span>
                     </td>
                     <td className="wide-only"><a className="whitespace-nowrap hover:underline" href={`tel:${row.farmerPhone}`}>{row.farmerPhone}</a></td>
-                    <td className="max-md:pl-8!">{row.crop && `${t(`board.crop.${row.crop}`)} · `}<span className="whitespace-nowrap">{Number(row.quantity)} {t(`khata.unit.${row.unit}`)}</span><span className="md:hidden"> · {t("board.queue.wantsShort")} <Day day={row.preferredDate} /></span></td>
-                    <td className="wide-only"><Day day={row.preferredDate} /></td>
+                    <td className="max-md:pl-8!">{row.crop && `${t(`board.crop.${row.crop}`)} · `}<span className="whitespace-nowrap">{Number(row.quantity)} {t(`khata.unit.${row.unit}`, { count: Number(row.quantity) })}</span><span className="md:hidden"> · <span className={row.preferredDate < today ? "text-gold-700" : ""}>{t("board.queue.wantsShort")} <Day day={row.preferredDate} /></span></span></td>
+                    <td className="wide-only"><span className={row.preferredDate < today ? "text-gold-700" : ""}><Day day={row.preferredDate} /></span></td>
                     <td className="max-md:pl-8!">
                       <span className="flex flex-wrap items-center gap-1.5 max-md:mt-2 md:justify-end">
+                        {row.suggestedHours === null && <Link href={`/office/tools?booking=${row.bookingId}`} className={`${ui.ghost} ${ACTION}`}>{t("board.queue.handOver")}</Link>}
                         {row.suggestedHours !== null && <button type="button" className={`${ui.ghost} ${ACTION}`} onClick={ask(row, "time")}>{t("board.queue.give")}</button>}
                         {row.position > 1 && row.priority < 9 && <button type="button" className={`${ui.quiet} ${ACTION}`} onClick={ask(row, "up")}>{t("board.queue.up")}</button>}
                         <button type="button" className={`${ui.quiet} ${ACTION} hover:bg-danger-50! hover:text-danger!`} onClick={ask(row, "cancel")}>{t("board.queue.cancel")}</button>

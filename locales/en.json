@@ -1,6 +1,5 @@
 {
   "design": {
-    "noJobs": "No bookings for this day.",
     "sent": "Sent",
     "queued": "Waiting to send",
     "failed": "Failed",
@@ -26,7 +25,6 @@
     "details": "Bill details",
     "weekBefore": "Previous week",
     "weekAfter": "Next week",
-    "active": "With bookings",
     "choose": "Choose village",
     "retry": "Try again",
     "error": "We couldn’t load this page.",
@@ -864,7 +862,13 @@
       "hour": "hours",
       "acre": "acres",
       "day": "days",
-      "item": "item"
+      "item": "item",
+      "hour_one": "hour",
+      "acre_one": "acre",
+      "day_one": "day",
+      "hour_other": "hours",
+      "acre_other": "acres",
+      "day_other": "days"
     },
     "method": {
       "cash": "Cash",
@@ -1140,7 +1144,8 @@
       "wantsShort": "wants",
       "maxPriority": "This farmer is already as high as they can go: number {{position}}.",
       "onlyOne": "Only {{name}} is shown.",
-      "showAll": "Show everyone"
+      "showAll": "Show everyone",
+      "handOver": "Hand over"
     },
     "serviceDue": "Service due, not bookable",
     "allDay": "All day",
@@ -1158,7 +1163,8 @@
     },
     "callOperator": "Call operator",
     "callFarmer": "Call farmer",
-    "note": "Note for the operator"
+    "note": "Note for the operator",
+    "show": "Show"
   },
   "plan": {
     "long": "This work needs about {{need}} hours. Only {{hours}} are booked here, so book the rest for another day.",
