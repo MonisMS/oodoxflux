@@ -14,6 +14,8 @@ async function openRequest(tx: Tx, phone: string, input: DeskBooking): Promise<n
     sql`SELECT br.id FROM booking_request br
         LEFT JOIN audit_log a ON a.entity = 'booking_request' AND a.entity_id = br.id AND a.action = 'request.from_link'
         WHERE br.caller_phone = ${phone} AND br.status IN ('new', 'called_back')
+          -- A sarpanch's request is for the whole group, and is answered on the Groups screen.
+          AND br.channel <> 'group'
           AND (br.rental_service_id IS NULL OR br.rental_service_id = ${input.serviceId})
           -- What they chose on their own page can be about another field.
           AND (a.id IS NULL OR (a.details ->> 'fieldId') IS NOT DISTINCT FROM ${input.fieldId === undefined ? null : String(input.fieldId)}::text)

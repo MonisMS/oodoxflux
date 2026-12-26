@@ -231,7 +231,8 @@
     "LISTEN_FAILED": "We could not understand the recording right now. Try again, or fill in the form.",
     "NOTHING_HEARD": "Nothing was heard. Try again.",
     "SPOKE_TOO_OFTEN": "Please fill in the form, or try speaking again later.",
-    "TOO_LONG_TO_HEAR": "The recording is longer than 30 seconds. Use a shorter one, or fill in the form."
+    "TOO_LONG_TO_HEAR": "The recording is longer than 30 seconds. Use a shorter one, or fill in the form.",
+    "REQUEST_OF_OTHER_GROUP": "This request did not come from this group."
   },
   "farmers": {
     "count_one": "{{count}} farmer",
@@ -350,7 +351,8 @@
     "askField": "Field not saved yet: please ask",
     "logNote": "Only the number is needed. It waits in the list until someone calls back.",
     "noFields": "No fields saved for this farmer yet.",
-    "autoFieldSize": "Leave blank to use field size"
+    "autoFieldSize": "Leave blank to use field size",
+    "bookGroup": "Book the group"
   },
   "rain": {
     "intro": "Track rainfall since 1 June for each village. Soybean sowing waits until a village reaches 100 mm.",
@@ -462,7 +464,11 @@
     "book": "Book",
     "none": "No groups yet. Make one to book for several families together.",
     "bookAll_one": "Book {{count}} family",
-    "booked_one": "Saved {{count}} booking in the queue."
+    "booked_one": "Saved {{count}} booking in the queue.",
+    "request": "The sarpanch's request",
+    "noRequest": "Not from a saved request",
+    "requestHelp": "Choose it, so the families keep their place from the time it came.",
+    "requestKeeps": "Every family gets its place in the queue from this time."
   },
   "publicQueue": {
     "title": "Public Queue",

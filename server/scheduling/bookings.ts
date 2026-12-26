@@ -180,8 +180,11 @@ export interface BookingResult {
   placed: Placed | null;
 }
 
-/** Adds a booking to the queue or, when a slot is given, books it. The farmer's message is saved with it. */
-export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor): Promise<BookingResult> {
+/**
+ * Adds a booking to the queue or, when a slot is given, books it. The farmer's message is saved with it.
+ * `group` is the request a whole group shares: already taken, and every family keeps its time.
+ */
+export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor, group?: { requestId: number; receivedAt: string }): Promise<BookingResult> {
   await lockSchedule(tx);
   const [farmer] = await rows<{ village_id: number; farmer_group_id: number | null }>(
     tx,
@@ -234,12 +237,12 @@ export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor):
 
   const rate = await rateFor(tx, input.serviceId, farmer.farmer_group_id, input.preferredDate);
   const seasonId = await seasonFor(tx, input.preferredDate);
-  const askedAt = input.requestId ? await takeRequest(tx, input.requestId, input.farmerId, actor) : null;
+  const askedAt = input.requestId ? await takeRequest(tx, input.requestId, input.farmerId, actor) : (group?.receivedAt ?? null);
   const [created] = await rows<{ id: number }>(
     tx,
     sql`INSERT INTO booking (booking_request_id, farmer_id, field_id, rental_service_id, season_id, crop, tool_kind,
                              preferred_date, queued_at, quoted_rate, estimated_quantity, created_by)
-        VALUES (${input.requestId ?? null}, ${input.farmerId}, ${fieldId}, ${input.serviceId}, ${seasonId},
+        VALUES (${input.requestId ?? group?.requestId ?? null}, ${input.farmerId}, ${fieldId}, ${input.serviceId}, ${seasonId},
                 ${service.is_take_home ? null : input.crop!}::crop, ${toolKind}::tool_kind, ${input.preferredDate}::date,
                 coalesce(${askedAt}::timestamptz, now()), ${rate}, ${quantity}, ${actor.id})
         RETURNING id`,

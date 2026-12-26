@@ -1,16 +1,17 @@
 "use client";
 import { Plus } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Empty, Notice, PageHeader, Section, Sheet } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
+import { dateText, timeText } from "@/shared/dates";
 import { formatAcres } from "@/shared/format";
 import type { VillageItem } from "@/shared/schemas/farmers";
 import type { GroupBookingResult, GroupDetailItem, GroupFarmerOption } from "@/shared/schemas/groups";
-import type { ServiceOption } from "@/shared/schemas/requests";
+import type { RequestItem, ServiceOption } from "@/shared/schemas/requests";
 import { VillagePicker, villageLabel } from "../farmers/VillagePicker";
 
 interface DraftRow {
@@ -36,19 +37,26 @@ export function GroupsScreen({
   villages,
   farmers,
   services,
+  requests,
   today,
 }: {
   initialGroups: GroupDetailItem[];
   villages: VillageItem[];
   farmers: GroupFarmerOption[];
   services: ServiceOption[];
+  /** Open requests from a sarpanch. */
+  requests: RequestItem[];
   today: string;
 }) {
   const { t, i18n } = useTranslation();
   const [groups, setGroups] = useState(initialGroups);
   // The group being booked is in the address, so the phone's Back button returns to the list.
-  const bookParam = useSearchParams().get("book");
+  const router = useRouter();
+  const params = useSearchParams();
+  const bookParam = params.get("book");
   const selectedGroupId = groups.find((g) => String(g.id) === bookParam)?.id ?? "";
+  const asked = requests.filter((r) => r.farmerGroupId === null || r.farmerGroupId === selectedGroupId);
+  const request = asked.find((r) => String(r.id) === params.get("request"));
 
   // Create group state
   const [showNew, setShowNew] = useState(false);
@@ -59,7 +67,7 @@ export function GroupsScreen({
 
   // Batch booking state
   const nextRowKeyRef = useRef(2);
-  const [serviceId, setServiceId] = useState<number | "">(services[0]?.id ?? "");
+  const [serviceId, setServiceId] = useState<number | "">(request?.rentalServiceId ?? services[0]?.id ?? "");
   const [preferredDate, setPreferredDate] = useState(today);
   const [rows, setRows] = useState<DraftRow[]>(() => [emptyRow("row-1")]);
   const [bookingBusy, setBookingBusy] = useState(false);
@@ -201,6 +209,7 @@ export function GroupsScreen({
       const payload = {
         serviceId: serviceId || undefined,
         preferredDate,
+        requestId: request?.id,
         rows: rows.map((r) => {
           const trimmedQty = r.estimatedQuantity.trim();
           return {
@@ -222,6 +231,7 @@ export function GroupsScreen({
       setRows([emptyRow(`row-${nextRowKeyRef.current++}`)]);
       setBanner(t("groups.booked", { count: result.count }));
       window.history.replaceState(null, "", "/office/groups");
+      router.refresh();
       window.scrollTo(0, 0);
       try {
         const refreshed = await call<{ items: GroupDetailItem[] }>("/api/groups");
@@ -306,6 +316,20 @@ export function GroupsScreen({
               />
               {fieldErrors.preferredDate && <span className="mt-1 block text-danger">{fieldErrors.preferredDate}</span>}
             </label>
+            {asked.length > 0 && (
+              <label className="block text-sm font-medium sm:col-span-3">
+                <span className="mb-1.5 block">{t("groups.request")}</span>
+                <select name="request" className={ui.input} value={request?.id ?? ""} onChange={(e) => window.history.replaceState(null, "", `?book=${selectedGroupId}&request=${e.target.value}`)}>
+                  <option value="">{t("groups.noRequest")}</option>
+                  {asked.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {[`${dateText(new Date(r.receivedAt), i18n.language)}, ${timeText(new Date(r.receivedAt), i18n.language)}`, r.farmerName ?? r.callerPhone, r.note].filter(Boolean).join(" · ")}
+                    </option>
+                  ))}
+                </select>
+                <span className="mt-1 block font-normal text-muted">{t(request ? "groups.requestKeeps" : "groups.requestHelp")}</span>
+              </label>
+            )}
           </div>
 
           <Section title={t("groups.families")} note={acres && `${quantityLabel}: ${t("requests.autoFieldSize")}`}>

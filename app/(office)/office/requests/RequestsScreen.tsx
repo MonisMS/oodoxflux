@@ -368,8 +368,8 @@ export function RequestsScreen({
                         </button>
                       )}
 
-                      <Link href={`/office/new-booking?request=${item.id}`} className={`${ui.primary} -order-1`}>
-                        {t("requests.book")}
+                      <Link href={item.channel === "group" ? `/office/groups?book=${item.farmerGroupId ?? ""}&request=${item.id}` : `/office/new-booking?request=${item.id}`} className={`${ui.primary} -order-1`}>
+                        {t(item.channel === "group" ? "requests.bookGroup" : "requests.book")}
                       </Link>
 
                       <label className={`${ui.quiet} relative cursor-pointer focus-within:outline-2 focus-within:outline-brand-600`}>
