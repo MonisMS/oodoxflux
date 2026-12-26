@@ -79,7 +79,7 @@ export function Choice<V extends string>({ label, name, value, options, error, o
 /** One step of a job. A line and space part it from the step before. */
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="grid gap-4 border-t border-line pt-6 [:is(a,ol)+&]:border-t-0 [:is(a,ol)+&]:pt-0">
+    <section className="grid gap-4 border-t border-line pt-6 first:border-t-0 first:pt-0">
       <h2 className="text-xl">{title}</h2>
       {children}
     </section>

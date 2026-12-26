@@ -12,6 +12,9 @@ import { ui } from "@/lib/ui";
 import { fromIndia, indiaDay, timeText } from "@/shared/dates";
 import { JobFacts, next, Note, other, Problem, useProblemText } from "./parts";
 
+/** One under another on a phone, side by side on a computer. */
+const cards = "grid items-start gap-5 lg:grid-cols-2 2xl:grid-cols-3";
+
 const never = () => () => {};
 
 export function MyJobs({ today: whenLoaded }: { today: string }) {
@@ -32,8 +35,8 @@ export function MyJobs({ today: whenLoaded }: { today: string }) {
     if (fresh) void saveForLater(fresh, indiaDay(fromIndia(today, 36))).then(setKeptAll);
   }, [fresh, today, i18n.language]);
   return (
-    <div className="mx-auto grid max-w-xl gap-5">
-      <PageHeader title={t("jobs.title")} note={<CalendarDate day={today} />} actions={<Link href="/op/account" className={ui.secondary}><Wallet aria-hidden className="size-4" /> {t("menu.myAccount")}</Link>} />
+    <div className="mx-auto grid max-w-xl gap-5 lg:max-w-none">
+      <PageHeader title={t("jobs.title")} note={<CalendarDate day={today} />} actions={<Link href="/op/account" className={`${ui.secondary} lg:hidden`}><Wallet aria-hidden className="size-4" /> {t("menu.myAccount")}</Link>} />
       {savedAt && <Note tone="warn">{t("offline.copyFrom", { time: timeText(new Date(savedAt), i18n.language) })}</Note>}
       {jobs.isPending && <p className="text-[1.0625rem] text-muted">{t("jobs.loading")}</p>}
       {jobs.isError && (
@@ -45,7 +48,7 @@ export function MyJobs({ today: whenLoaded }: { today: string }) {
         </>
       )}
       {list?.length === 0 && <Empty icon={CalendarCheck}><p className="text-[1.0625rem]">{t("jobs.none")}</p></Empty>}
-      {list?.map((job) => (
+      {Boolean(list?.length) && <div className={cards}>{list!.map((job) => (
         <article key={job.id} data-stage={job.stage} className={`${ui.card} grid gap-4 p-4 sm:p-5`}>
           <JobFacts job={job} />
           {job.waiting && <p className="flex items-center gap-2 text-[1.0625rem] font-medium text-gold-700"><CloudOff aria-hidden size={18} className="shrink-0" />{t("offline.badge")}</p>}
@@ -53,12 +56,12 @@ export function MyJobs({ today: whenLoaded }: { today: string }) {
             {t("jobs.open")}
           </Link>
         </article>
-      ))}
+      ))}</div>}
       {later.length > 0 && (
         <section className="grid gap-4">
           <h2>{t("jobs.next")}</h2>
           <Paged rows={later} size={6}>{(page) => (
-            <div className="grid gap-4">
+            <div className={cards}>
               {page.map((job) => (
                 <article key={job.id} className={`${ui.card} grid gap-4 p-4 sm:p-5`}>
                   <JobFacts job={job} />

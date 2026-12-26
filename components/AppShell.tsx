@@ -35,12 +35,15 @@ import { LanguageToggle, quiet } from "./LanguageToggle";
 import { Logo } from "./Logo";
 
 const groups = {
+  work: ["myJobs", "myAccount"],
   overview: ["office", "business", "flow"],
   plan: ["newBooking", "requests", "board", "replan", "review", "rain"],
   people: ["farmers", "groups", "khata", "messages", "people"],
   fleet: ["tools", "machines", "rates"],
 };
 const icons: Record<string, LucideIcon> = {
+  "menu.myJobs": ClipboardList,
+  "menu.myAccount": Wallet,
   "menu.office": House,
   "menu.business": ChartColumn,
   "menu.flow": Waypoints,
@@ -91,7 +94,9 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
   const items = MENU[role];
   const active =
     items.find((item) => path === item.href) ??
-    items.find((item) => item.href.split("/").length > 2 && path.startsWith(item.href + "/"));
+    items.find((item) => item.href.split("/").length > 2 && path.startsWith(item.href + "/")) ??
+    // An open job belongs to My jobs.
+    (role === "operator" ? items[0] : undefined);
   const link = (item: (typeof items)[number]) => {
     const Icon = icons[item.label] ?? House;
     return (
@@ -110,7 +115,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
     const links = keys.flatMap((k) => items.filter((i) => i.label === "menu." + k));
     return links.length ? (
       <div key={group}>
-        <p>{t("design." + group)}</p>
+        {group !== "work" && <p>{t("design." + group)}</p>}
         {links.map(link)}
       </div>
     ) : null;
@@ -134,29 +139,36 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
       {children}
     </main>
   );
+  const rail = (
+    <aside className="rail" aria-label={t("app.name")}>
+      <div className="px-2.5"><Logo /></div>
+      <nav aria-label={t("design.menu")}>{sections}</nav>
+      {account}
+    </aside>
+  );
+  // The menu stands beside the page on a computer. On a phone the operator has only the top bar.
   if (role === "operator")
     return (
-      <div className="operator overflow-x-clip">
-        <header className="flex items-center justify-between gap-2 bar px-4 py-2.5">
-          <Logo />
-          <div className="flex shrink-0 items-center">
-            <LanguageToggle />
-            <button type="button" className={quiet} onClick={signOut} disabled={leaving} aria-label={t("app.signOut")}>
-              <LogOut size={18} aria-hidden /> <span className="hidden sm:inline">{t("app.signOut")}</span>
-            </button>
-          </div>
-        </header>
-        {screen}
+      <div className="workspace operator">
+        {rail}
+        <div className="min-w-0 overflow-x-clip">
+          <header className="flex items-center justify-between gap-2 bar px-4 py-2.5 lg:hidden">
+            <Logo />
+            <div className="flex shrink-0 items-center">
+              <LanguageToggle />
+              <button type="button" className={quiet} onClick={signOut} disabled={leaving} aria-label={t("app.signOut")}>
+                <LogOut size={18} aria-hidden /> <span className="hidden sm:inline">{t("app.signOut")}</span>
+              </button>
+            </div>
+          </header>
+          {screen}
+        </div>
       </div>
     );
   return (
     <div className="workspace">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed! focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4! focus:py-2.5! focus:font-semibold">{t("design.skip")}</a>
-      <aside className="rail" aria-label={t("app.name")}>
-        <div className="px-2.5"><Logo /></div>
-        <nav aria-label={t("design.menu")}>{sections}</nav>
-        {account}
-      </aside>
+      {rail}
       <div className="min-w-0 overflow-x-clip">
         <header className="flex items-center justify-between gap-2 bar px-4 py-2 lg:hidden">
           <Logo />

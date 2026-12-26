@@ -42,7 +42,7 @@ export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">
   return (
     <div className="overflow-x-clip">
       <header className="bar py-2.5">
-        <div className="mx-auto flex max-w-xl items-center justify-between gap-3 px-4">
+        <div className="mx-auto flex max-w-xl items-center justify-between gap-3 px-4 lg:max-w-6xl">
           <Logo />
           <div className="flex shrink-0 items-center whitespace-nowrap">
             {demoLoginOn() && <DemoBack />}
@@ -50,13 +50,17 @@ export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">
           </div>
         </div>
       </header>
-      <main className="mx-auto grid max-w-xl gap-6 px-4 pt-6 pb-16 [--side:max(1rem,calc(50vw-17rem))] [--top:1.5rem]">
+      <main className="mx-auto grid max-w-xl gap-6 px-4 pt-6 pb-16 [--side:max(1rem,calc(50vw-17rem))] [--top:1.5rem] lg:max-w-6xl lg:[--side:max(1rem,calc(50vw-35rem))]">
         <PageHeader title={farmer.fullName} actions={<ReadAloud name={farmer.fullName} data={portalData} newTimes={times.filter((time) => time.answer === "waiting").length} toAnswer={jobs.filter((job) => !job.disputed).length} />} />
         <SavedCopy madeAt={new Date().getTime()} paths={[`/f/${token}`, ...portalData.invoices.slice(0, BILLS_TO_SAVE).map((bill) => `/f/${token}/bill/${bill.id}`)]} />
-        <NewTimes token={token} times={times} />
-        <CheckJobs token={token} jobs={jobs} />
-        <AskForMachine token={token} options={options} listens={canListen()} waiting={portalData.asks.length > 0} />
-        <FarmerPortalContent data={portalData} token={token} farmerId={farmer.id} upi={upiAccount()} online={onlinePay()} />
+        <div className="grid gap-6 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start lg:gap-10">
+          <div className="grid min-w-0 gap-6">
+            <NewTimes token={token} times={times} />
+            <CheckJobs token={token} jobs={jobs} />
+            <AskForMachine token={token} options={options} listens={canListen()} waiting={portalData.asks.length > 0} />
+          </div>
+          <FarmerPortalContent data={portalData} token={token} farmerId={farmer.id} upi={upiAccount()} online={onlinePay()} />
+        </div>
       </main>
     </div>
   );

@@ -46,7 +46,7 @@ export function OfflineBar({ userId }: { userId: number }) {
     text = <><CircleCheck aria-hidden className="size-5 shrink-0" /><span>{t("offline.sent")}</span></>;
   }
   return (
-    <div role="status" className="mx-auto max-w-xl">
+    <div role="status" className="mx-auto max-w-xl lg:max-w-none">
       {text && <p className={`mb-5 flex items-center gap-3 rounded-r-lg border-l-2 px-4 py-3 text-[1.0625rem] font-medium ${look}`}>{text}</p>}
     </div>
   );
