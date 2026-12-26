@@ -75,7 +75,9 @@ export const linkRequestSchema = z.object({
   crop: bookingCreateSchema.shape.crop,
   toolKind: bookingCreateSchema.shape.toolKind,
   preferredDate: bookingCreateSchema.shape.preferredDate,
-  note: z.string().trim().max(200, { error: "Keep the note under 200 characters" }).optional(),
+  estimatedQuantity: bookingCreateSchema.shape.estimatedQuantity,
+  /** Their own words: typed, or written down from what they said. */
+  note: z.string().trim().max(500, { error: "Keep the note under 500 characters" }).optional(),
 });
 export type LinkRequest = z.infer<typeof linkRequestSchema>;
 

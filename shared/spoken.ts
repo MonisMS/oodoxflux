@@ -1,17 +1,28 @@
 // Turns spoken words into form fields. It only fills in what it is sure of: anything unclear stays empty for staff.
 // Works on Hindi and English text, because phones write Hindi speech in either script.
 
+import { indiaDay } from "./dates";
+import { formatAcres, toAcres } from "./format";
+
 type Place = { id: number; name: string; nameHi: string | null };
 export type Spoken = {
   phone?: string;
   serviceCode?: "tractor_rotavator" | "seed_drill" | "combine_harvester" | "straw_reaper" | "small_tools";
   toolKind?: "battery_sprayer" | "water_pump";
-  crop?: "soybean" | "wheat";
+  crop?: "soybean" | "wheat" | "other";
   villageId?: number;
+  fieldId?: number;
   /** Days from the day it was said: 0 today, 1 tomorrow. */
   inDays?: number;
   quantity?: { amount: number; unit: "hour" | "acre" | "day" | "bigha" };
 };
+
+/** The size in the unit a service is billed in, or nothing when it cannot be worked out. */
+export function amountIn(quantity: Spoken["quantity"], unit: "hour" | "acre" | "day", acresPerBigha?: string | null): string | undefined {
+  if (!quantity) return undefined;
+  if (quantity.unit === unit) return String(quantity.amount);
+  return quantity.unit === "bigha" && unit === "acre" && acresPerBigha ? formatAcres(toAcres(quantity.amount.toFixed(2), "bigha", acresPerBigha)) : undefined;
+}
 
 const NUMBERS: Record<string, number> = {
   एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, छह: 6, छः: 6, छे: 6, सात: 7, आठ: 8, नौ: 9, दस: 10, ग्यारह: 11, बारह: 12, पंद्रह: 15, बीस: 20, पच्चीस: 25, तीस: 30,
@@ -20,6 +31,16 @@ const NUMBERS: Record<string, number> = {
 };
 const UNITS: [RegExp, NonNullable<Spoken["quantity"]>["unit"]][] = [
   [/^(एकड|acres?$)/, "acre"], [/^(बीघ|bighas?$)/, "bigha"], [/^(घंट|hours?$|hrs?$)/, "hour"], [/^(दिन|days?$)/, "day"],
+];
+const CROPS: [RegExp, NonNullable<Spoken["crop"]>][] = [
+  [/सोयाबीन|soya ?bean|soybean/, "soybean"], [/गेहूं|गेंहू|गेहू|wheat/, "wheat"],
+  [/(^| )(चना|चने|सरसों|मक्का|मक्के|लहसुन|प्याज|आलू|मटर|मसूर|उड़द|उडद|मूंग|धान|कपास|बाजरा|ज्वार)( |$)|\b(gram|chana|mustard|maize|corn|garlic|onions?|potato(es)?|peas|paddy|rice|cotton)\b/, "other"],
+];
+/** Monday is 1, as in JavaScript. */
+const WEEKDAYS: [RegExp, number][] = [
+  [/(^| )(रविवार|इतवार|संडे)( |$)|\bsunday\b/, 0], [/(^| )(सोमवार|मंडे)( |$)|\bmonday\b/, 1], [/(^| )(मंगलवार|मंगल|ट्यूसडे)( |$)|\btuesday\b/, 2],
+  [/(^| )(बुधवार|बुध|वेडनसडे)( |$)|\bwednesday\b/, 3], [/(^| )(गुरुवार|गुरूवार|बृहस्पतिवार|थर्सडे)( |$)|\bthursday\b/, 4],
+  [/(^| )(शुक्रवार|फ्राइडे)( |$)|\bfriday\b/, 5], [/(^| )(शनिवार|शनिचर|सैटरडे)( |$)|\bsaturday\b/, 6],
 ];
 const TOOLS: [RegExp, NonNullable<Spoken["toolKind"]>][] = [
   [/स्प्रे|छिडकाव|sprayer|spray/, "battery_sprayer"], [/पंप|पम्प|\bpump/, "water_pump"],
@@ -30,6 +51,29 @@ const SERVICES: [RegExp, NonNullable<Spoken["serviceCode"]>][] = [
   [/सीड ?ड्रिल|बुवाई|बुआई|बोवनी|बोनी|seed ?drill|sowing/, "seed_drill"],
   [/रोटावेटर|रोटावेटर|जुताई|rotavator|plough/, "tractor_rotavator"],
 ];
+
+const DAY_WORDS = /(^| )(आज|कल|परसों|परसो|तारीख|अगले|हफ्ते|सप्ताह|महीने|बाद|नरसों)( |$)|\b(today|tomorrow|next|week|after|date|january|february|march|april|june|july|august|september|october|november|december)\b/;
+
+/** The parts of a form that were spoken about but that the rules could not read. */
+export type Open = "service" | "crop" | "day" | "quantity" | "field" | "village" | "name";
+/**
+ * What is worth paying an AI for. Something that was simply not said is not in here: no AI can know it either.
+ */
+export function leftOpen(said: string, found: Spoken, from: { staff: false; fields: number } | { staff: true; isKnown: boolean }): Open[] {
+  const text = plain(said);
+  const open: Open[] = [];
+  if (!found.serviceCode) open.push("service");
+  if (!found.crop && found.serviceCode !== "small_tools" && (CROPS.some(([pattern]) => pattern.test(text)) || /फसल|\bcrop\b/.test(text))) open.push("crop");
+  if (found.inDays === undefined && (DAY_WORDS.test(text) || WEEKDAYS.some(([pattern]) => pattern.test(text)))) open.push("day");
+  if (!found.quantity && text.split(" ").some((word) => UNITS.some(([pattern, unit]) => (unit !== "day" || found.serviceCode === "small_tools") && pattern.test(word)))) open.push("quantity");
+  if (!from.staff && from.fields > 1 && !found.fieldId && /(^| )(वाला|वाले|वाली|पास|पीछे|आगे|किनारे|सामने|ऊपर|नीचे)( |$)|\b(near|behind|beside|field|by the)\b/.test(text)) open.push("field");
+  if (from.staff && !from.isKnown) {
+    if (!found.villageId && /गांव|\bvillage\b|\bfrom\b|(^| )से( |$)/.test(text)) open.push("village");
+    // A new caller's name. The rules cannot tell a name from any other word.
+    if (found.phone || /(^| )नाम( |$)|\bname\b/.test(text)) open.push("name");
+  }
+  return open;
+}
 
 /** One spelling for sounds that are written in several ways, and 0-9 for Hindi digits. */
 export const plain = (text: string) =>
@@ -67,7 +111,7 @@ function findVillage(text: string, villages: Place[]): number | undefined {
   return (exact === undefined ? pick(1) : exact) ?? undefined;
 }
 
-export function understand(said: string, villages: Place[]): Spoken {
+export function understand(said: string, villages: Place[], fields: { id: number; label: string }[] = [], now = Date.now()): Spoken {
   const text = plain(said);
   const words = text.split(" ");
   const result: Spoken = {};
@@ -82,14 +126,19 @@ export function understand(said: string, villages: Place[]): Spoken {
     const service = named ? (TOOLS.some(([pattern]) => pattern.test(text)) ? undefined : only(text, SERVICES)) : /ट्रैक्टर|ट्रेक्टर|tractor/.test(text) ? "tractor_rotavator" : undefined;
     if (service) result.serviceCode = service;
   }
-  const crop = only<"soybean" | "wheat">(text, [[/सोयाबीन|soya ?bean|soybean/, "soybean"], [/गेहूं|गेंहू|गेहू|wheat/, "wheat"]]);
+  const crop = only(text, CROPS);
   if (crop) result.crop = crop;
   const village = findVillage(text, villages);
   if (village !== undefined) result.villageId = village;
+  const field = fields.filter(({ label }) => ` ${text} `.includes(` ${plain(label)} `));
+  if (field.length === 1) result.fieldId = field[0]!.id;
 
   // "कल" is also yesterday, but nobody asks for a machine for yesterday.
   const day = only(text, [[/(^| )(परसों|परसो)( |$)|day after tomorrow/, 2], [/(^| )(कल)( |$)|(?<!day after )tomorrow/, 1], [/(^| )(आज)( |$)|\btoday\b/, 0]]);
-  if (day !== undefined) result.inDays = day;
+  const weekday = only(text, WEEKDAYS);
+  // "Monday" said on a Monday means the next one. A day and a weekday together may be two people: nothing is guessed.
+  if (day !== undefined && weekday === undefined) result.inDays = day;
+  else if (weekday !== undefined && !DAY_WORDS.test(text)) result.inDays = (weekday - new Date(indiaDay(now)).getUTCDay() + 6) % 7 + 1;
 
   const amounts = words.flatMap((word, i) => {
     const unit = UNITS.find(([pattern]) => pattern.test(word))?.[1];
@@ -99,6 +148,11 @@ export function understand(said: string, villages: Place[]): Spoken {
     // साढ़े तीन = 3.5, सवा दो = 2.25, पौने चार = 3.75
     const part = ({ साढे: 0.5, सवा: 0.25, पौने: -0.25 } as Record<string, number>)[words[i - 2] ?? ""];
     if (amount !== undefined && part !== undefined) amount += part;
+    // "दो दिन बाद" is a date and not a length.
+    if (unit === "day" && amount !== undefined && Number.isInteger(amount) && amount <= 60 && /^(बाद|later)$/.test(words[i + 1] ?? "")) {
+      if (day === undefined) result.inDays = amount;
+      return [];
+    }
     return amount !== undefined && amount > 0 && amount <= 500 ? [{ amount, unit }] : [];
   });
   if (amounts.length === 1) result.quantity = amounts[0]!;

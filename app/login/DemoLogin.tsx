@@ -1,18 +1,18 @@
 "use client";
-import { CalendarDays, ChartColumn, Tractor, type LucideIcon } from "lucide-react";
+import { CalendarDays, ChartColumn, Sprout, Tractor, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, call } from "@/lib/api-client";
-import { ROLES, type Role } from "@/shared/roles";
+import { DEMO_ROLES, type DemoRole } from "@/shared/schemas/auth";
 
-const ICONS: Record<Role, LucideIcon> = { owner: ChartColumn, staff: CalendarDays, operator: Tractor };
+const ICONS: Record<DemoRole, LucideIcon> = { owner: ChartColumn, staff: CalendarDays, operator: Tractor, farmer: Sprout };
 
 /** One tap opens the app as each kind of user. Shown only when DEMO_LOGIN=on. */
 export function DemoLogin() {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  async function open(role: Role) {
+  async function open(role: DemoRole) {
     setBusy(true);
     setProblem("");
     try {
@@ -31,8 +31,8 @@ export function DemoLogin() {
       >
         {t("auth.demo")}
       </h2>
-      <div className="grid grid-cols-3 gap-2.5">
-        {ROLES.map((role) => {
+      <div className="grid grid-cols-2 gap-2.5">
+        {DEMO_ROLES.map((role) => {
           const Icon = ICONS[role];
           return (
             <button key={role} type="button" className="inline-flex min-h-[3.25rem] items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-1 text-[0.9375rem] font-semibold hover:border-leaf hover:bg-brand-50 disabled:opacity-55" disabled={busy} onClick={() => void open(role)}>

@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
   House,
   CalendarDays,
+  CalendarPlus,
   ClipboardList,
   Users,
   UserRound,
@@ -18,6 +19,7 @@ import {
   Menu,
   X,
   LogOut,
+  Waypoints,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -32,14 +34,16 @@ import { LanguageToggle, quiet } from "./LanguageToggle";
 import { Logo } from "./Logo";
 
 const groups = {
-  overview: ["office", "business"],
-  plan: ["requests", "board", "replan", "review", "rain"],
+  overview: ["office", "business", "flow"],
+  plan: ["newBooking", "requests", "board", "replan", "review", "rain"],
   people: ["farmers", "groups", "khata", "messages"],
   fleet: ["tools", "machines", "rates"],
 };
 const icons: Record<string, LucideIcon> = {
   "menu.office": House,
   "menu.business": ChartColumn,
+  "menu.flow": Waypoints,
+  "menu.newBooking": CalendarPlus,
   "menu.requests": ClipboardList,
   "menu.board": CalendarDays,
   "menu.replan": CalendarSync,

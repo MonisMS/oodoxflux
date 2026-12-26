@@ -11,4 +11,6 @@ export const loginSchema = z.object({
 });
 
 /** The one-tap demo logins. */
-export const demoLoginSchema = z.object({ role: z.enum(ROLES) });
+export const DEMO_ROLES = [...ROLES, "farmer"] as const;
+export type DemoRole = (typeof DEMO_ROLES)[number];
+export const demoLoginSchema = z.object({ role: z.enum(DEMO_ROLES) });

@@ -14,5 +14,7 @@ export type OfficeToday = {
   messages: Count;
   /** Farmers in the queue for a machine. */
   waiting: Count;
+  /** From asking to getting a time, for the bookings approved in the last 7 days: the middle one. */
+  speed: Count & { seconds: number | null };
   jobs: { booked: number; working: number; done: number };
 };

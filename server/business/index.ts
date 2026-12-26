@@ -7,7 +7,7 @@ import type { BusinessReport, MachineMoney, Period } from "@/shared/schemas/busi
 // A deposit is never income. Costs of one machine are on that machine; pay and shared costs are on their own lines.
 
 /** From the first day of the period to today, on India days. A week starts on Monday. */
-async function range(db: Db, period: Period): Promise<{ from: string; to: string; season: string | null }> {
+export async function range(db: Db, period: Period): Promise<{ from: string; to: string; season: string | null }> {
   const to = indiaDay(new Date());
   if (period === "today") return { from: to, to, season: null };
   if (period === "week") {
