@@ -1,50 +1,16 @@
 "use client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError, call } from "@/lib/api-client";
+import { Field } from "@/components/Field";
+import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
+import { useAction } from "@/lib/use-action";
 import { rupees } from "@/shared/money";
 import { PAYMENT_METHODS } from "@/shared/schemas/billing";
 import { TOOL_KINDS, type Settlement, type StoreTool, type ToolBoard, type ToolKind, type ToolOut, type ToolWaiting } from "@/shared/schemas/tools";
 import { Day, Problem, useErrorText } from "../khata/parts";
-
-/** Runs one change, then reads the tools again. The form stays filled in when it fails. */
-function useAction() {
-  const { t } = useTranslation();
-  const errorText = useErrorText();
-  const queries = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
-  const [fields, setFields] = useState<Record<string, string>>({});
-  async function run<T>(work: () => Promise<T>, done?: (result: T) => void) {
-    setBusy(true);
-    setProblem("");
-    setFields({});
-    try {
-      const result = await work();
-      done?.(result);
-      await queries.invalidateQueries({ queryKey: ["tools"] });
-    } catch (error) {
-      setProblem(errorText(error));
-      if (error instanceof ApiError) setFields(error.fields);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { busy, problem, run, errorOf: (name: string) => (fields[name] ? t(fields[name]) : undefined) };
-}
-
-function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
-  return (
-    <label className="grid content-start gap-1.5 text-sm font-medium">
-      {label}
-      {children}
-      {error && <span className="text-danger">{error}</span>}
-    </label>
-  );
-}
 
 function PayFields({ label, method, setMethod, error }: { label: string; method: string; setMethod: (method: string) => void; error?: string }) {
   const { t } = useTranslation();
@@ -147,7 +113,7 @@ function OutList({ out, onSettled }: { out: ToolOut[]; onSettled: (name: string,
 
 function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) => void }) {
   const { t } = useTranslation();
-  const { busy, problem, run, errorOf } = useAction();
+  const { busy, problem, run, errorOf } = useAction("tools");
   const [condition, setCondition] = useState("good");
   const [damage, setDamage] = useState("");
   const [method, setMethod] = useState("cash");
@@ -251,7 +217,7 @@ function WaitingList({ board, today }: { board: ToolBoard; today: string }) {
 
 function HandOutForm({ row, store, deposit, done }: { row: ToolWaiting; store: StoreTool[]; deposit: string; done: () => void }) {
   const { t } = useTranslation();
-  const { busy, problem, run, errorOf } = useAction();
+  const { busy, problem, run, errorOf } = useAction("tools");
   const [method, setMethod] = useState("cash");
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -279,7 +245,7 @@ function HandOutForm({ row, store, deposit, done }: { row: ToolWaiting; store: S
 
 function AddFarmer({ serviceId, today }: { serviceId: number; today: string }) {
   const { t } = useTranslation();
-  const { busy, problem, run, errorOf } = useAction();
+  const { busy, problem, run, errorOf } = useAction("tools");
   const [message, setMessage] = useState<"" | "unknown" | "added">("");
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -322,7 +288,7 @@ function AddFarmer({ serviceId, today }: { serviceId: number; today: string }) {
 
 function Unbilled({ rows }: { rows: ToolBoard["unbilled"] }) {
   const { t } = useTranslation();
-  const { busy, problem, run } = useAction();
+  const { busy, problem, run } = useAction("tools");
   if (rows.length === 0) return null;
   return (
     <section className={`${ui.card} p-4 sm:p-6`}>
@@ -342,7 +308,7 @@ function Unbilled({ rows }: { rows: ToolBoard["unbilled"] }) {
 
 function Damaged({ store }: { store: StoreTool[] }) {
   const { t } = useTranslation();
-  const { busy, problem, run } = useAction();
+  const { busy, problem, run } = useAction("tools");
   const damaged = store.filter((tool) => tool.condition === "damaged");
   if (damaged.length === 0) return null;
   return (
