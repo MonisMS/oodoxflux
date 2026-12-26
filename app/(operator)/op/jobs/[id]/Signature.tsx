@@ -57,7 +57,7 @@ export function Signature({ onSigned }: { onSigned: (png: string | null) => void
   return (
     <div className="grid gap-1.5">
       <div className="flex min-h-11 items-center justify-between gap-3">
-        <span className="font-medium">{t("jobs.farmer.signature")}</span>
+        <span className="text-[1.0625rem] font-medium">{t("jobs.farmer.signature")}</span>
         {signed && <button type="button" className="min-h-11 px-2 font-semibold text-brand-700" onClick={clear}>{t("jobs.farmer.clearSign")}</button>}
       </div>
       <canvas ref={canvas} role="img" aria-label={t("jobs.farmer.signature")} className="h-36 w-full touch-none rounded-lg border border-line-strong bg-white"

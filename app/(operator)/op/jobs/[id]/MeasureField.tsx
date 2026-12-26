@@ -1,5 +1,5 @@
 "use client";
-import { Footprints } from "lucide-react";
+import { Footprints, Maximize } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { acresInside, distance, type Spot } from "@/lib/geo";
@@ -12,8 +12,11 @@ const STEP = 4;
 const OPEN_GAP = 30;
 const never = () => () => {};
 
-/** The operator walks once around the field with the phone, and GPS gives the acres. Needs no internet. */
-export function MeasureField({ onMeasured }: { onMeasured: (acres: string) => void }) {
+/**
+ * Fills in the acres. `whole` is the size of the field, for a job that is all done. Or the operator walks once around
+ * the part that is done with the phone, and GPS gives the acres. Needs no internet.
+ */
+export function MeasureField({ onMeasured, whole }: { onMeasured: (acres: string) => void; whole: number | null }) {
   const { t } = useTranslation();
   const able = useSyncExternalStore(never, () => "geolocation" in navigator, () => false);
   const [spots, setSpots] = useState<Spot[] | null>(null);
@@ -22,7 +25,10 @@ export function MeasureField({ onMeasured }: { onMeasured: (acres: string) => vo
   const [done, setDone] = useState("");
   const stop = useRef(() => {});
   useEffect(() => () => stop.current(), []);
-  if (!able) return null;
+  const all = whole !== null && whole > 0 && (
+    <button type="button" className={`${other} px-2!`} onClick={() => { setDone(""); setProblem(""); onMeasured(String(whole)); }}><Maximize aria-hidden className="size-5 shrink-0" /> {t("gps.whole", { acres: whole })}</button>
+  );
+  if (!able) return all || null;
 
   function start() {
     setProblem("");
@@ -70,7 +76,10 @@ export function MeasureField({ onMeasured }: { onMeasured: (acres: string) => vo
   if (spots === null)
     return (
       <div className="grid gap-2">
-        <button type="button" className={other} onClick={start}><Footprints aria-hidden className="size-5" /> {t("gps.start")}</button>
+        <div className="grid auto-cols-fr grid-flow-col gap-2">
+          {all}
+          <button type="button" className={`${other} px-2!`} onClick={start}><Footprints aria-hidden className="size-5 shrink-0" /> {t("gps.start")}</button>
+        </div>
         <p className="text-base text-muted">{t("gps.help")}</p>
         {done && <Note tone="good" role="status">{done}</Note>}
         <Problem text={problem} />

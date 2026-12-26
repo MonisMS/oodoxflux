@@ -811,7 +811,9 @@
         "Wet black soil",
         "Waited for the farmer",
         "Machine problem"
-      ]
+      ],
+      "ran": "{{hours}} hours of work",
+      "tooBig": "This is more than the field, which is {{acres}} acres. Check it."
     },
     "farmer": {
       "title": "Show this to the farmer",
@@ -1937,8 +1939,8 @@
     }
   },
   "gps": {
-    "start": "Measure by walking around the field",
-    "help": "Uses GPS and works without internet. The answer is approximate.",
+    "start": "Measure by walking",
+    "help": "Walking uses GPS and needs no internet. The answer is approximate.",
     "walk": "Walk once around the edge and come back to where you started.",
     "now": "{{acres}} acres",
     "finding": "Finding your place…",
@@ -1949,7 +1951,8 @@
     "done": "About {{acres}} acres by GPS. Check it, and change it if it looks wrong.",
     "tooSmall": "Too little was walked to measure. Walk all around the field.",
     "notClosed": "You are not back at the start yet. Walk all around the field and try again.",
-    "blocked": "Location is not allowed. Allow it in the browser, or type the acres."
+    "blocked": "Location is not allowed. Allow it in the browser, or type the acres.",
+    "whole": "Whole field, {{acres}} acres"
   },
   "excel": {
     "download": "Download for Excel",

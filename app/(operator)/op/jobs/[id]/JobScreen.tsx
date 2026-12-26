@@ -1,8 +1,8 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Camera, Check, Images, Phone } from "lucide-react";
+import { ArrowLeft, Camera, Check, Images } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Notice } from "@/components/kit";
 import { JobPhotos } from "@/components/JobPhotos";
@@ -11,7 +11,7 @@ import { loadJob, photoUrl, useOutbox } from "@/lib/offline/store";
 import { call } from "@/lib/api-client";
 import { useAction } from "@/lib/use-action";
 import { jobDisputeSchema, jobFinishSchema, jobFuelSchema, jobStartSchema, type Job, type JobDispute, type JobStage } from "@/shared/schemas/jobs";
-import { back, Choice, Field, JobFacts, next, Note, other, Panel, Problem, useProblemText } from "../../parts";
+import { back, CallOffice, Choice, Field, JobFacts, next, Note, other, Panel, Problem, Reach, useProblemText } from "../../parts";
 import { CashPanel } from "./CashPanel";
 import { StopJobForm, type StopTarget } from "./breakdown/StopJobForm";
 import { MeasureField } from "./MeasureField";
@@ -25,6 +25,8 @@ const values = (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault();
   return Object.fromEntries(new FormData(event.currentTarget));
 };
+/** The server takes no more than this for one job. */
+const MOST_PHOTOS = 10;
 const number = { inputMode: "decimal", type: "text" } as const;
 
 export function JobScreen({ id }: { id: number }) {
@@ -34,6 +36,14 @@ export function JobScreen({ id }: { id: number }) {
   const entries = useOutbox().entries.filter((entry) => entry.jobId === id);
   const job = query.data && project(query.data, entries, photoUrl);
   const [stopping, setStopping] = useState<StopTarget | null>(null);
+  // Each step replaces the one before it, so the screen moves to where the new one starts.
+  const step = useRef<HTMLDivElement>(null);
+  const stage = job?.stage;
+  const before = useRef(stage);
+  useEffect(() => {
+    if (before.current && stage && before.current !== stage) step.current?.scrollIntoView();
+    before.current = stage;
+  }, [stage]);
   if (stopping)
     return (
       <div className="mx-auto grid max-w-xl gap-3 lg:mx-0">
@@ -64,14 +74,12 @@ export function JobScreen({ id }: { id: number }) {
             <section className="grid gap-4">
               <JobFacts job={job} as="h1" />
               {job.note && <Notice tone="warn"><span className="text-[1.0625rem]"><strong className="font-semibold">{t("jobs.note")}</strong> <span className="whitespace-pre-line break-words">{job.note}</span></span></Notice>}
-              <a href={`tel:${job.farmerPhone}`} className={other}>
-                <Phone aria-hidden className="size-5" /> {t("jobs.call")}
-              </a>
+              <Reach job={job} />
               {job.stage === "scheduled" && <TellFarmer job={job} what="coming" />}
             </section>
             <Steps stage={job.stage} />
           </div>
-          <div className="grid max-w-3xl gap-6">
+          <div ref={step} className="grid max-w-3xl scroll-mt-4 gap-6">
             {job.stage === "scheduled" && <StartForm job={job} />}
             {(job.stage === "started" || (job.stage === "finished" && job.photos.length === 0)) && <Photos job={job} />}
             {job.stage === "started" && <FinishForm job={job} />}
@@ -136,7 +144,7 @@ function Photos({ job }: { job: Job }) {
       {job.photos.length === 0 && <p className="text-[1.0625rem] text-muted">{t("jobs.photo.help")}</p>}
       <JobPhotos photos={job.photos} />
       <Problem text={problem} />
-      {(["camera", "gallery"] as const).map((from) => (
+      {job.photos.length < MOST_PHOTOS && <div className={`grid gap-2 ${job.photos.length > 0 ? "grid-cols-2" : ""}`}>{(["camera", "gallery"] as const).map((from) => (
         <label key={from} className={`${from === "camera" && job.photos.length === 0 ? next : other} cursor-pointer has-disabled:opacity-60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600`}>
           {from === "camera" ? <Camera aria-hidden className="size-5" /> : <Images aria-hidden className="size-5" />} {t(busy ? "jobs.photo.saving" : from === "camera" ? "jobs.photo.add" : "jobs.photo.gallery")}
           <input name="choice"
@@ -152,7 +160,7 @@ function Photos({ job }: { job: Job }) {
             }}
           />
         </label>
-      ))}
+      ))}</div>}
     </Panel>
   );
 }
@@ -164,6 +172,10 @@ function FinishForm({ job }: { job: Job }) {
   const [engine, setEngine] = useState<"on" | "off" | null>(null);
   const [reason, setReason] = useState("");
   const [area, setArea] = useState("");
+  const [meter, setMeter] = useState("");
+  /** Meters have one decimal, so count in tenths. */
+  const hours = (Math.round(Number(meter) * 10) - Math.round(Number(job.hourMeterStart) * 10)) / 10;
+  const field = job.stop ? Math.round(job.stop.acres * 100) / 100 : null;
   const send = (event: FormEvent<HTMLFormElement>) => {
     const { hourMeterEnd, acres, stuckMinutes } = values(event);
     // Zero minutes would quietly drop the reason, so "yes" needs a number.
@@ -173,9 +185,11 @@ function FinishForm({ job }: { job: Job }) {
   return (
     <Panel title={t("jobs.finish.title")}>
       <form className="grid gap-6" noValidate onSubmit={send}>
-        <Field {...number} name="hourMeterEnd" label={t("jobs.finish.meter")} hint={t("jobs.finish.started", { meter: job.hourMeterStart })} error={errorOf("hourMeterEnd")} />
+        <Field {...number} name="hourMeterEnd" label={t("jobs.finish.meter")} value={meter} onChange={(event) => setMeter(event.target.value)}
+          hint={hours > 0 ? `${t("jobs.finish.started", { meter: job.hourMeterStart })} · ${t("jobs.finish.ran", { hours })}` : t("jobs.finish.started", { meter: job.hourMeterStart })} error={errorOf("hourMeterEnd")} />
         <Field {...number} name="acres" label={t("jobs.finish.acres")} value={area} onChange={(event) => setArea(event.target.value)} error={errorOf("acres")} />
-        <MeasureField onMeasured={setArea} />
+        {field !== null && Number(area) > field * 1.1 && <Note tone="warn" role="status">{t("jobs.finish.tooBig", { acres: field })}</Note>}
+        <MeasureField onMeasured={setArea} whole={field} />
         <Choice
           label={t("jobs.finish.stuck")} name="stuck" value={stuck} onChange={setStuck}
           options={[{ value: "no", label: t("jobs.finish.no") }, { value: "yes", label: t("jobs.finish.yes") }]}
@@ -265,7 +279,8 @@ function FarmerPanel({ job }: { job: Job }) {
       </dl>
       <JobPhotos photos={job.photos} />
       {job.stage === "agreed" && <Note tone="good">{t(job.agreedBy ? "review.byOffice" : "jobs.farmer.agreed", job.agreedBy ?? {})}</Note>}
-      {job.stage === "disputed" && <Note tone="bad">{t("jobs.farmer.disputed")}</Note>}
+      {job.stage === "disputed" && <><Note tone="bad">{t("jobs.farmer.disputed")}</Note><CallOffice /></>}
+      {job.stage !== "finished" && <Link href="/op" className={next}>{t("stop.back")}</Link>}
       {job.stage === "finished" && job.settled && <Note tone="warn">{t(job.settled.changed ? "review.toldChanged" : "review.toldKept", { reason: job.settled.reason })}</Note>}
       {job.stage === "finished" && job.photos.length > 0 && !wrong && (
         <>
@@ -346,6 +361,7 @@ function Fuel({ job }: { job: Job }) {
           <button type="submit" className={next} disabled={busy}>
             {t(busy ? "auth.wait" : "jobs.fuel.save")}
           </button>
+          <button type="button" className={other} disabled={busy} onClick={() => setOpen(false)}>{t("jobs.farmer.cancel")}</button>
         </form>
       )}
     </Panel>

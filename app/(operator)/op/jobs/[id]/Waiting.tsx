@@ -7,7 +7,7 @@ import type { Action, Entry } from "@/lib/offline/project";
 import { discard, removedWith, resend } from "@/lib/offline/store";
 import { fieldCashSchema } from "@/shared/schemas/billing";
 import { jobFinishSchema, jobFuelSchema, jobStartSchema, stopJobSchema } from "@/shared/schemas/jobs";
-import { Field, next, Note, other, Panel, Problem } from "../../parts";
+import { CallOffice, Field, next, Note, other, Panel, Problem } from "../../parts";
 
 /** The numbers an operator can put right when the office's checks refuse an entry. */
 const NUMBERS: Partial<Record<Action, { schema: z.ZodType; labels: Record<string, string> }>> = {
@@ -74,6 +74,7 @@ function Refused({ entry }: { entry: Entry }) {
         <button type="submit" className={next} disabled={busy}>{t(busy ? "auth.wait" : "offline.sendAgain")}</button>
       </form>}
       <p className="text-[1.0625rem] text-muted">{t("offline.callOffice")}</p>
+      <CallOffice />
       <button type="button" className={`${other} text-danger!`} disabled={busy} onClick={() => (sure ? void run(() => discard(entry)) : setSure(true))}>
         {sure ? t("offline.removeSure", { count: removedWith(entry).length }) : t("offline.remove")}
       </button>
