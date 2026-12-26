@@ -1,12 +1,11 @@
 "use client";
-import { ClipboardCheck, MessageCircleWarning } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useUrlTab } from "@/lib/useUrlTab";
+import { Empty, PageHeader, Tabs } from "@/components/kit";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
-import { ui } from "@/lib/ui";
 import type { ReviewRow, ReviewState } from "@/shared/schemas/review";
 import { useName } from "../board/parts";
 import { Problem, useErrorText } from "../khata/parts";
@@ -18,44 +17,61 @@ export function ReviewList() {
   const { t } = useTranslation();
   const name = useName();
   const errorText = useErrorText();
-  const [tab, setTab] = useState<ReviewState>("disputed");
+  const [tab, setTab] = useUrlTab("show", STATES, "disputed");
   const list = useQuery({ queryKey: ["khata", "review"], queryFn: () => call<ReviewRow[]>("/api/review"), refetchInterval: 10_000 });
   const of = (state: ReviewState) => (list.data ?? []).filter((job) => job.state === state);
+  const jobs = of(tab);
+  const toCheck = jobs.some((job) => job.state === "disputed" || job.acresWarning);
   return (
-    <div className="grid gap-4">
-      <header>
-        <h1 className="text-2xl font-bold">{t("menu.review")}</h1>
-        <p className="text-muted">{t("review.intro")}</p>
-      </header>
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t("menu.review")}>
-        {STATES.map((state) => (
-          <button key={state} type="button" aria-pressed={tab === state} onClick={() => setTab(state)} className={`min-h-12 rounded-xl border px-4 font-medium ${tab === state ? "border-brand-600 bg-brand-100" : "border-line bg-surface"}`}>
-            {t(`review.tab.${state}`)}{list.data && ` (${of(state).length})`}
-          </button>
-        ))}
-      </div>
-      {list.isPending && <p>{t("jobs.loading")}</p>}
+    <div className="grid gap-6">
+      <PageHeader title={t("menu.review")} note={t("review.intro")} />
+      <Tabs
+        label={t("menu.review")}
+        value={tab}
+        items={STATES.map((state) => ({ value: state, label: t(`review.tab.${state}`), count: list.data && of(state).length }))}
+        onSelect={setTab}
+      />
+      {list.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
       <Problem text={list.isError ? errorText(list.error) : undefined} />
-      {list.data && of(tab).length === 0 && <p className={`${ui.card} p-6`}>{t(`review.none.${tab}`)}</p>}
-      <ul className="grid gap-3 xl:grid-cols-2">
-        {of(tab).map((job) => (
-          <li key={job.id}>
-            <Link href={`/office/review/${job.id}`} className={`${ui.card} flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-brand-50`}>
-              <span className="grid gap-1">
-                <strong className="flex items-center gap-2 text-lg">{job.state==="disputed"?<MessageCircleWarning className="text-danger"/>:<ClipboardCheck className="text-brand-600"/>}{job.farmerName}</strong>
-                <span className="text-sm text-muted">
-                  {[name(job.villageName, job.villageNameHi), name(job.serviceName, job.serviceNameHi), job.fieldLabel, job.machineCode].filter(Boolean).join(", ")} · <When at={job.doneAt} />
-                </span>
-                {job.state === "disputed" && (
-                  <span className="text-sm font-medium text-danger">{t(`review.about.${job.about ?? "other"}`)}{job.note && `: ${job.note}`}</span>
+      {list.data && jobs.length === 0 && <Empty>{t(`review.none.${tab}`)}</Empty>}
+      {jobs.length > 0 && (
+        <table className="data">
+          <thead>
+            <tr>
+              <th>{t("home.farmer")}</th>
+              <th>{t("home.work")}</th>
+              <th>{t("jobs.machine")}</th>
+              <th>{t("review.done")}</th>
+              {toCheck && <th className="w-1/3">{t("review.problem")}</th>}
+              <th><span className="sr-only">{t("replan.action")}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {jobs.map((job) => (
+              <tr key={job.id} className="linked">
+                <td>
+                  <Link href={`/office/review/${job.id}`} className="whole font-medium">{job.farmerName}</Link>
+                  <span className="block text-sm text-muted">{name(job.villageName, job.villageNameHi)}</span>
+                </td>
+                <td>
+                  {name(job.serviceName, job.serviceNameHi)}
+                  {job.fieldLabel && <><span className="md:hidden">, </span><span className="text-sm text-muted md:block">{job.fieldLabel}</span></>}
+                  <span className="block md:hidden">{job.machineCode} · <When at={job.doneAt} /></span>
+                </td>
+                <td className="wide-only whitespace-nowrap">{job.machineCode}</td>
+                <td className="wide-only whitespace-nowrap"><When at={job.doneAt} /></td>
+                {toCheck && (
+                  <td className="text-sm">
+                    {job.state === "disputed" && <span className="block text-danger">{t(`review.about.${job.about ?? "other"}`)}{job.note && `: ${job.note}`}</span>}
+                    {job.acresWarning && <span className="block text-gold-700">{t("khata.jobs.acres", { done: job.acresDone, booked: job.acresBooked })}</span>}
+                  </td>
                 )}
-                {job.acresWarning && <span className="text-sm font-medium text-gold-700">{t("khata.jobs.acres", { done: job.acresDone, booked: job.acresBooked })}</span>}
-              </span>
-              <span className={ui.secondary}>{t(job.state === "disputed" ? "review.settle" : "review.open")}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+                <td className="num end whitespace-nowrap text-sm font-semibold"><span className="text-brand-700">{t(job.state === "disputed" ? "review.settle" : "review.open")}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

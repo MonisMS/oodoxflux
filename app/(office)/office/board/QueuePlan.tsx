@@ -1,17 +1,21 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
+import { Notice, Section } from "@/components/kit";
 import { ui } from "@/lib/ui";
 import { indiaDay } from "@/shared/dates";
 import type { PlanRow, QueuePlan as Plan } from "@/shared/schemas/plan";
 import { Day, Problem, useErrorText } from "../khata/parts";
 import { useName } from "./parts";
 
-/** One tap gives everyone in the queue a time, in the order they asked. Nothing is saved until staff accept it. */
-export function QueuePlan({ onSaved }: { onSaved: (day: string) => void }) {
+/** Both buttons fit on one line of a phone. */
+const NARROW = "max-sm:px-2.5! max-sm:text-[0.8125rem]!";
+
+/** One tap gives everyone in the queue a time, in the order they asked. Nothing is saved until staff accept it. The plan takes the place of the list (children). */
+export function QueuePlan({ onSaved, children }: { onSaved: (day: string) => void; children: ReactNode }) {
   const { t } = useTranslation();
   const errorText = useErrorText();
   const queries = useQueryClient();
@@ -56,87 +60,109 @@ export function QueuePlan({ onSaved }: { onSaved: (day: string) => void }) {
   const without = plan?.rows.filter((row) => !row.job) ?? [];
   if (!plan)
     return (
-      <div className="grid gap-3">
-        {saved && (
-          <p role="status" className="flex flex-wrap items-center gap-3 rounded-xl bg-brand-50 p-3 font-medium">
-            {t("plan.saved", { count: saved.booked })}
-            <button type="button" className={ui.secondary} onClick={() => onSaved(saved.firstDay)}>{t("board.queue.see")}</button>
-          </p>
-        )}
-        <div className={`${ui.card} flex flex-wrap items-center justify-between gap-3 border-brand-600 p-4`}>
-          <div className="min-w-60 flex-1">
-            <p className="font-bold">{t("plan.title")}</p>
-            <p className="text-sm text-muted">{t("plan.help")}</p>
+      <div className="grid gap-8">
+        <div className="grid gap-3">
+          {saved && (
+            <Notice tone="good" role="status">
+              {t("plan.saved", { count: saved.booked })}
+              <button type="button" className="min-h-8 font-semibold underline underline-offset-2 pointer-coarse:min-h-11" onClick={() => onSaved(saved.firstDay)}>{t("board.queue.see")}</button>
+            </Notice>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <div className="max-w-2xl flex-[1_1_18rem]">
+              <h2>{t("plan.title")}</h2>
+              <p className="mt-0.5 text-sm text-muted">{t("plan.help")}</p>
+            </div>
+            <button type="button" className={ui.primary} disabled={busy !== null} onClick={() => void preview([])}>{t(busy ? "plan.working" : "plan.start")}</button>
           </div>
-          <button type="button" className={ui.primary} disabled={busy !== null} onClick={() => void preview([])}>{t(busy ? "plan.working" : "plan.start")}</button>
+          <Problem text={problem} />
         </div>
-        <Problem text={problem} />
+        {children}
       </div>
     );
   return (
-    <section className={`${ui.card} grid gap-4 border-brand-600 p-4 sm:p-6 ${busy === "plan" ? "opacity-60" : ""}`} aria-busy={busy !== null}>
-      <header>
-        <h2 className="text-lg font-bold">{t("plan.preview")}</h2>
-        <p className="text-sm text-muted">{t("plan.previewHelp")}</p>
-        <p className="mt-2 font-medium">{t("plan.count", { booked: booked.length, waiting: without.length })}</p>
-      </header>
-      <Problem text={problem} />
-      {booked.length > 0 && (
-        <ul className="divide-y divide-line rounded-xl border border-line">
-          {booked.map((row) => <Planned key={row.bookingId} row={row} busy={busy !== null} onSkip={() => void preview([...skip, row.bookingId])} />)}
-        </ul>
-      )}
+    <div className={`grid gap-8 ${busy === "plan" ? "opacity-60" : ""}`} aria-busy={busy !== null}>
+      <Section title={t("plan.preview")} note={<>{t("plan.count", { booked: booked.length, waiting: without.length })} {t("plan.previewHelp")}</>}>
+        {booked.length > 0 && (
+          <table className="data">
+            <thead>
+              <tr>
+                <th>{t("home.farmer")}</th>
+                <th>{t("board.work")}</th>
+                <th>{t("board.starts")}</th>
+                <th>{t("board.with")}</th>
+                <th><span className="sr-only">{t("replan.action")}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {booked.map((row) => <Planned key={row.bookingId} row={row} busy={busy !== null} onSkip={() => void preview([...skip, row.bookingId])} />)}
+            </tbody>
+          </table>
+        )}
+      </Section>
       {without.length > 0 && (
-        <div>
-          <h3 className="font-semibold">{t("plan.keep")}</h3>
-          <ul className="mt-2 divide-y divide-line rounded-xl border border-line">
+        <Section title={t("plan.keep")}>
+          <ul className="divide-y divide-line border-y border-line">
             {without.map((row) => (
-              <li key={row.bookingId} className="flex flex-wrap items-center justify-between gap-2 p-3">
+              <li key={row.bookingId} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3">
                 <Who row={row} />
-                <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-gold-700">
+                <span className="flex flex-wrap items-center gap-2 text-sm text-gold-700">
                   {t(`plan.why.${row.why}`, { mm: row.rainMm, needed: plan.rainNeeded, days: plan.daysAhead })}
-                  {row.why === "SKIPPED" && <button type="button" className={ui.secondary} disabled={busy !== null} onClick={() => void preview(skip.filter((id) => id !== row.bookingId))}>{t("plan.putBack")}</button>}
+                  {row.why === "SKIPPED" && <button type="button" className={ui.ghost} disabled={busy !== null} onClick={() => void preview(skip.filter((id) => id !== row.bookingId))}>{t("plan.putBack")}</button>}
                 </span>
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
       )}
-      <div className="flex flex-wrap gap-2">
-        {booked.length > 0 && <button type="button" className={ui.primary} disabled={busy !== null} onClick={() => void accept()}>{busy === "save" ? t("auth.wait") : t("plan.accept", { count: booked.length })}</button>}
-        <button type="button" className={`${ui.secondary} min-h-12`} disabled={busy !== null} onClick={() => { setPlan(null); setSkip([]); setProblem(""); }}>{t("plan.close")}</button>
+      {/* Stays in sight under a long plan; on phones above the bottom menu. */}
+      <div className="sticky bottom-0 z-10 grid gap-3 border-t border-line bg-surface py-3 max-lg:bottom-[calc(3.75rem+env(safe-area-inset-bottom))]">
+        <Problem text={problem} />
+        <div className="flex flex-wrap gap-2">
+          {booked.length > 0 && <button type="button" className={`${ui.primary} ${NARROW}`} disabled={busy !== null} onClick={() => void accept()}>{busy === "save" ? t("auth.wait") : t("plan.accept", { count: booked.length })}</button>}
+          <button type="button" className={`${ui.secondary} ${NARROW}`} disabled={busy !== null} onClick={() => { setPlan(null); setSkip([]); setProblem(""); }}>{t("plan.close")}</button>
+        </div>
       </div>
-    </section>
+    </div>
   );
 }
 
-function Who({ row }: { row: PlanRow }) {
+function Who({ row, service = true }: { row: PlanRow; service?: boolean }) {
   const { t } = useTranslation();
   const name = useName();
   return (
-    <span>
-      <span className="font-semibold">{row.farmerName}</span>
-      <span className="block text-sm text-muted">{name(row.serviceName, row.serviceNameHi)}, {t("plan.place", { n: row.position })} · {name(row.villageName, row.villageNameHi)} · {t("board.queue.wants")} <Day day={row.preferredDate} /></span>
+    <span className="block">
+      <span className="block font-medium">{row.farmerName}</span>
+      <span className="block text-sm text-muted">
+        {service && `${name(row.serviceName, row.serviceNameHi)}, `}{t("plan.place", { n: row.position })} · {name(row.villageName, row.villageNameHi)}
+        {service && <> · {t("board.queue.wants")} <Day day={row.preferredDate} /></>}
+      </span>
     </span>
   );
 }
 
 function Planned({ row, busy, onSkip }: { row: PlanRow; busy: boolean; onSkip: () => void }) {
   const { t } = useTranslation();
+  const name = useName();
   const job = row.job!;
   const late = Math.round((Date.parse(indiaDay(new Date(job.startsAt))) - Date.parse(row.preferredDate)) / 86_400_000);
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 p-3">
-      <Who row={row} />
-      <span className="flex flex-1 flex-wrap items-center justify-end gap-3 text-right">
-        <span>
-          <strong className="block"><When at={job.startsAt} /> · {t("board.slot.hoursValue", { n: row.hours })}</strong>
-          <span className="block text-sm">{[job.machines.join(" + "), job.operator].filter(Boolean).join(", ")}</span>
-          <span className="block text-sm text-muted">{t("plan.first", { n: job.travelMinutes })}{late > 0 && <span className="text-gold-700"> {t("plan.late", { count: late })}</span>}</span>
-          {row.fullHours && <span className="block text-sm font-medium text-gold-700">{t("plan.long", { need: row.fullHours, hours: row.hours })}</span>}
-        </span>
-        <button type="button" className={ui.secondary} disabled={busy} onClick={onSkip}>{t("plan.skip")}</button>
-      </span>
-    </li>
+    <tr>
+      <td><Who row={row} service={false} /></td>
+      <td>
+        <span className="block md:text-ink">{name(row.serviceName, row.serviceNameHi)}</span>
+        <span className="block text-sm text-muted">{t("board.queue.wants")} <Day day={row.preferredDate} /></span>
+      </td>
+      <td>
+        <span className="block font-medium text-ink"><When at={job.startsAt} /> · {t("board.slot.hoursValue", { n: row.hours })}</span>
+        <span className="block text-sm text-muted">{t("plan.first", { n: job.travelMinutes })}{late > 0 && <span className="text-gold-700"> {t("plan.late", { count: late })}</span>}</span>
+        {row.fullHours && <span className="block text-sm font-medium text-gold-700">{t("plan.long", { need: row.fullHours, hours: row.hours })}</span>}
+      </td>
+      <td>
+        <span className="block whitespace-nowrap text-ink">{job.machines.join(" + ")}</span>
+        <span className="block text-sm text-muted">{job.operator}</span>
+      </td>
+      <td className="num end"><button type="button" className={ui.quiet} disabled={busy} onClick={onSkip}>{t("plan.skip")}</button></td>
+    </tr>
   );
 }

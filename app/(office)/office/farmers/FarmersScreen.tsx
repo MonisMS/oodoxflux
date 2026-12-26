@@ -1,9 +1,10 @@
 "use client";
-import { Search, SlidersHorizontal, UserRound } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { Empty, Face, PageHeader, Segments, Sheet } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import type {
@@ -116,50 +117,54 @@ export function FarmersScreen({
     }
   }
 
+  const problem = error && (
+    <p role="alert" className="rounded-lg bg-danger-50 p-3 text-sm text-danger">
+      {error}
+    </p>
+  );
+  const go = (next: number) => {
+    setPage(next);
+    void refresh(q, villageFilter, sort, next);
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">{t("menu.farmers")}</h1>
-          <p className="text-sm text-muted">{t("farmers.count", { count: total })}</p>
-        </div>
-        <button
-          type="button"
-          className={ui.primary}
-          onClick={() => {
-            setError("");
-            setFields({});
-            setShowAdd((open) => !open);
-          }}
-        >
-          {showAdd ? t("farmers.cancel") : t("farmers.add")}
-        </button>
-      </div>
+    <div className="grid gap-6">
+      <PageHeader
+        title={t("menu.farmers")}
+        note={t("farmers.count", { count: total })}
+        actions={
+          <button
+            type="button"
+            className={ui.primary}
+            onClick={() => {
+              setError("");
+              setFields({});
+              setShowAdd(true);
+            }}
+          >
+            <Plus size={17} aria-hidden /> {t("farmers.add")}
+          </button>
+        }
+      />
 
-      {error && (
-        <p role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
-
-      {showAdd && (
-        <form onSubmit={handleAdd} className={`${ui.card} space-y-4 p-5`} noValidate>
-          <h2 className="text-lg font-semibold">{t("farmers.addTitle")}</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
+      <Sheet title={t("farmers.addTitle")} open={showAdd} onClose={() => setShowAdd(false)}>
+        <form onSubmit={handleAdd} className="grid gap-5" noValidate>
+          {problem}
+          <div className="grid gap-4">
             <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("farmers.name")}</span>
-              <input
+              <span className="mb-1.5 block">{t("farmers.name")}</span>
+              <input name="fullName" autoComplete="off"
                 type="text"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 aria-invalid={Boolean(fields.fullName)}
                 className={ui.input}
               />
-              {fields.fullName && <span className="mt-1 block text-xs text-danger">{t(fields.fullName)}</span>}
+              {fields.fullName && <span className="mt-1 block text-danger">{t(fields.fullName)}</span>}
             </label>
             <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("auth.phone")}</span>
-              <input
+              <span className="mb-1.5 block">{t("auth.phone")}</span>
+              <input name="phone" autoComplete="off"
                 type="tel"
                 inputMode="numeric"
                 maxLength={10}
@@ -169,10 +174,10 @@ export function FarmersScreen({
                 aria-invalid={Boolean(fields.phone)}
                 className={ui.input}
               />
-              {fields.phone && <span className="mt-1 block text-xs text-danger">{t(fields.phone)}</span>}
+              {fields.phone && <span className="mt-1 block text-danger">{t(fields.phone)}</span>}
             </label>
             <div className="text-sm font-medium">
-              <label htmlFor="new-farmer-village" className="mb-1 block">
+              <label htmlFor="new-farmer-village" className="mb-1.5 block">
                 {t("farmers.village")}
               </label>
               <VillagePicker
@@ -182,11 +187,11 @@ export function FarmersScreen({
                 onChange={setVillageId}
                 invalid={Boolean(fields.villageId)}
               />
-              {fields.villageId && <span className="mt-1 block text-xs text-danger">{t(fields.villageId)}</span>}
+              {fields.villageId && <span className="mt-1 block text-danger">{t(fields.villageId)}</span>}
             </div>
             <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("farmers.groupOptional")}</span>
-              <select
+              <span className="mb-1.5 block">{t("farmers.groupOptional")}</span>
+              <select name="farmerGroupId"
                 value={farmerGroupId === "" ? "" : String(farmerGroupId)}
                 onChange={(e) => setFarmerGroupId(e.target.value ? Number(e.target.value) : "")}
                 className={ui.input}
@@ -199,24 +204,17 @@ export function FarmersScreen({
                 ))}
               </select>
             </label>
-            <fieldset className="text-sm font-medium">
-              <legend className="mb-1 block">{t("farmers.language")}</legend>
-              <div className="flex gap-2">
-                {(["hi", "en"] as const).map((lang) => (
-                  <button
-                    key={lang}
-                    type="button"
-                    aria-pressed={preferredLanguage === lang}
-                    onClick={() => setPreferredLanguage(lang)}
-                    className={preferredLanguage === lang ? ui.primary : `${ui.secondary} min-h-12`}
-                  >
-                    {lang === "hi" ? "हिंदी" : "English"}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
+            <div className="text-sm font-medium">
+              <span className="mb-1.5 block">{t("farmers.language")}</span>
+              <Segments
+                label={t("farmers.language")}
+                value={preferredLanguage}
+                items={[{ value: "hi", label: "हिंदी" }, { value: "en", label: "English" }]}
+                onSelect={setPreferredLanguage}
+              />
+            </div>
           </div>
-          <div className="flex gap-3">
+          <div className="flex gap-2 border-t border-line pt-5">
             <button type="submit" disabled={saving} className={ui.primary}>
               {saving ? t("auth.wait") : t("farmers.save")}
             </button>
@@ -225,41 +223,40 @@ export function FarmersScreen({
             </button>
           </div>
         </form>
-      )}
+      </Sheet>
+      {!showAdd && problem}
 
-      <form onSubmit={handleSearch} className={`${ui.card} grid grid-cols-[1fr_auto] gap-2 p-4`}>
-        <label className="block text-sm font-medium">
-          <span className="mb-1 block">{t("farmers.search")}</span>
-          <input
-            type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t("farmers.searchHint")}
-            className={ui.input}
-          />
-        </label>
-        <details className="col-span-full">
-          <summary className="flex min-h-11 items-center gap-2 font-semibold text-brand-700"><SlidersHorizontal size={18}/>{t("farmers.village")} · {t("farmers.sort")}</summary>
-          <div className="grid gap-3 sm:grid-cols-2">
-        <div className="text-sm font-medium">
-          <label htmlFor="filter-village" className="mb-1 block">
-            {t("farmers.village")}
-          </label>
-          <VillagePicker
-            id="filter-village"
-            villages={villages}
-            value={villageFilter}
-            onChange={(next) => {
-              setVillageFilter(next);
-              setPage(1);
-              void refresh(q, next, sort, 1);
-            }}
-            allowAll
-          />
-        </div>
-        <label className="block text-sm font-medium">
-          <span className="mb-1 block">{t("farmers.sort")}</span>
-          <select
+      <div>
+        <form role="search" onSubmit={handleSearch} className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="relative min-w-56 flex-1 max-sm:basis-[60%] sm:max-w-sm">
+            <Search size={17} aria-hidden className="pointer-events-none absolute inset-y-0 left-3 my-auto text-muted" />
+            <input name="q" autoComplete="off"
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t("farmers.searchHint")}
+              aria-label={t("farmers.search")}
+              className={`${ui.input} pl-9`}
+            />
+          </div>
+          <button type="submit" disabled={loading} className={ui.secondary}>
+            {loading ? t("auth.wait") : t("farmers.find")}
+          </button>
+          <div className="w-44 max-sm:flex-1 max-sm:min-w-[40%] sm:ml-auto">
+            <VillagePicker
+              label={t("farmers.village")}
+              villages={villages}
+              value={villageFilter}
+              onChange={(next) => {
+                setVillageFilter(next);
+                setPage(1);
+                void refresh(q, next, sort, 1);
+              }}
+              allowAll
+            />
+          </div>
+          <select name="sort"
+            aria-label={t("farmers.sort")}
             value={sort}
             onChange={(e) => {
               const next = e.target.value as "name" | "newest";
@@ -267,78 +264,64 @@ export function FarmersScreen({
               setPage(1);
               void refresh(q, villageFilter, next, 1);
             }}
-            className={ui.input}
+            className={`${ui.input} w-32! max-sm:flex-1 max-sm:min-w-[40%]`}
           >
             <option value="name">{t("farmers.sortName")}</option>
             <option value="newest">{t("farmers.sortNewest")}</option>
           </select>
-        </label>
+        </form>
+
+        {items.length === 0 ? (
+          <Empty>{t("farmers.none")}</Empty>
+        ) : (
+          <table className="data">
+            <thead>
+              <tr>
+                <th>{t("farmers.name")}</th>
+                <th>{t("auth.phone")}</th>
+                <th>{t("farmers.village")}</th>
+                <th>{t("menu.groups")}</th>
+                <th className="num">{t("farmers.fields")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((farmer) => (
+                <tr key={farmer.id} className="linked">
+                  <td>
+                    <span className="flex items-center gap-3"><Face name={farmer.fullName} /><span>
+                    <Link href={`/office/farmers/${farmer.id}`} className="whole font-medium">
+                      {farmer.fullName}
+                    </Link>
+                    <span className="block text-sm text-muted md:hidden">{farmer.phone} · {villageLabel({ name: farmer.villageName, nameHi: farmer.villageNameHi }, i18n.language)}</span>
+                    </span></span>
+                  </td>
+                  <td className="wide-only">{farmer.phone}</td>
+                  <td className="wide-only">{villageLabel({ name: farmer.villageName, nameHi: farmer.villageNameHi }, i18n.language)}</td>
+                  <td className="text-muted">{farmer.groupName}</td>
+                  <td className="num end">
+                    <span className="max-md:hidden">{farmer.fieldCount}</span>
+                    <span className="text-sm text-muted md:hidden">{t("farmers.fieldCount", { count: farmer.fieldCount })}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        {total > PAGE_SIZE && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-sm text-muted">{t("farmers.pageOf", { page, totalPages })}</span>
+            <div className="flex gap-2">
+              <button type="button" className={ui.secondary} disabled={loading || page <= 1} onClick={() => go(Math.max(1, page - 1))}>
+                {t("farmers.prevPage")}
+              </button>
+              <button type="button" className={ui.secondary} disabled={loading || page >= totalPages} onClick={() => go(Math.min(totalPages, page + 1))}>
+                {t("farmers.nextPage")}
+              </button>
+            </div>
           </div>
-        </details>
-        <button type="submit" disabled={loading} className={`${ui.primary} col-start-2 row-start-1 min-h-12 self-end px-3!`}>
-          <Search size={17}/>
-          {loading ? t("auth.wait") : t("farmers.find")}
-        </button>
-      </form>
-
-      {items.length === 0 ? (
-        <p className={`${ui.card} p-6 text-center text-muted`}>{t("farmers.none")}</p>
-      ) : (
-        <ul className="grid gap-3 xl:grid-cols-2">
-          {items.map((farmer) => (
-            <li key={farmer.id}>
-              <Link
-                href={`/office/farmers/${farmer.id}`}
-                className={`${ui.card} flex flex-wrap items-center justify-between gap-3 p-4 hover:border-brand-600 hover:bg-brand-50/40`}
-              >
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-700"><UserRound size={20}/></span>
-                <div className="min-w-32 flex-1">
-                  <p className="text-lg font-semibold text-ink">{farmer.fullName}</p>
-                  <p className="text-sm text-muted">
-                    {farmer.phone} · {villageLabel({ name: farmer.villageName, nameHi: farmer.villageNameHi }, i18n.language)}
-                    {farmer.groupName ? ` · ${farmer.groupName}` : ""}
-                  </p>
-                </div>
-                <span className="rounded-full bg-brand-50 px-3 py-1 text-sm font-medium text-brand-800">
-                  {t("farmers.fieldCount", { count: farmer.fieldCount })}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {total > PAGE_SIZE && (
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <button
-            type="button"
-            className={ui.secondary}
-            disabled={loading || page <= 1}
-            onClick={() => {
-              const next = Math.max(1, page - 1);
-              setPage(next);
-              void refresh(q, villageFilter, sort, next);
-            }}
-          >
-            {t("farmers.prevPage")}
-          </button>
-          <span className="text-sm font-medium text-muted">
-            {t("farmers.pageOf", { page, totalPages })}
-          </span>
-          <button
-            type="button"
-            className={ui.secondary}
-            disabled={loading || page >= totalPages}
-            onClick={() => {
-              const next = Math.min(totalPages, page + 1);
-              setPage(next);
-              void refresh(q, villageFilter, sort, next);
-            }}
-          >
-            {t("farmers.nextPage")}
-          </button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

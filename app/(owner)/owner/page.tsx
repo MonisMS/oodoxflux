@@ -12,9 +12,8 @@ export default async function BusinessPage({ searchParams }: PageProps<"/owner">
   await requirePage(["owner"]);
   const [report, diesel] = await Promise.all([businessReport(getDb(), periodSchema.parse((await searchParams).period)), dieselCheck(getDb())]);
   return (
-    <div className="grid grid-cols-1 gap-5">
-      <BusinessView report={report} path="/owner" />
-      <ExcelButton href={`/api/business/export?period=${report.period}`} />
+    <div className="grid grid-cols-1 gap-10">
+      <BusinessView report={report} path="/owner" actions={<ExcelButton href={`/api/business/export?period=${report.period}`} />} />
       <DieselPanel check={diesel} />
       <SharePanel />
     </div>

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { CalendarDate } from "@/components/CalendarDate";
+import { Notice } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { formatAcres } from "@/shared/format";
@@ -48,17 +49,17 @@ export function AskForMachine({ token, options }: { token: string; options: AskO
   const wrong = (field: string) => fields[field] && <span className="mt-1 block text-sm text-danger">{fields[field]}</span>;
   return (
     <section className="space-y-3">
-      {sent && !open && <p role="status" className="rounded-xl bg-brand-50 p-3 font-medium text-brand-800">{t("ask.sent")}</p>}
+      {sent && !open && <Notice tone="good" role="status">{t("ask.sent")}</Notice>}
       {options.open.length > 0 && (
-        <div className={`${ui.card} p-4`}>
-          <h2 className="font-bold">{t("ask.openTitle")}</h2>
-          <ul className="mt-1 text-sm text-muted">{options.open.map((item) => <li key={item.id}>{name(item)}, <CalendarDate day={item.day} /></li>)}</ul>
+        <div>
+          <p className="text-muted">{t("ask.openTitle")}</p>
+          <ul className="mt-1 font-medium">{options.open.map((item) => <li key={item.id}>{name(item)}, <CalendarDate day={item.day} /></li>)}</ul>
         </div>
       )}
-      {!open && <button type="button" className={`live-only ${ui.primary} min-h-14 w-full text-lg`} onClick={() => { setOpen(true); setSent(false); }}><Plus aria-hidden className="size-5" /> {t("ask.button")}</button>}
+      {!open && <button type="button" className={`live-only ${ui.secondary} w-full min-h-13! text-[1.0625rem]!`} onClick={() => { setOpen(true); setSent(false); }}><Plus aria-hidden size={18} /> {t("ask.button")}</button>}
       {open && (
-        <form onSubmit={send} noValidate className={`${ui.card} space-y-4 p-4`}>
-          <h2 className="text-xl font-bold">{t("ask.button")}</h2>
+        <form onSubmit={send} noValidate className={`${ui.card} space-y-4 p-4 sm:p-5`}>
+          <h2>{t("ask.button")}</h2>
           <label className="block font-medium">{t("ask.service")}
             <select name="serviceId" className={`${ui.input} mt-1`} value={serviceId} onChange={(event) => setServiceId(event.target.value)} aria-invalid={Boolean(fields.serviceId)}>
               <option value="">{t("ask.choose")}</option>
@@ -102,10 +103,10 @@ export function AskForMachine({ token, options }: { token: string; options: AskO
             <input name="note" maxLength={200} autoComplete="off" className={`${ui.input} mt-1`} />
           </label>
           <p className="text-sm text-muted">{t("ask.help")}</p>
-          {problem && <p role="alert" className="rounded-xl bg-danger-50 p-3 text-danger">{problem}</p>}
+          {problem && <Notice tone="bad" role="alert">{problem}</Notice>}
           <div className="grid gap-2 sm:grid-cols-2">
-            <button type="submit" className={`${ui.primary} min-h-14 text-lg`} disabled={busy}>{t(busy ? "auth.wait" : "ask.send")}</button>
-            <button type="button" className={`${ui.secondary} min-h-14`} disabled={busy} onClick={() => { setOpen(false); setServiceId(""); setFields({}); setProblem(""); }}>{t("ask.cancel")}</button>
+            <button type="submit" className={`${ui.primary} min-h-13! text-[1.0625rem]!`} disabled={busy}>{t(busy ? "auth.wait" : "ask.send")}</button>
+            <button type="button" className={`${ui.secondary} min-h-13! text-[1.0625rem]!`} disabled={busy} onClick={() => { setOpen(false); setServiceId(""); setFields({}); setProblem(""); }}>{t("ask.cancel")}</button>
           </div>
         </form>
       )}

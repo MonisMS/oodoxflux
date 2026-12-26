@@ -12,7 +12,7 @@ const never = () => () => {};
 const canRecord = () => typeof MediaRecorder !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
 
 /** Records with the microphone and hands over a sound file. Not shown where the browser cannot record. */
-export function VoiceRecorder({ label, disabled, onRecorded }: { label: string; disabled?: boolean; onRecorded: (file: File) => void }) {
+export function VoiceRecorder({ label, look = ui.secondary, disabled, onRecorded }: { label: string; look?: string; disabled?: boolean; onRecorded: (file: File) => void }) {
   const { t } = useTranslation();
   const able = useSyncExternalStore(never, canRecord, () => false);
   const [seconds, setSeconds] = useState<number | null>(null);
@@ -74,7 +74,7 @@ export function VoiceRecorder({ label, disabled, onRecorded }: { label: string; 
           <Square aria-hidden className="size-4 fill-current" /> {t("record.stop")} {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
         </button>
       ) : (
-        <button type="button" className={ui.secondary} disabled={disabled} onClick={() => void record()}><Mic aria-hidden className="size-5" /> {label}</button>
+        <button type="button" className={look} disabled={disabled} onClick={() => void record()}><Mic aria-hidden className="size-5" /> {label}</button>
       )}
       {problem && <span role="alert" className="text-sm text-danger">{problem}</span>}
     </span>

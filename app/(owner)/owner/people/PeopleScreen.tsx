@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Problem, useErrorText } from "@/app/(office)/office/khata/parts";
 import { Field } from "@/components/Field";
+import { PageHeader, Sheet } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
@@ -22,17 +23,12 @@ export function PeopleScreen() {
   const [adding, setAdding] = useState(false);
   return (
     <div className="grid grid-cols-1 gap-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">{t("menu.people")}</h1>
-          <p className="mt-1 text-muted">{t("people.intro")}</p>
-        </div>
-        <button type="button" className={ui.primary} aria-expanded={adding} onClick={() => setAdding(!adding)}>{t("people.add")}</button>
-      </header>
-      {adding && <AddPerson close={() => setAdding(false)} />}
+      <PageHeader title={t("menu.people")} note={t("people.intro")}
+        actions={<button type="button" className={ui.primary} onClick={() => setAdding(true)}>{t("people.add")}</button>} />
+      <Sheet title={t("people.add")} open={adding} onClose={() => setAdding(false)}><AddPerson close={() => setAdding(false)} /></Sheet>
       <Problem text={people.isError ? errorText(people.error) : undefined} />
       {people.isPending && <p>{t("jobs.loading")}</p>}
-      {people.data && <ul className={`${ui.card} divide-y divide-line px-4`}>{people.data.map((person) => <PersonLine key={person.id} person={person} />)}</ul>}
+      {people.data && <ul className={"divide-y divide-line border-y border-line"}>{people.data.map((person) => <PersonLine key={person.id} person={person} />)}</ul>}
     </div>
   );
 }
@@ -47,7 +43,7 @@ function AddPerson({ close }: { close: () => void }) {
     void run(() => call("/api/people", { body }), close);
   }
   return (
-    <form className={`${ui.card} grid gap-4 p-4 sm:grid-cols-2`} noValidate onSubmit={send}>
+    <form className="grid gap-4" noValidate onSubmit={send}>
       <Field label={t("people.name")} error={errorOf("fullName")}><input name="fullName" className={ui.input} maxLength={100} /></Field>
       <Field label={t("auth.phone")} error={errorOf("phone")}><input name="phone" type="tel" inputMode="numeric" maxLength={10} className={ui.input} /></Field>
       <Field label={t("people.role")} error={errorOf("role")}>
@@ -57,7 +53,7 @@ function AddPerson({ close }: { close: () => void }) {
       </Field>
       {role === "operator" && <Field label={t("people.wage")} error={errorOf("wage")}><input name="wage" inputMode="decimal" className={ui.input} /></Field>}
       <Field label={t("people.pin")} error={errorOf("pin")}><input name="pin" {...pinInput} /></Field>
-      <div className="grid gap-3 sm:col-span-2">
+      <div className="grid gap-3">
         <Problem text={problem} />
         <div className="flex flex-wrap gap-2">
           <button type="submit" className={ui.primary} disabled={busy}>{t(busy ? "auth.wait" : "people.save")}</button>
@@ -96,7 +92,7 @@ function PersonLine({ person }: { person: Person }) {
         <span className="flex flex-wrap gap-2">
           {person.isActive && <button type="button" className={ui.secondary} aria-expanded={pinOpen} disabled={busy} onClick={() => { setSaved(false); setPinOpen(!pinOpen); }}>{t("people.newPin")}</button>}
           {!person.isMe && person.isActive && (
-            <button type="button" className={`${ui.secondary} text-danger`} disabled={busy}
+            <button type="button" className={ui.danger} disabled={busy}
               onClick={() => window.confirm(t("people.closeSure", { name: person.fullName })) && change({ change: "close" })}>{t("people.close")}</button>
           )}
           {!person.isActive && <button type="button" className={ui.secondary} disabled={busy} onClick={() => change({ change: "open" })}>{t("people.open")}</button>}

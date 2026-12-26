@@ -45,7 +45,7 @@ export function InstallButton() {
   const ask = useSyncExternalStore(subscribe, () => offer, () => null);
   if (!ask) return null;
   return (
-    <button type="button" className={`${ui.secondary} min-h-12 w-full text-base`} onClick={() => void ask.prompt().finally(() => set(null))}>
+    <button type="button" className={`${ui.secondary} min-h-13! w-full text-[1.0625rem]!`} onClick={() => void ask.prompt().finally(() => set(null))}>
       <Download aria-hidden size={20} /> {t("app.install")}
     </button>
   );

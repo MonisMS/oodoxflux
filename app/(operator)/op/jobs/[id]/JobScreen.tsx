@@ -1,6 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Camera, Images, Phone } from "lucide-react";
+import { ArrowLeft, Camera, Check, Images, Phone } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,10 +8,9 @@ import { JobPhotos } from "@/components/JobPhotos";
 import { project } from "@/lib/offline/project";
 import { loadJob, photoUrl, useOutbox } from "@/lib/offline/store";
 import { call } from "@/lib/api-client";
-import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
-import { jobDisputeSchema, jobFinishSchema, jobFuelSchema, jobStartSchema, type Job, type JobDispute } from "@/shared/schemas/jobs";
-import { Choice, Field, JobFacts, Panel, Problem, useProblemText } from "../../parts";
+import { jobDisputeSchema, jobFinishSchema, jobFuelSchema, jobStartSchema, type Job, type JobDispute, type JobStage } from "@/shared/schemas/jobs";
+import { back, Choice, Field, JobFacts, next, Note, other, Panel, Problem, useProblemText } from "../../parts";
 import { CashPanel } from "./CashPanel";
 import { StopJobForm, type StopTarget } from "./breakdown/StopJobForm";
 import { MeasureField } from "./MeasureField";
@@ -20,7 +19,6 @@ import { TellFarmer } from "./TellFarmer";
 import { useJobAction } from "./useJobAction";
 import { Waiting } from "./Waiting";
 
-const big = `${ui.primary} min-h-16 w-full text-xl`;
 const values = (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault();
   return Object.fromEntries(new FormData(event.currentTarget));
@@ -36,37 +34,38 @@ export function JobScreen({ id }: { id: number }) {
   const [stopping, setStopping] = useState<StopTarget | null>(null);
   if (stopping)
     return (
-      <div className="mx-auto grid max-w-xl gap-4">
-        <button type="button" onClick={() => setStopping(null)} className="inline-flex min-h-11 items-center gap-2 justify-self-start text-lg font-semibold text-brand-700">
+      <div className="mx-auto grid max-w-xl gap-3">
+        <button type="button" onClick={() => setStopping(null)} className={back}>
           <ArrowLeft aria-hidden className="size-5" /> {t("jobs.farmer.cancel")}
         </button>
         <StopJobForm job={stopping} />
       </div>
     );
   return (
-    <div className="mx-auto grid max-w-xl gap-4">
-      <Link href="/op" className="inline-flex min-h-11 items-center gap-2 justify-self-start text-lg font-semibold text-brand-700">
+    <div className="mx-auto grid max-w-xl gap-6">
+      <Link href="/op" className={`${back} -mb-4`}>
         <ArrowLeft aria-hidden className="size-5" /> {t("jobs.back")}
       </Link>
       <Waiting entries={entries} />
-      {query.isPending && <p className="text-lg">{t("jobs.loading")}</p>}
+      {query.isPending && <p className="text-[1.0625rem] text-muted">{t("jobs.loading")}</p>}
       {!job && query.isError && (
         <>
           <Problem text={problemText(query.error)} />
-          <button type="button" className={ui.secondary} onClick={() => void query.refetch()}>
+          <button type="button" className={other} onClick={() => void query.refetch()}>
             {t("jobs.retry")}
           </button>
         </>
       )}
       {job && (
         <>
-          <section className={`${ui.card} grid gap-3 p-4`}>
-            <JobFacts job={job} />
-            <a href={`tel:${job.farmerPhone}`} className={`${ui.secondary} min-h-14 bg-brand-50! text-lg text-brand-700!`}>
+          <section className="grid gap-4 [section+&]:border-t [section+&]:border-line [section+&]:pt-6">
+            <JobFacts job={job} as="h1" />
+            <a href={`tel:${job.farmerPhone}`} className={other}>
               <Phone aria-hidden className="size-5" /> {t("jobs.call")}
             </a>
             {job.stage === "scheduled" && <TellFarmer job={job} what="coming" />}
           </section>
+          <Steps stage={job.stage} />
           {job.stage === "scheduled" && <StartForm job={job} />}
           {(job.stage === "started" || (job.stage === "finished" && job.photos.length === 0)) && <Photos job={job} />}
           {job.stage === "started" && <FinishForm job={job} />}
@@ -75,13 +74,34 @@ export function JobScreen({ id }: { id: number }) {
           {job.stage !== "scheduled" && job.stage !== "started" && <CashPanel job={job} />}
           {job.stage !== "scheduled" && <Fuel job={job} />}
           {job.stage === "started" && job.stop && (
-            <button type="button" onClick={() => setStopping({ ...job.stop!, bookingId: job.id, farmerName: job.farmerName, field: job.fieldLabel ?? "", meterStart: Number(job.hourMeterStart) })} className={`${ui.secondary} min-h-14 border-red-200! bg-danger-50! text-lg text-danger!`}>
+            <button type="button" onClick={() => setStopping({ ...job.stop!, bookingId: job.id, farmerName: job.farmerName, field: job.fieldLabel ?? "", meterStart: Number(job.hourMeterStart) })} className={`${other} text-danger!`}>
               {t("stop.broke")}
             </button>
           )}
         </>
       )}
     </div>
+  );
+}
+
+const STEPS = ["offline.step.start", "offline.step.finish", "jobs.stepAgree"];
+const DONE: Record<JobStage, number> = { scheduled: 0, started: 1, finished: 2, disputed: 2, agreed: 3 };
+
+/** How far the job is: start, finish, and the farmer's yes. */
+function Steps({ stage }: { stage: JobStage }) {
+  const { t } = useTranslation();
+  return (
+    <ol className="grid grid-cols-3 gap-2 text-base">
+      {STEPS.map((step, index) => (
+        <li
+          key={step} aria-current={index === DONE[stage] ? "step" : undefined}
+          className={`flex items-start gap-1.5 border-t-4 pt-2 ${index < DONE[stage] ? "border-brand-600 text-brand-700" : index === DONE[stage] ? "border-ink font-semibold" : "border-line text-muted"}`}
+        >
+          {index < DONE[stage] && <Check aria-hidden size={18} className="mt-0.5 shrink-0" />}
+          {t(step)}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -93,7 +113,7 @@ function StartForm({ job }: { job: Job }) {
       <form className="grid gap-4" noValidate onSubmit={(event) => void submit("start", jobStartSchema, values(event))}>
         <Field {...number} name="hourMeterStart" label={t("jobs.start.meter")} hint={t("jobs.start.last", { meter: job.machineMeter })} error={errorOf("hourMeterStart")} />
         <Problem text={problem} />
-        <button type="submit" className={big} disabled={busy}>
+        <button type="submit" className={next} disabled={busy}>
           {t(busy ? "auth.wait" : "jobs.start.button")}
         </button>
       </form>
@@ -106,13 +126,13 @@ function Photos({ job }: { job: Job }) {
   const { busy, problem, run } = useJobAction(job);
   return (
     <Panel title={t("jobs.photo.title")}>
-      {job.photos.length === 0 && <p className="text-lg">{t("jobs.photo.help")}</p>}
+      {job.photos.length === 0 && <p className="text-[1.0625rem] text-muted">{t("jobs.photo.help")}</p>}
       <JobPhotos photos={job.photos} />
       <Problem text={problem} />
       {(["camera", "gallery"] as const).map((from) => (
-        <label key={from} className={`${ui.secondary} cursor-pointer has-disabled:opacity-60 has-focus-visible:outline-3 has-focus-visible:outline-brand-600 ${from === "camera" ? "min-h-16 border-2 border-brand-600 text-xl" : "min-h-14 text-lg"}`}>
-          {from === "camera" ? <Camera aria-hidden className="size-6" /> : <Images aria-hidden className="size-6" />} {t(busy ? "jobs.photo.saving" : from === "camera" ? "jobs.photo.add" : "jobs.photo.gallery")}
-          <input
+        <label key={from} className={`${from === "camera" && job.photos.length === 0 ? next : other} cursor-pointer has-disabled:opacity-60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600`}>
+          {from === "camera" ? <Camera aria-hidden className="size-5" /> : <Images aria-hidden className="size-5" />} {t(busy ? "jobs.photo.saving" : from === "camera" ? "jobs.photo.add" : "jobs.photo.gallery")}
+          <input name="choice"
             type="file"
             accept="image/*"
             capture={from === "camera" ? "environment" : undefined}
@@ -145,7 +165,7 @@ function FinishForm({ job }: { job: Job }) {
   };
   return (
     <Panel title={t("jobs.finish.title")}>
-      <form className="grid gap-5" noValidate onSubmit={send}>
+      <form className="grid gap-6" noValidate onSubmit={send}>
         <Field {...number} name="hourMeterEnd" label={t("jobs.finish.meter")} hint={t("jobs.finish.started", { meter: job.hourMeterStart })} error={errorOf("hourMeterEnd")} />
         <Field {...number} name="acres" label={t("jobs.finish.acres")} value={area} onChange={(event) => setArea(event.target.value)} error={errorOf("acres")} />
         <MeasureField onMeasured={setArea} />
@@ -160,7 +180,7 @@ function FinishForm({ job }: { job: Job }) {
               <Field name="stuckReason" label={t("jobs.finish.reason")} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={300} error={errorOf("stuckReason")} />
               <div className="flex flex-wrap gap-2">
                 {Object.values(t("jobs.finish.reasons", { returnObjects: true }) as Record<string, string>).map((text) => (
-                  <button key={text} type="button" className={ui.secondary} onClick={() => setReason(text)}>
+                  <button key={text} type="button" className={other} onClick={() => setReason(text)}>
                     {text}
                   </button>
                 ))}
@@ -173,7 +193,8 @@ function FinishForm({ job }: { job: Job }) {
           </>
         )}
         <Problem text={problem} />
-        <button type="submit" className={big} disabled={busy}>
+        {/* The photo comes first, so it holds the green button until there is one. */}
+        <button type="submit" className={job.photos.length > 0 ? next : other} disabled={busy}>
           {t(busy ? "auth.wait" : "jobs.finish.button")}
         </button>
       </form>
@@ -189,7 +210,7 @@ function FixStart({ job }: { job: Job }) {
   const [bad, setBad] = useState("");
   if (!open)
     return (
-      <button type="button" className="min-h-11 justify-self-start text-lg font-medium text-brand-700 underline" onClick={() => setOpen(true)}>
+      <button type="button" className="min-h-11 justify-self-start text-[1.0625rem] font-medium text-brand-700 underline" onClick={() => setOpen(true)}>
         {t("jobs.start.wrong", { meter: job.hourMeterStart })}
       </button>
     );
@@ -203,8 +224,8 @@ function FixStart({ job }: { job: Job }) {
       <form className="grid gap-4" noValidate onSubmit={send}>
         <Field {...number} name="hourMeterStart" label={t("jobs.start.meter")} hint={t("jobs.start.last", { meter: job.machineMeter })} error={bad ? t(bad) : errorOf("hourMeterStart")} />
         <Problem text={problem} />
-        <button type="submit" className={big} disabled={busy}>{t(busy ? "auth.wait" : "jobs.start.fixSave")}</button>
-        <button type="button" className={`${ui.secondary} min-h-14 text-lg`} disabled={busy} onClick={() => setOpen(false)}>{t("jobs.farmer.cancel")}</button>
+        <button type="submit" className={next} disabled={busy}>{t(busy ? "auth.wait" : "jobs.start.fixSave")}</button>
+        <button type="button" className={other} disabled={busy} onClick={() => setOpen(false)}>{t("jobs.farmer.cancel")}</button>
       </form>
     </Panel>
   );
@@ -225,26 +246,26 @@ function FarmerPanel({ job }: { job: Job }) {
   ];
   return (
     <Panel title={job.stage === "finished" ? t("jobs.farmer.title") : t(`jobs.stage.${job.stage}`)}>
-      <dl className="grid gap-3">
+      <dl className="divide-y divide-line">
         {facts.map(([label, value]) => (
-          <div key={label} className="border-b border-line pb-2">
-            <dt className="text-base text-muted">{label}</dt>
-            <dd className="text-2xl font-bold">{value}</dd>
+          <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5 first:pt-0">
+            <dt className="text-[1.0625rem] text-muted">{label}</dt>
+            <dd className="text-xl font-semibold">{value}</dd>
           </div>
         ))}
       </dl>
       <JobPhotos photos={job.photos} />
-      {job.stage === "agreed" && <p className="rounded-xl bg-brand-100 p-4 text-lg font-semibold text-brand-800">{t(job.agreedBy ? "review.byOffice" : "jobs.farmer.agreed", job.agreedBy ?? {})}</p>}
-      {job.stage === "disputed" && <p className="rounded-xl bg-danger-50 p-4 text-lg font-semibold text-danger">{t("jobs.farmer.disputed")}</p>}
-      {job.stage === "finished" && job.settled && <p className="rounded-xl bg-gold-50 p-4 text-lg text-gold-700">{t(job.settled.changed ? "review.toldChanged" : "review.toldKept", { reason: job.settled.reason })}</p>}
+      {job.stage === "agreed" && <Note tone="good">{t(job.agreedBy ? "review.byOffice" : "jobs.farmer.agreed", job.agreedBy ?? {})}</Note>}
+      {job.stage === "disputed" && <Note tone="bad">{t("jobs.farmer.disputed")}</Note>}
+      {job.stage === "finished" && job.settled && <Note tone="warn">{t(job.settled.changed ? "review.toldChanged" : "review.toldKept", { reason: job.settled.reason })}</Note>}
       {job.stage === "finished" && job.photos.length > 0 && !wrong && (
         <>
-          <p className="text-xl font-semibold">{t("jobs.farmer.question", { name: job.farmerName })}</p>
+          <p className="text-lg font-semibold">{t("jobs.farmer.question", { name: job.farmerName })}</p>
           <Problem text={problem} />
-          <button type="button" className={big} disabled={busy} onClick={() => void run("agree")}>
+          <button type="button" className={next} disabled={busy} onClick={() => void run("agree")}>
             {t(busy ? "auth.wait" : "jobs.farmer.agree")}
           </button>
-          <button type="button" className={`${ui.secondary} min-h-16 text-xl text-danger`} disabled={busy} onClick={() => setWrong(true)}>
+          <button type="button" className={`${other} text-danger!`} disabled={busy} onClick={() => setWrong(true)}>
             {t("jobs.farmer.disagree")}
           </button>
           <TellFarmer job={job} what="check" />
@@ -268,10 +289,10 @@ function FarmerPanel({ job }: { job: Job }) {
           />
           <Field name="note" label={t("jobs.farmer.note")} maxLength={300} error={errorOf("note")} />
           <Problem text={problem} />
-          <button type="submit" className={big} disabled={busy}>
+          <button type="submit" className={next} disabled={busy}>
             {t(busy ? "auth.wait" : "jobs.farmer.send")}
           </button>
-          <button type="button" className={`${ui.secondary} min-h-14 text-lg`} disabled={busy} onClick={() => setWrong(false)}>
+          <button type="button" className={other} disabled={busy} onClick={() => setWrong(false)}>
             {t("jobs.farmer.cancel")}
           </button>
         </form>
@@ -287,14 +308,14 @@ function Fuel({ job }: { job: Job }) {
   return (
     <Panel title={t("jobs.fuel.title")}>
       {job.fuel.length > 0 && (
-        <ul className="grid gap-1 text-lg">
+        <ul className="divide-y divide-line text-[1.0625rem] [&>li]:py-2">
           {job.fuel.map((fill) => (
             <li key={fill.id}>{t("jobs.fuel.row", { litres: fill.litres, amount: fill.amount, meter: fill.hourMeter })}</li>
           ))}
         </ul>
       )}
       {!open && (
-        <button type="button" className={`${ui.secondary} min-h-14 text-lg`} onClick={() => setOpen(true)}>
+        <button type="button" className={other} onClick={() => setOpen(true)}>
           {t("jobs.fuel.add")}
         </button>
       )}
@@ -307,7 +328,7 @@ function Fuel({ job }: { job: Job }) {
           <Field {...number} name="amount" label={t("jobs.fuel.amount")} error={errorOf("amount")} />
           <Field {...number} name="hourMeter" label={t("jobs.fuel.meter")} hint={t("jobs.finish.started", { meter: job.hourMeterStart })} error={errorOf("hourMeter")} />
           <Problem text={problem} />
-          <button type="submit" className={big} disabled={busy}>
+          <button type="submit" className={next} disabled={busy}>
             {t(busy ? "auth.wait" : "jobs.fuel.save")}
           </button>
         </form>

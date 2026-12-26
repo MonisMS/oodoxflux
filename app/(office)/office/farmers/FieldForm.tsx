@@ -1,6 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { Segments } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { formatAcres, previewAcres, type AreaUnit } from "@/shared/format";
@@ -56,17 +57,16 @@ export function FieldForm({
   }
 
   return (
-    <form onSubmit={submit} className={`${ui.card} space-y-4 p-4`} noValidate>
-      <h3 className="text-lg font-semibold">{t("farmers.addField")}</h3>
+    <form onSubmit={submit} className="grid gap-5" noValidate>
       {error && (
-        <p role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger">
+        <p role="alert" className="rounded-lg bg-danger-50 p-3 text-sm text-danger">
           {error}
         </p>
       )}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4">
         <label className="block text-sm font-medium">
-          <span className="mb-1 block">{t("farmers.fieldName")}</span>
-          <input
+          <span className="mb-1.5 block">{t("farmers.fieldName")}</span>
+          <input name="label" autoComplete="off"
             type="text"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
@@ -74,10 +74,10 @@ export function FieldForm({
             aria-invalid={Boolean(fields.label)}
             className={ui.input}
           />
-          {fields.label && <span className="mt-1 block text-xs text-danger">{t(fields.label)}</span>}
+          {fields.label && <span className="mt-1 block text-danger">{t(fields.label)}</span>}
         </label>
         <div className="text-sm font-medium">
-          <label htmlFor={`field-village-${farmerId}`} className="mb-1 block">
+          <label htmlFor={`field-village-${farmerId}`} className="mb-1.5 block">
             {t("farmers.village")}
           </label>
           <VillagePicker
@@ -87,14 +87,14 @@ export function FieldForm({
             onChange={setVillageId}
             invalid={Boolean(fields.villageId)}
           />
-          {fields.villageId && <span className="mt-1 block text-xs text-danger">{t(fields.villageId)}</span>}
+          {fields.villageId && <span className="mt-1 block text-danger">{t(fields.villageId)}</span>}
         </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
         <label className="block text-sm font-medium">
-          <span className="mb-1 block">{t("farmers.area")}</span>
-          <input
+          <span className="mb-1.5 block">{t("farmers.area")}</span>
+          <input name="enteredArea" autoComplete="off"
             type="text"
             inputMode="decimal"
             value={enteredArea}
@@ -103,33 +103,22 @@ export function FieldForm({
             aria-invalid={Boolean(fields.enteredArea)}
             className={ui.input}
           />
-          {fields.enteredArea && <span className="mt-1 block text-xs text-danger">{t(fields.enteredArea)}</span>}
+          {fields.enteredArea && <span className="mt-1 block text-danger">{t(fields.enteredArea)}</span>}
         </label>
 
-        <fieldset className="text-sm font-medium">
-          <legend className="mb-1 block">{t("farmers.unit")}</legend>
-          <div className="flex gap-2">
-            {(["bigha", "acre"] as const).map((unit) => (
-              <button
-                key={unit}
-                type="button"
-                onClick={() => setEnteredUnit(unit)}
-                aria-pressed={enteredUnit === unit}
-                className={
-                  enteredUnit === unit
-                    ? `${ui.primary} min-w-24`
-                    : `${ui.secondary} min-h-12 min-w-24`
-                }
-              >
-                {t(`farmers.units.${unit}`)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        <div className="text-sm font-medium">
+          <span className="mb-1.5 block">{t("farmers.unit")}</span>
+          <Segments
+            label={t("farmers.unit")}
+            value={enteredUnit}
+            items={(["bigha", "acre"] as const).map((unit) => ({ value: unit, label: t(`farmers.units.${unit}`) }))}
+            onSelect={setEnteredUnit}
+          />
+        </div>
       </div>
 
       {acresPreview && enteredUnit === "bigha" && selectedVillage && (
-        <p className="rounded-xl bg-brand-50 p-3 text-sm font-medium text-brand-800" role="status">
+        <p className="rounded-lg bg-brand-50 p-3 text-sm font-medium text-brand-800" role="status">
           {t("farmers.bighaPreview", {
             entered: enteredArea.trim(),
             acres: acresPreview,
@@ -144,7 +133,7 @@ export function FieldForm({
         </p>
       )}
 
-      <button type="submit" disabled={busy} className={ui.primary}>
+      <button type="submit" disabled={busy} className={`${ui.primary} justify-self-start`}>
         {busy ? t("auth.wait") : t("farmers.saveField")}
       </button>
     </form>

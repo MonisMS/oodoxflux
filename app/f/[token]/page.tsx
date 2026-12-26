@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PageHeader } from "@/components/kit";
 import { Logo } from "@/components/Logo";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { SavedCopy } from "@/components/SavedCopy";
@@ -35,18 +36,21 @@ export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">
     askOptions(db, farmer.id),
   ]);
   return (
-    <main className="mx-auto max-w-xl space-y-4 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <Logo/>
-        <LanguageToggle />
-      </div>
-      <h1 className="text-2xl font-bold">{farmer.fullName}</h1>
-      <SavedCopy madeAt={new Date().getTime()} paths={[`/f/${token}`, ...portalData.invoices.slice(0, BILLS_TO_SAVE).map((bill) => `/f/${token}/bill/${bill.id}`)]} />
-      <ReadAloud name={farmer.fullName} data={portalData} newTimes={times.filter((time) => time.answer === "waiting").length} toAnswer={jobs.filter((job) => !job.disputed).length} />
-      <NewTimes token={token} times={times} />
-      <CheckJobs token={token} jobs={jobs} />
-      <AskForMachine token={token} options={options} />
-      <FarmerPortalContent data={portalData} token={token} farmerId={farmer.id} upi={upiAccount()} />
-    </main>
+    <div className="overflow-x-clip">
+      <header className="bar py-2.5">
+        <div className="mx-auto flex max-w-xl items-center justify-between gap-3 px-4">
+          <Logo />
+          <LanguageToggle />
+        </div>
+      </header>
+      <main className="mx-auto grid max-w-xl gap-6 px-4 pt-6 pb-16 [--side:max(1rem,calc(50vw-17rem))] [--top:1.5rem]">
+        <PageHeader title={farmer.fullName} actions={<ReadAloud name={farmer.fullName} data={portalData} newTimes={times.filter((time) => time.answer === "waiting").length} toAnswer={jobs.filter((job) => !job.disputed).length} />} />
+        <SavedCopy madeAt={new Date().getTime()} paths={[`/f/${token}`, ...portalData.invoices.slice(0, BILLS_TO_SAVE).map((bill) => `/f/${token}/bill/${bill.id}`)]} />
+        <NewTimes token={token} times={times} />
+        <CheckJobs token={token} jobs={jobs} />
+        <AskForMachine token={token} options={options} />
+        <FarmerPortalContent data={portalData} token={token} farmerId={farmer.id} upi={upiAccount()} />
+      </main>
+    </div>
   );
 }

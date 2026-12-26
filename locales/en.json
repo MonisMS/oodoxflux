@@ -29,7 +29,10 @@
     "active": "With bookings",
     "choose": "Choose village",
     "retry": "Try again",
-    "error": "We couldn’t load this page."
+    "error": "We couldn’t load this page.",
+    "showMore": "Show {{count}} more",
+    "showAll": "Show all {{count}}",
+    "skip": "Skip to the page"
   },
   "messages": {
     "noLongerPending": "This message is no longer pending. The list has been refreshed.",
@@ -44,7 +47,10 @@
     "smsText_other": "Short SMS text ({{count}} SMS)",
     "smsHelp": "For a farmer without WhatsApp, open this page on a phone with a SIM and use SMS. Your mobile plan decides if an SMS costs money.",
     "confirm": "Have you sent this message? How?",
-    "sentBy": { "whatsapp": "Sent on WhatsApp", "sms": "Sent by SMS" },
+    "sentBy": {
+      "whatsapp": "Sent on WhatsApp",
+      "sms": "Sent by SMS"
+    },
     "cancel": "Cancel"
   },
   "app": {
@@ -52,7 +58,8 @@
     "tagline": "Farm machines, on time",
     "signOut": "Sign out",
     "install": "Install the app",
-    "otherLanguage": "हिंदी"
+    "otherLanguage": "हिंदी",
+    "menu": "Menu"
   },
   "roles": {
     "owner": "Owner",
@@ -86,7 +93,20 @@
     "pin": "PIN",
     "signIn": "Sign in",
     "wait": "Please wait…",
-    "seeQueue": "See the public queue"
+    "seeQueue": "See the public queue",
+    "headline": "Every field ready, on time",
+    "tagline": "Tractors, seed drills and harvesters for 40 villages. Booked, tracked and billed in one place.",
+    "welcome": "Welcome back",
+    "why": {
+      "queue": "Fair queue",
+      "queueNote": "First asked, first served",
+      "replan": "Rain-ready",
+      "replanNote": "New times in one tap",
+      "bills": "Clear bills",
+      "billsNote": "Every hour and acre shown"
+    },
+    "safe": "Your PIN is safe",
+    "safeNote": "We never save the PIN itself, only a scrambled copy of it."
   },
   "errors": {
     "phone": "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.",
@@ -227,7 +247,7 @@
     "noGroup": "No group",
     "language": "Message language",
     "search": "Search",
-    "searchHint": "Name, phone or village",
+    "searchHint": "Name, phone or village…",
     "sort": "Sort",
     "sortName": "Name",
     "sortNewest": "Newest",
@@ -239,7 +259,7 @@
     "paid": "Total paid",
     "balance": "Balance due",
     "fieldsTitle": "Saved fields",
-    "noFields": "No fields saved yet. Add the farmer's first field below.",
+    "noFields": "No fields saved yet.",
     "addField": "Add a field",
     "fieldName": "Field name",
     "fieldNameHint": "e.g. Near the canal",
@@ -257,10 +277,10 @@
     "toolsOut": "Tools currently out",
     "prevPage": "Previous",
     "nextPage": "Next",
-    "pageOf": "Page {{page}} of {{totalPages}}"
+    "pageOf": "Page {{page}} of {{totalPages}}",
+    "fields": "Fields"
   },
   "requests": {
-    "intro": "Log calls, missed calls, WhatsApp voice notes, walk-ins and group requests. The farmer keeps the time they first asked.",
     "logTitle": "Log a new request",
     "channels": {
       "call": "Call",
@@ -328,6 +348,9 @@
     "addToQueue": "Add booking to queue",
     "bookedQueued": "Booking #{{id}} added to queue (#{{pos}} in line).",
     "bookedOk": "Booking #{{id}} saved.",
+    "channel": "How it came",
+    "declineTitle": "Decline this request",
+    "intro": "Log calls, missed calls, WhatsApp voice notes, walk-ins and group requests. The farmer keeps the time they first asked.",
     "fromLink": "From their own link",
     "askField": "Field not saved yet: please ask"
   },
@@ -348,6 +371,7 @@
     "recentTitle": "Recent entries",
     "noLogs": "No rainfall recorded yet.",
     "edit": "Edit",
+    "last": "Last entry",
     "auto": {
       "title": "Automatic rain",
       "help": "Every morning the app fetches yesterday's rain for each village. It is a computer estimate: what you type is always kept.",
@@ -367,7 +391,7 @@
     "newGroup": "New group",
     "createTitle": "Create a farmer group",
     "name": "Group name",
-    "nameHint": "e.g. Sanwer Sarpanch Group",
+    "nameHint": "e.g. Sanwer Sarpanch Group…",
     "leader": "Contact person",
     "optional": "Optional",
     "saveGroup": "Save group",
@@ -384,7 +408,13 @@
     "remove": "Remove",
     "allOrNothing": "All families are saved together. If any row has a mistake, nothing is saved and the wrong row is highlighted.",
     "bookAll": "Book all {{count}} families",
-    "booked": "Saved {{count}} bookings in the queue."
+    "booked": "Saved {{count}} bookings in the queue.",
+    "members": "Members",
+    "rates": "Group rates",
+    "book": "Book",
+    "none": "No groups yet. Make one to book for several families together.",
+    "bookAll_one": "Book {{count}} family",
+    "booked_one": "Saved {{count}} booking in the queue."
   },
   "publicQueue": {
     "title": "Public Queue",
@@ -400,7 +430,8 @@
       "moved_by_rain": "Moved by rain",
       "moved_by_breakdown": "Moved by breakdown",
       "moved_by_leave": "Moved by operator leave"
-    }
+    },
+    "number": "Number"
   },
   "soon": "This screen is being built.",
   "link": {
@@ -448,7 +479,8 @@
       "acre": "acre",
       "day": "day",
       "item": "item"
-    }
+    },
+    "payNow": "See bills and pay"
   },
   "replan": {
     "title": "Re-plan",
@@ -648,12 +680,13 @@
       "stuckTooLong": "The stuck time is longer than the engine ran.",
       "meterUsed": "This is lower than the last reading.",
       "meterNotMoved": "This is the same as the start meter."
-    }
+    },
+    "stepAgree": "Farmer's yes"
   },
   "khata": {
     "title": "Bills and payments",
     "intro": "Farmers who owe money, and finished jobs that need a bill.",
-    "search": "Farmer, phone or village",
+    "search": "Farmer, phone or village…",
     "find": "Find",
     "nobody": "No farmer found.",
     "toBill_one": "{{count}} job to bill",
@@ -682,10 +715,6 @@
       "cash": "Cash",
       "upi": "UPI",
       "bank_transfer": "Bank transfer"
-    },
-    "state": {
-      "disputed": "The farmer disputed this. Settle it first.",
-      "waiting": "Not finished, or the farmer has not agreed yet."
     },
     "jobs": {
       "title": "Jobs to bill",
@@ -722,7 +751,9 @@
       "settled": "Fully paid.",
       "voidHelp": "The bill is cancelled and kept. Its jobs can go on a new bill.",
       "why": "What is wrong?",
-      "voidSave": "Cancel this bill"
+      "voidSave": "Cancel this bill",
+      "no": "Bill number",
+      "cancelled": "Cancelled"
     },
     "cash": {
       "title": "Cash with operators",
@@ -743,7 +774,21 @@
       "reference": "Enter the UPI reference: 6 to 35 letters and numbers",
       "reason": "Write the reason",
       "jobs": "Choose a job"
-    }
+    },
+    "farmer": "Farmer",
+    "all": "All",
+    "late": "Late",
+    "payment": {
+      "when": "Date",
+      "how": "Paid by",
+      "taken": "Taken by",
+      "amount": "Amount"
+    },
+    "state": {
+      "disputed": "The farmer disputed this. Settle it first.",
+      "waiting": "Not finished, or the farmer has not agreed yet."
+    },
+    "status": "State"
   },
   "review": {
     "intro": "Finished jobs on their way to a bill. Settle what a farmer disputed, and agree for a farmer who is away.",
@@ -830,7 +875,10 @@
     "errors": {
       "reason": "Write the reason in a few words",
       "meterNext": "This is higher than the next job's start."
-    }
+    },
+    "problem": "To check",
+    "done": "Finished",
+    "photos": "Photos of the field"
   },
   "board": {
     "tab": {
@@ -914,7 +962,9 @@
       "upHelp": "{{name}} goes ahead of everyone in this line. Everyone can read the reason on the public queue, so keep private things out of it.",
       "upSave": "Move to the front",
       "saved": "{{name}} is booked. The message is ready to send.",
-      "see": "See on the board"
+      "see": "See on the board",
+      "cancel": "Cancel",
+      "wantsShort": "wants"
     },
     "serviceDue": "Service due, not bookable",
     "allDay": "All day",
@@ -926,7 +976,7 @@
     "title": "Give everyone a time",
     "help": "The app plans the whole list in one go. The farmer who asked first picks first. You see everything before it is saved.",
     "start": "Plan the whole list",
-    "working": "Planning...",
+    "working": "Planning…",
     "preview": "The plan",
     "previewHelp": "Nothing is saved yet. Check it, leave anyone out, then accept.",
     "count": "{{booked}} get a time, {{waiting}} keep waiting.",
@@ -992,6 +1042,24 @@
       "cash": "cash with operators",
       "parts": "spare parts",
       "messages": "messages"
+    },
+    "schedule": "Today's jobs",
+    "openBoard": "Open the board",
+    "newRequest": "New request",
+    "noJobs": "No jobs are booked for today.",
+    "time": "Time",
+    "farmer": "Farmer",
+    "work": "Work",
+    "state": "State",
+    "jobsNote": "{{booked}} booked, {{working}} going on, {{done}} done",
+    "readyNote": "Villages with enough rain",
+    "hello": "Namaste, {{name}}",
+    "machinesNow": "Machines right now",
+    "machine": {
+      "working": "Working",
+      "booked": "Booked today",
+      "free": "Free today",
+      "broken": "Broken"
     }
   },
   "upi": {
@@ -1033,7 +1101,7 @@
   "speak": {
     "start": "Speak",
     "stop": "Done",
-    "listening": "Listening...",
+    "listening": "Listening…",
     "requestHelp": "Say the number, the village and the work, such as: 98765 43210, Hatod, 5 acres of soybean sowing, tomorrow.",
     "bookHelp": "Say the work, the crop, the size and the day.",
     "filled": "Heard: {{list}}. Please check it before you save.",
@@ -1171,7 +1239,14 @@
       "partNo": "Enter the part number",
       "name": "Enter the part name",
       "partTaken": "Already saved"
-    }
+    },
+    "machine": "Machine",
+    "meterNow": "Meter",
+    "lastService": "Last service",
+    "untilService": "Until service",
+    "stock": "In store",
+    "priceShort": "Price",
+    "hours": "{{hours}} h"
   },
   "business": {
     "title": "How the business is doing",
@@ -1223,7 +1298,9 @@
     },
     "errors": {
       "days": "Choose 1 to 90 days"
-    }
+    },
+    "spent": "Where the money went",
+    "noMoney": "Show {{count}} machines with no money of their own"
   },
   "rates": {
     "sure": "Mark {{amount}} to {{name}} as paid?",
@@ -1316,7 +1393,10 @@
       "emiDay": "Choose a day from 1 to 28",
       "percent": "Enter more than 0 up to 100",
       "notOver": "Choose yesterday or earlier"
-    }
+    },
+    "price": "Price",
+    "hoursWage": "Hours and wage",
+    "loanHead": "Loan"
   },
   "reminders": {
     "title": "Reminders",
@@ -1363,6 +1443,13 @@
       "dispute": "Farmer's objection",
       "cash": "Cash"
     }
+  },
+  "saved": {
+    "copy": "No signal. This is the copy saved on your phone at",
+    "mayChange": "Times and amounts may have changed since then.",
+    "refresh": "Try again",
+    "kept": "This page is saved on your phone. It opens without signal too.",
+    "answer": "To answer, open this page again when you have signal, or call the office."
   },
   "ask": {
     "button": "Ask for a machine",
@@ -1429,7 +1516,7 @@
     "help": "Uses GPS and works without internet. The answer is approximate.",
     "walk": "Walk once around the edge and come back to where you started.",
     "now": "{{acres}} acres",
-    "finding": "Finding your place...",
+    "finding": "Finding your place…",
     "weak": "The signal is weak (up to {{metres}} m off). Stand in the open.",
     "good": "Good signal (up to {{metres}} m off). {{count}} points.",
     "finish": "I am back at the start",

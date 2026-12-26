@@ -1,8 +1,6 @@
 "use client";
-import { useState } from "react";
-import { Tractor, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ui } from "@/lib/ui";
+import { Empty } from "@/components/kit";
 import { fromIndia, timeText } from "@/shared/dates";
 import type { BoardBlock, DaySchedule } from "@/shared/schemas/board";
 import { useName } from "./parts";
@@ -13,14 +11,16 @@ const TO = 20;
 const MARKS = Array.from({ length: TO - FROM }, (_, i) => FROM + i);
 type Look = "scheduled" | "in_progress" | "completed" | "service" | "breakdown" | "leave";
 const LOOK: Record<Look, string> = {
-  scheduled: "border-[#86c8af] bg-[#d7f2e6] text-[#114733]",
-  in_progress: "border-gold bg-gold-50 text-gold-700",
-  completed: "border-[#a4b9db] bg-[#e8effc] text-[#284576]",
-  service: "border-[#b8a8dc] bg-[#ede6fb] text-[#4a3370]",
-  breakdown: "border-[#e39388] bg-[#ffe5df] text-[#872f24]",
-  leave: "border-dashed border-muted bg-surface text-muted",
+  scheduled: "border-[#7cc095] bg-[#c5e8d0] text-brand-800",
+  in_progress: "border-[#e0a030] bg-[#ffdf94] text-[#5c3803]",
+  completed: "border-[#9dbbe0] bg-[#d6e5f7] text-[#1d4c84]",
+  service: "border-[#bda6dc] bg-[#e6daf5] text-[#533484]",
+  breakdown: "border-[#e39783] bg-[#fbd3c8] text-danger",
+  leave: "border-dashed border-line-strong bg-surface text-muted",
 };
-const DRIVE = "repeating-linear-gradient(45deg, transparent 0 4px, rgb(0 0 0 / 0.22) 4px 6px)";
+const DRIVE = "repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, currentColor 28%, transparent) 4px 5px)";
+/** The column of machine names. The now line is placed after it. */
+const NAMES = "9.5rem";
 const lookOf = (block: BoardBlock): Look =>
   block.kind !== "job"
     ? block.kind
@@ -39,14 +39,16 @@ type Line = {
 export function DayBoard({
   data,
   now,
+  busyOnly,
   onOpen,
 }: {
   data: DaySchedule;
   now: number;
+  /** Hides machines and operators without a booking. */
+  busyOnly: boolean;
   onOpen: (bookingId: number) => void;
 }) {
-  const { t } = useTranslation();
-  const [busyOnly, setBusyOnly] = useState(false);
+  const { t, i18n } = useTranslation();
   const opens = Date.parse(fromIndia(data.day, FROM).toISOString());
   const shuts = Date.parse(fromIndia(data.day, TO).toISOString());
   const place = (at: number) => ((Math.min(Math.max(at, opens), shuts) - opens) / (shuts - opens)) * 100;
@@ -102,159 +104,124 @@ export function DayBoard({
     ...group,
     lines: group.lines.filter((line) => !busyOnly || line.blocks.some((b) => b.bookingId !== null)),
   }));
+  const groupsShown = visible.filter((group) => group.lines.length > 0);
+  if (groupsShown.length === 0) return <div role="status"><Empty>{t("design.noJobs")}</Empty></div>;
+  const isNow = now > opens && now < shuts;
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <ul className="hidden flex-wrap gap-x-4 gap-y-2 text-sm md:flex" aria-label={t("board.legend")}>
-          {(Object.keys(LOOK) as Look[]).map((look) => (
-            <li key={look} className="flex items-center gap-1.5">
-              <span className={`size-4 rounded border ${LOOK[look]}`} />
-              {t(`board.look.${look}`)}
-            </li>
-          ))}
-          <li className="flex items-center gap-1.5">
-            <span className="size-4 rounded border border-line" style={{ backgroundImage: DRIVE }} />
-            {t("board.look.drive")}
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem] text-muted max-md:hidden" aria-label={t("board.legend")}>
+        {(Object.keys(LOOK) as Look[]).map((look) => (
+          <li key={look} className="flex items-center gap-1.5">
+            <span className={`size-3 rounded-[3px] border ${LOOK[look]}`} />
+            {t(`board.look.${look}`)}
           </li>
-        </ul>
-        <label className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold">
-          <input
-            type="checkbox"
-            className="size-5"
-            checked={busyOnly}
-            onChange={(e) => setBusyOnly(e.target.checked)}
-          />
-          {t("design.active")}
-        </label>
-      </div>
-      {busyOnly && visible.every((group) => !group.lines.length) && (
-        <p role="status" className={ui.card + " p-5 text-muted"}>
-          {t("design.noJobs")}
-        </p>
-      )}
-      <div className={`${ui.card} schedule hidden overflow-x-auto p-3 md:block`}>
-        <div className="min-w-[52rem]">
-          <div className="ml-36 flex text-xs text-muted" aria-hidden>
+        ))}
+        <li className="flex items-center gap-1.5">
+          <span className="size-3 rounded-[3px] border border-line-strong" style={{ backgroundImage: DRIVE }} />
+          {t("board.look.drive")}
+        </li>
+      </ul>
+      <div className="overflow-x-auto rounded-lg border border-line max-md:hidden">
+        <div className="relative min-w-[56rem]">
+          <div className="flex h-9 items-center text-[0.78rem] whitespace-nowrap text-muted" style={{ paddingLeft: NAMES }} aria-hidden>
             {MARKS.map((hour) => (
-              <span key={hour} className="flex-1 border-l border-line pl-1">
+              <span key={hour} className="flex-1 pl-1.5">
                 {hour % 12 || 12} {hour < 12 ? "am" : "pm"}
               </span>
             ))}
           </div>
-          {visible.map(
-            (group, index) =>
-              group.lines.length > 0 && (
-                <section key={group.title}>
-                  <h2 className="mt-3 flex items-center gap-2 rounded-lg bg-canvas p-3 text-sm font-bold">
-                    {index < types.length ? <Tractor size={19} /> : <Users size={19} />} {group.title} ·{" "}
-                    {group.lines.length}
-                  </h2>
-                  {group.lines.map((line) => (
-                    <div key={line.key} className="flex items-stretch border-t border-line">
-                      <div className="flex sticky left-0 z-10 w-36 shrink-0 bg-white flex-col justify-center pr-2">
-                        <span className="truncate text-sm font-medium">{line.name}</span>
-                        {line.note && (
-                          <span className={`text-xs ${line.bad ? "font-semibold text-danger" : "text-gold-700"}`}>
-                            {line.note}
-                          </span>
-                        )}
-                      </div>
-                      <div
-                        className="relative h-16 flex-1"
-                        style={{
-                          backgroundImage: "linear-gradient(to right, var(--color-line) 1px, transparent 1px)",
-                          backgroundSize: `${100 / MARKS.length}% 100%`,
-                        }}
-                      >
-                        {line.blocks.map((block) => {
-                          const [left, right, work] = [
-                            place(Date.parse(block.startsAt)),
-                            place(drawnEnd(block)),
-                            place(block.workStart),
-                          ];
-                          return (
-                            <Block
-                              key={block.id}
-                              block={block}
-                              onOpen={onOpen}
-                              className={`absolute inset-y-1 overflow-hidden rounded-lg border border-l-4 text-left text-xs ${LOOK[lookOf(block)]}`}
-                              style={{ left: `${left}%`, width: `${right - left}%` }}
-                            >
-                              {work > left && (
-                                <span
-                                  aria-hidden
-                                  className="absolute inset-y-0 left-0"
-                                  style={{
-                                    width: `${((work - left) / (right - left)) * 100}%`,
-                                    backgroundImage: DRIVE,
-                                  }}
-                                />
-                              )}
-                              <span
-                                className="absolute inset-y-0 right-1 flex flex-col justify-center overflow-hidden"
-                                style={{ left: `calc(${((work - left) / (right - left)) * 100}% + 6px)` }}
-                              >
-                                <BlockText block={block} />
-                              </span>
-                            </Block>
-                          );
-                        })}
-                        {now > opens && now < shuts && (
-                          <span
-                            aria-hidden
-                            className="pointer-events-none absolute inset-y-0 w-0.5 bg-danger"
-                            style={{ left: `${place(now)}%` }}
-                          />
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </section>
-              ),
-          )}
-        </div>
-      </div>
-      <div className="grid gap-4 md:hidden">
-        {visible.map(
-          (group, index) =>
-            group.lines.length > 0 && (
-              <section key={group.title} className={`${ui.card} p-4`}>
-                <h2 className="flex items-center gap-2 rounded-xl bg-brand-50 p-3 font-bold">
-                  {index < types.length ? <Tractor size={19} /> : <Users size={19} />} {group.title} ·{" "}
-                  {group.lines.length}
-                </h2>
-                <ul className="divide-y divide-line">
-                  {group.lines.map((line) => (
-                    <li key={line.key} className="py-3">
-                      <p className="flex flex-wrap justify-between gap-2 text-sm">
-                        <strong>{line.name}</strong>
-                        {line.note ? (
-                          <span className={line.bad ? "font-semibold text-danger" : "text-gold-700"}>{line.note}</span>
-                        ) : (
-                          line.blocks.length === 0 && (
-                            <span className="font-medium text-brand-700">{t("board.freeAllDay")}</span>
-                          )
-                        )}
-                      </p>
-                      {line.blocks.map((block) => (
+          {groupsShown.map((group) => (
+            <section key={group.title}>
+              <h2 className="border-t border-line bg-surface font-sans text-[0.8125rem] font-medium text-muted">
+                <span className="sticky left-0 inline-block px-4 pt-3 pb-1.5">
+                  <span className="font-semibold text-ink">{group.title}</span> {group.lines.length}
+                </span>
+              </h2>
+              {group.lines.map((line) => (
+                <div key={line.key} className="flex h-12 items-stretch border-t border-line hover:bg-[#fcfbf9] [html:lang(hi)_&]:h-14">
+                  <div className="sticky left-0 z-10 flex shrink-0 flex-col justify-center bg-surface pr-2 pl-4" style={{ width: NAMES }}>
+                    <span className="truncate text-sm leading-5!" title={line.name}>{line.name}</span>
+                    {line.note && (
+                      <span className={`text-[0.75rem] leading-[0.9rem] ${line.bad ? "text-danger" : "text-gold-700"}`} title={line.note}>{line.note}</span>
+                    )}
+                  </div>
+                  <div
+                    className="relative flex-1"
+                    style={{
+                      backgroundImage: "linear-gradient(to right, #efeee8 1px, transparent 1px)",
+                      backgroundSize: `${100 / MARKS.length}% 100%`,
+                    }}
+                  >
+                    {line.blocks.map((block) => {
+                      const [left, right, work] = [place(Date.parse(block.startsAt)), place(drawnEnd(block)), place(block.workStart)];
+                      const drive = ((work - left) / (right - left)) * 100;
+                      return (
                         <Block
                           key={block.id}
                           block={block}
                           onOpen={onOpen}
-                          className={`mt-2 flex min-h-14 w-full flex-col justify-center rounded-lg border border-l-4 px-3 py-3 text-left text-sm ${LOOK[lookOf(block)]}`}
+                          className={`absolute inset-y-[3px] overflow-hidden rounded-md border text-left text-[0.78rem] leading-[1.15rem]! [html:lang(hi)_&]:leading-[1.35rem]! ${LOOK[lookOf(block)]}`}
+                          style={{ left: `${left}%`, width: `${right - left}%` }}
                         >
-                          <span className="font-semibold">
-                            {t("board.look."+lookOf(block))} · <Times block={block} opens={opens} shuts={shuts} />
+                          {work > left && <span aria-hidden className="absolute inset-y-0 left-0" style={{ width: `${drive}%`, backgroundImage: DRIVE }} />}
+                          <span className="absolute inset-y-0 right-1 flex flex-col justify-center overflow-hidden" style={{ left: `calc(${drive}% + 8px)` }}>
+                            <BlockText block={block} />
                           </span>
+                        </Block>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </section>
+          ))}
+          {isNow && (
+            <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0" style={{ left: NAMES }}>
+              <span className="absolute top-9 bottom-0 w-[2px] -translate-x-1/2 bg-[#cf3f2e]" style={{ left: `${place(now)}%` }} />
+              <span className="absolute top-2 -translate-x-1/2 rounded bg-[#c03725] px-1.5 text-xs leading-5 font-semibold whitespace-nowrap text-white shadow-[0_0_0_0.5rem_#fcf9f4]" style={{ left: `clamp(1.75rem, ${place(now)}%, calc(100% - 1.75rem))` }}>
+                {timeText(new Date(now), i18n.language)}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="grid gap-7 md:hidden">
+        {groupsShown.map((group) => {
+          // Machines with nothing on this day share one line.
+          const isFree = (line: Line) => line.blocks.length === 0 && !line.note;
+          const free = group.lines.filter(isFree);
+          return (
+            <section key={group.title}>
+              <h2>
+                {group.title} <span className="text-sm font-normal text-muted">{group.lines.length}</span>
+              </h2>
+              <ul className="mt-2 divide-y divide-line border-y border-line">
+                {group.lines.filter((line) => !isFree(line)).map((line) => (
+                  <li key={line.key} className="grid grid-cols-[5.25rem_minmax(0,1fr)] gap-3 py-3">
+                    <span className="pt-1 text-sm font-medium">{line.name}</span>
+                    <div className="grid gap-2">
+                      {line.note && <p className={`pt-1 text-sm ${line.bad ? "text-danger" : "text-gold-700"}`}>{line.note}</p>}
+                      {line.blocks.map((block) => (
+                        <Block key={block.id} block={block} onOpen={onOpen} className={`flex min-h-12 w-full flex-col justify-center rounded-lg border px-3 py-2 text-left text-sm ${LOOK[lookOf(block)]}`}>
                           <BlockText block={block} />
+                          <span className="mt-0.5">
+                            {block.kind === "job" && `${t("board.look." + lookOf(block))} · `}
+                            <Times block={block} opens={opens} shuts={shuts} />
+                          </span>
                         </Block>
                       ))}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ),
-        )}
+                    </div>
+                  </li>
+                ))}
+                {free.length > 0 && (
+                  <li className="py-3 text-sm text-muted">
+                    <span className="font-medium text-brand-700">{t("board.freeAllDay")}:</span> {free.map((line) => line.name).join(", ")}
+                  </li>
+                )}
+              </ul>
+            </section>
+          );
+        })}
       </div>
     </>
   );
@@ -307,7 +274,7 @@ function BlockText({ block }: { block: BoardBlock }) {
   const name = useName();
   if (block.kind !== "job")
     return (
-      <span className="truncate">
+      <span className="truncate max-md:whitespace-normal">
         {t(`board.look.${block.kind}`)}
         {block.note && `: ${block.note}`}
       </span>
@@ -315,7 +282,7 @@ function BlockText({ block }: { block: BoardBlock }) {
   return (
     <>
       <span className="truncate font-semibold">{block.farmerName}</span>
-      <span className="truncate">
+      <span className="truncate max-md:whitespace-normal">
         {name(block.villageName, block.villageNameHi)}, {name(block.serviceName, block.serviceNameHi)}
       </span>
     </>

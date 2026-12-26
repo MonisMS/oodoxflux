@@ -28,11 +28,8 @@ export default async function ReplanPage({ searchParams }: PageProps<"/office/re
   // "Move its later jobs" opens this page with the machine chosen.
   const chosen = broken.find((b) => String(b.machineId) === machine);
   return (
-    <>
-      <FieldBreakdowns breakdowns={broken} />
-      <ReplanScreen key={chosen?.machineId ?? 0} broken={chosen && { machineId: String(chosen.machineId), note: chosen.note }} villages={villages} machines={machines} operators={operators} from={forInput(now)} to={forInput(evening)} />
-      <RecentReplans replans={recent} />
-    </>
+    <ReplanScreen key={chosen?.machineId ?? 0} broken={chosen && { machineId: String(chosen.machineId), note: chosen.note }} villages={villages} machines={machines} operators={operators} from={forInput(now)} to={forInput(evening)}
+      breakdowns={<FieldBreakdowns breakdowns={broken} />} recent={<RecentReplans replans={recent} />} />
   );
 }
 

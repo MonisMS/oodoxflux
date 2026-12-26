@@ -1,13 +1,16 @@
 "use client";
+import { Plus } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Problem } from "@/app/(office)/office/khata/parts";
 import { Field } from "@/components/Field";
+import { Badge, Section, Sheet, type Tone } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
 import { rupees } from "@/shared/money";
-import type { Claim, Loan, RatesBoard } from "@/shared/schemas/rates";
+import type { Claim, ClaimStatus, Loan, RatesBoard } from "@/shared/schemas/rates";
+import { rowButton } from "./row";
 
 const KEY = "rates";
 
@@ -18,32 +21,40 @@ function FullDay({ day }: { day: string }) {
   return <time dateTime={day}>{text}</time>;
 }
 
+const TONE: Record<ClaimStatus, Tone> = { draft: "neutral", submitted: "info", approved: "warn", received: "good", rejected: "bad" };
+
 export function LoansAndClaims({ board }: { board: RatesBoard }) {
   const { t } = useTranslation();
   return (
     <>
-      <Section title={t("rates.loans")} help={t("rates.loansHelp")} add={t("rates.newLoan")} form={(close) => <NewLoan board={board} close={close} />}>
-        {board.loans.map((loan) => <LoanLine key={loan.id} loan={loan} />)}
-      </Section>
-      <Section title={t("rates.claims")} help={t("rates.claimsHelp")} add={t("rates.newClaim")} form={(close) => <NewClaim board={board} close={close} />}>
-        {board.claims.map((claim) => <ClaimLine key={`${claim.id}-${claim.status}`} claim={claim} />)}
-      </Section>
+      <Part title={t("rates.loans")} help={t("rates.loansHelp")} add={t("rates.newLoan")} form={(close) => <NewLoan board={board} close={close} />}>
+        {board.loans.length > 0 && (
+          <table className="data">
+            <thead><tr><th>{t("rates.machine")}</th><th>{t("rates.loanHead")}</th><th>{t("home.state")}</th><th className="num">EMI</th><th><span className="sr-only">{t("replan.action")}</span></th></tr></thead>
+            <tbody>{board.loans.map((loan) => <LoanLine key={loan.id} loan={loan} />)}</tbody>
+          </table>
+        )}
+      </Part>
+      <Part title={t("rates.claims")} help={t("rates.claimsHelp")} add={t("rates.newClaim")} form={(close) => <NewClaim board={board} close={close} />}>
+        {board.claims.length > 0 && (
+          <table className="data">
+            <thead><tr><th>{t("rates.machine")}</th><th>{t("rates.scheme")}</th><th>{t("home.state")}</th><th className="num">{t("bill.amount")}</th><th><span className="sr-only">{t("replan.action")}</span></th></tr></thead>
+            <tbody>{board.claims.map((claim) => <ClaimLine key={`${claim.id}-${claim.status}`} claim={claim} />)}</tbody>
+          </table>
+        )}
+      </Part>
     </>
   );
 }
 
-function Section({ title, help, add, form, children }: { title: string; help: string; add: string; form: (close: () => void) => ReactNode; children: ReactNode }) {
+function Part({ title, help, add, form, children }: { title: string; help: string; add: string; form: (close: () => void) => ReactNode; children: ReactNode }) {
   const [adding, setAdding] = useState(false);
+  const close = () => setAdding(false);
   return (
-    <section className={`${ui.card} p-4 sm:p-6`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">{title}</h2>
-        <button type="button" className={ui.secondary} aria-expanded={adding} onClick={() => setAdding(!adding)}>{add}</button>
-      </div>
-      <p className="text-sm text-muted">{help}</p>
-      {adding && form(() => setAdding(false))}
-      <ul className="mt-2 divide-y divide-line">{children}</ul>
-    </section>
+    <Section title={title} note={help} actions={<button type="button" className={ui.secondary} aria-haspopup="dialog" aria-expanded={adding} onClick={() => setAdding(true)}><Plus size={17} aria-hidden /> {add}</button>}>
+      {children}
+      <Sheet title={add} open={adding} onClose={close}>{form(close)}</Sheet>
+    </Section>
   );
 }
 
@@ -51,61 +62,52 @@ function LoanLine({ loan }: { loan: Loan }) {
   const { t } = useTranslation();
   const { busy, problem, run } = useAction(KEY);
   return (
-    <li className="py-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span>
-          <strong>{loan.machine}</strong> · {loan.lender}
-          <span className="block text-sm text-muted">{t("rates.loanOf", { amount: rupees(loan.principal) })} · {t("rates.lastEmi")} <FullDay day={loan.lastOn} /></span>
-        </span>
-        <span className="flex flex-wrap items-center gap-3">
-          <span className="text-right">
-            <strong>{rupees(loan.emi)}</strong>
-            {loan.dueOn && <span className={`block text-sm ${loan.late ? "font-semibold text-danger" : "text-muted"}`}>{t(loan.late ? "rates.late" : "rates.due")} <FullDay day={loan.dueOn} /></span>}
-          </span>
-          {loan.dueOn ? (
-            <button type="button" className={ui.primary} disabled={busy} onClick={() => window.confirm(t("rates.sure", { amount: rupees(loan.emi), name: loan.lender })) && void run(() => call(`/api/loans/${loan.id}/pay`, { body: { dueOn: loan.dueOn } }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>
-          ) : <span className="text-sm text-muted">{t("rates.allPaid")}</span>}
-        </span>
-      </div>
-      <Problem text={problem} />
-    </li>
+    <tr>
+      <td className="font-medium">{loan.machine}</td>
+      <td>{loan.lender}<span className="block text-sm text-muted">{t("rates.loanOf", { amount: rupees(loan.principal) })} · {t("rates.lastEmi")} <FullDay day={loan.lastOn} /></span></td>
+      <td>{loan.dueOn ? <Badge tone={loan.late ? "bad" : "neutral"}>{t(loan.late ? "rates.late" : "rates.due")} <span className="ml-1"><FullDay day={loan.dueOn} /></span></Badge> : <Badge tone="good">{t("rates.allPaid")}</Badge>}</td>
+      <td className="num end font-semibold">{rupees(loan.emi)}</td>
+      <td className="num">
+        {loan.dueOn && <button type="button" className={rowButton} disabled={busy} onClick={() => window.confirm(t("rates.sure", { amount: rupees(loan.emi), name: loan.lender })) && void run(() => call(`/api/loans/${loan.id}/pay`, { body: { dueOn: loan.dueOn } }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>}
+        <Problem text={problem} />
+      </td>
+    </tr>
   );
 }
 
 function ClaimLine({ claim }: { claim: Claim }) {
   const { t } = useTranslation();
   const { busy, problem, run, errorOf } = useAction(KEY);
-  const move = (to: string, amount?: FormDataEntryValue | null) => void run(() => call(`/api/claims/${claim.id}/move`, { body: { to, amount } }));
+  const [receiving, setReceiving] = useState(false);
+  const move = (to: string, amount?: FormDataEntryValue | null) => void run(() => call(`/api/claims/${claim.id}/move`, { body: { to, amount } }), () => setReceiving(false));
   const receive = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     move("received", new FormData(event.currentTarget).get("amount"));
   };
   const date = claim.receivedOn ?? claim.approvedOn ?? claim.submittedOn;
   return (
-    <li className="py-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span>
-          <strong>{claim.machine}</strong> · {claim.scheme}
-          <span className="block text-sm text-muted">{t("rates.claimSum", { percent: claim.percent, cost: rupees(claim.cost) })}</span>
-        </span>
-        <span className="text-right">
-          <strong>{rupees(claim.received ?? claim.amount)}</strong>
-          <span className={`block text-sm ${claim.status === "rejected" ? "text-danger" : "text-muted"}`}>{t(`rates.claim.${claim.status}`)}{date && claim.status !== "rejected" && <> <FullDay day={date} /></>}</span>
-        </span>
-      </div>
-      <div className="mt-2 flex flex-wrap items-end gap-2">
-        {claim.status === "draft" && <button type="button" className={ui.secondary} disabled={busy} onClick={() => move("submitted")}>{t("rates.move.submitted")}</button>}
-        {claim.status === "submitted" && <button type="button" className={ui.secondary} disabled={busy} onClick={() => move("approved")}>{t("rates.move.approved")}</button>}
-        {claim.status === "approved" && (
-          <form className="flex flex-wrap items-end gap-2" onSubmit={receive} noValidate>
-            <Field label={t("rates.receivedAmount")} error={errorOf("amount")}><input name="amount" inputMode="decimal" className={ui.input} defaultValue={Number(claim.amount)} /></Field>
-            <button type="submit" className={ui.primary} disabled={busy}>{t("rates.move.received")}</button>
+    <tr>
+      <td className="font-medium">{claim.machine}</td>
+      <td>{claim.scheme}<span className="block text-sm text-muted">{t("rates.claimSum", { percent: claim.percent, cost: rupees(claim.cost) })}</span></td>
+      <td><Badge tone={TONE[claim.status]}>{t(`rates.claim.${claim.status}`)}{date && claim.status !== "rejected" && <span className="ml-1"><FullDay day={date} /></span>}</Badge></td>
+      <td className="num end font-semibold">{rupees(claim.received ?? claim.amount)}</td>
+      <td className="num">
+        <div className="flex flex-wrap md:justify-end">
+          {claim.status === "draft" && <button type="button" className={rowButton} disabled={busy} onClick={() => move("submitted")}>{t("rates.move.submitted")}</button>}
+          {claim.status === "submitted" && <button type="button" className={rowButton} disabled={busy} onClick={() => move("approved")}>{t("rates.move.approved")}</button>}
+          {claim.status === "approved" && <button type="button" className={rowButton} disabled={busy} aria-haspopup="dialog" onClick={() => setReceiving(true)}>{t("rates.move.received")}</button>}
+          {(claim.status === "submitted" || claim.status === "approved") && <button type="button" className={`${rowButton} text-danger! hover:bg-danger-50`} disabled={busy} onClick={() => move("rejected")}>{t("rates.move.rejected")}</button>}
+        </div>
+        {!receiving && <Problem text={problem} />}
+        <Sheet title={t("rates.move.received")} note={`${claim.machine}, ${claim.scheme}`} open={receiving} onClose={() => setReceiving(false)}>
+          <form className="grid gap-4" onSubmit={receive} noValidate>
+            <Field label={t("rates.receivedAmount")} error={errorOf("amount")}><input autoComplete="off" name="amount" inputMode="decimal" className={ui.input} defaultValue={Number(claim.amount)} /></Field>
+            <Problem text={problem} />
+            <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy}>{busy ? t("auth.wait") : t("rates.save")}</button>
           </form>
-        )}
-        {(claim.status === "submitted" || claim.status === "approved") && <button type="button" className={ui.secondary} disabled={busy} onClick={() => move("rejected")}>{t("rates.move.rejected")}</button>}
-      </div>
-      <Problem text={problem} />
-    </li>
+        </Sheet>
+      </td>
+    </tr>
   );
 }
 
@@ -115,9 +117,9 @@ function NewLoan({ board, close }: { board: RatesBoard; close: () => void }) {
   return (
     <AddForm busy={busy} problem={problem} submit={(body) => void run(() => call("/api/loans", { body }), close)}>
       <MachineSelect board={board} />
-      <Field label={t("rates.lender")} error={errorOf("lender")}><input name="lender" className={ui.input} maxLength={120} /></Field>
-      <Field label={t("rates.principal")} error={errorOf("principal")}><input name="principal" inputMode="decimal" className={ui.input} /></Field>
-      <Field label={t("rates.emi")} error={errorOf("emi")}><input name="emi" inputMode="decimal" className={ui.input} /></Field>
+      <Field label={t("rates.lender")} error={errorOf("lender")}><input autoComplete="off" name="lender" className={ui.input} maxLength={120} /></Field>
+      <Field label={t("rates.principal")} error={errorOf("principal")}><input autoComplete="off" name="principal" inputMode="decimal" className={ui.input} /></Field>
+      <Field label={t("rates.emi")} error={errorOf("emi")}><input autoComplete="off" name="emi" inputMode="decimal" className={ui.input} /></Field>
       <Field label={t("rates.firstOn")} error={errorOf("firstOn")}><input name="firstOn" type="date" className={ui.input} /></Field>
       <Field label={t("rates.lastOn")} error={errorOf("lastOn")}><input name="lastOn" type="date" className={ui.input} /></Field>
     </AddForm>
@@ -130,9 +132,9 @@ function NewClaim({ board, close }: { board: RatesBoard; close: () => void }) {
   return (
     <AddForm busy={busy} problem={problem} submit={(body) => void run(() => call("/api/claims", { body }), close)}>
       <MachineSelect board={board} />
-      <Field label={t("rates.scheme")} error={errorOf("scheme")}><input name="scheme" className={ui.input} maxLength={120} /></Field>
-      <Field label={t("rates.cost")} error={errorOf("cost")}><input name="cost" inputMode="decimal" className={ui.input} /></Field>
-      <Field label={t("rates.percent")} error={errorOf("percent")}><input name="percent" inputMode="decimal" className={ui.input} defaultValue={40} /></Field>
+      <Field label={t("rates.scheme")} error={errorOf("scheme")}><input autoComplete="off" name="scheme" className={ui.input} maxLength={120} /></Field>
+      <Field label={t("rates.cost")} error={errorOf("cost")}><input autoComplete="off" name="cost" inputMode="decimal" className={ui.input} /></Field>
+      <Field label={t("rates.percent")} error={errorOf("percent")}><input autoComplete="off" name="percent" inputMode="decimal" className={ui.input} defaultValue={40} /></Field>
     </AddForm>
   );
 }
@@ -145,12 +147,10 @@ function MachineSelect({ board }: { board: RatesBoard }) {
 function AddForm({ busy, problem, submit, children }: { busy: boolean; problem: string; submit: (body: Record<string, FormDataEntryValue>) => void; children: ReactNode }) {
   const { t } = useTranslation();
   return (
-    <form className="mt-3 grid gap-3 rounded-xl bg-brand-50 p-4 sm:grid-cols-2" noValidate onSubmit={(event) => { event.preventDefault(); submit(Object.fromEntries(new FormData(event.currentTarget))); }}>
+    <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); submit(Object.fromEntries(new FormData(event.currentTarget))); }}>
       {children}
-      <div className="grid gap-2 sm:col-span-2">
-        <Problem text={problem} />
-        <div><button type="submit" className={ui.primary} disabled={busy}>{busy ? t("auth.wait") : t("rates.save")}</button></div>
-      </div>
+      <Problem text={problem} />
+      <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy}>{busy ? t("auth.wait") : t("rates.save")}</button>
     </form>
   );
 }

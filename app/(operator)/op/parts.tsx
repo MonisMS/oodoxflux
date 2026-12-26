@@ -1,94 +1,95 @@
 "use client";
-import { MapPin, Tractor, CalendarClock } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Badge, Notice, type Tone } from "@/components/kit";
 import { ApiError } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { dateText, timeText } from "@/shared/dates";
 import type { JobStage, JobSummary } from "@/shared/schemas/jobs";
 
-const STAGE_LOOK: Record<JobStage, string> = {
-  scheduled: "bg-canvas text-ink border-line",
-  started: "bg-gold-50 text-gold-700 border-gold",
-  finished: "bg-gold-50 text-gold-700 border-gold",
-  agreed: "bg-brand-100 text-brand-800 border-brand-600",
-  disputed: "bg-danger-50 text-danger border-danger",
-};
+// Used in sunlight, with dirty hands: everything is larger than in the office. The "!" also beats the smaller Hindi and touch sizes.
+/** The one next step. */
+export const next = `${ui.primary} min-h-14! w-full py-2 text-lg! whitespace-normal!`;
+/** Everything else that can be pressed. */
+export const other = `${ui.secondary} min-h-[3.25rem]! py-2 text-[1.0625rem]! whitespace-normal!`;
+export const back = "inline-flex min-h-11 items-center gap-2 justify-self-start text-[1.0625rem] font-medium text-muted hover:text-ink";
 
-/** Who, where, when and which machine. */
-export function JobFacts({ job }: { job: JobSummary }) {
+const STAGE_TONE: Record<JobStage, Tone> = { scheduled: "neutral", started: "info", finished: "warn", agreed: "good", disputed: "bad" };
+
+/** When, who, where and which machine. */
+export function JobFacts({ job, as: Heading = "h2" }: { job: JobSummary; as?: "h1" | "h2" }) {
   const { t, i18n } = useTranslation();
   const hindi = i18n.language === "hi";
   const starts = new Date(job.startsAt);
   return (
-    <div className="grid gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="flex items-center gap-2 text-xl font-bold text-brand-700"><CalendarClock size={22}/>
-          {dateText(starts, i18n.language)}, {timeText(starts, i18n.language)}
+    <div className="grid gap-3 text-[1.0625rem]">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p className="text-2xl font-semibold tracking-tight">
+          {timeText(starts, i18n.language)} <span className="text-[1.0625rem] font-normal tracking-normal text-muted">{dateText(starts, i18n.language)}</span>
         </p>
-        <span className={`rounded-full border px-3 py-1 text-sm font-semibold ${STAGE_LOOK[job.stage]}`}>{t(`jobs.stage.${job.stage}`)}</span>
+        <span className="[&>span]:px-2.5 [&>span]:py-1 [&>span]:text-base!"><Badge tone={STAGE_TONE[job.stage]}>{t(`jobs.stage.${job.stage}`)}</Badge></span>
       </div>
-      <p className="flex items-center gap-2 text-lg font-semibold"><Tractor size={20}/>{(hindi && job.serviceNameHi) || job.serviceName}</p>
-      <p className="flex items-center gap-2 text-lg"><MapPin size={20}/>
-        {job.farmerName}, {(hindi && job.villageNameHi) || job.villageName}
-      </p>
-      <p>
-        {job.fieldLabel && `${t("jobs.field")}: ${job.fieldLabel} (${job.fieldAcres} ${t("jobs.acresUnit")}) · `}
-        {t("jobs.machine")}: {job.machineCode}
-      </p>
+      <div>
+        <Heading className="text-xl!">{job.farmerName}, {(hindi && job.villageNameHi) || job.villageName}</Heading>
+        <p>{(hindi && job.serviceNameHi) || job.serviceName}</p>
+      </div>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+        {job.fieldLabel && <><dt className="text-muted">{t("jobs.field")}</dt><dd>{job.fieldLabel} ({job.fieldAcres} {t("jobs.acresUnit")})</dd></>}
+        <dt className="text-muted">{t("jobs.machine")}</dt><dd>{job.machineCode}</dd>
+      </dl>
     </div>
   );
 }
 
 export function Field({ label, hint, error, ...input }: { label: string; hint?: string; error?: string } & ComponentProps<"input">) {
   return (
-    <label className="grid gap-1.5 text-lg font-semibold">
+    <label className="grid gap-1.5 text-[1.0625rem] font-medium">
       {label}
       {hint && <span className="text-base font-normal text-muted">{hint}</span>}
-      <input autoComplete="off" {...input} className={`${ui.input} min-h-14 text-xl`} aria-invalid={Boolean(error)} />
+      <input autoComplete="off" {...input} className={`${ui.input} min-h-14! text-xl!`} aria-invalid={Boolean(error)} />
       {error && <span className="text-base text-danger">{error}</span>}
     </label>
   );
 }
+
+/** One large option, for a radio button inside it. */
+export const option =
+  "flex min-h-[3.25rem] cursor-pointer items-center rounded-lg border border-line-strong bg-surface px-4 py-2 text-[1.0625rem] font-medium has-checked:border-brand-600 has-checked:bg-brand-50 has-checked:font-semibold has-checked:text-brand-800 has-checked:ring-1 has-checked:ring-brand-600 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600";
 
 /** Large buttons where one is chosen. */
 export function Choice<V extends string>({ label, name, value, options, error, onChange }: {
   label: string; name: string; value: V | null; options: { value: V; label: string }[]; error?: string; onChange: (value: V) => void;
 }) {
   return (
-    <fieldset className="grid gap-2">
-      <legend className="mb-1.5 text-lg font-semibold">{label}</legend>
+    <fieldset>
+      <legend className="mb-1.5 text-[1.0625rem] font-medium">{label}</legend>
       <div className="flex flex-wrap gap-2">
-        {options.map((option) => (
-          <label
-            key={option.value}
-            className="flex min-h-14 flex-1 cursor-pointer items-center justify-center rounded-xl border-2 border-line bg-surface px-4 text-center text-lg font-semibold has-checked:border-brand-600 has-checked:bg-brand-600 has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-brand-600"
-          >
-            <input type="radio" name={name} className="sr-only" checked={value === option.value} onChange={() => onChange(option.value)} />
-            {option.label}
+        {options.map((each) => (
+          <label key={each.value} className={`${option} flex-1 justify-center text-center`}>
+            <input type="radio" name={name} className="sr-only" checked={value === each.value} onChange={() => onChange(each.value)} />
+            {each.label}
           </label>
         ))}
       </div>
-      {error && <span className="text-danger">{error}</span>}
+      {error && <span className="mt-1.5 block text-base text-danger">{error}</span>}
     </fieldset>
   );
 }
 
+/** One step of a job. A line and space part it from the step before. */
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className={`${ui.card} grid gap-4 p-4`}>
-      <h2 className="flex items-center gap-2 text-xl font-bold text-brand-700"><CalendarClock size={22}/>{title}</h2>
+    <section className="grid gap-4 border-t border-line pt-6 [:is(a,ol)+&]:border-t-0 [:is(a,ol)+&]:pt-0">
+      <h2 className="text-xl">{title}</h2>
       {children}
     </section>
   );
 }
 
-export const Problem = ({ text }: { text: string }) =>
-  text ? (
-    <p role="alert" className="rounded-xl bg-danger-50 p-3 text-lg text-danger">
-      {text}
-    </p>
-  ) : null;
+/** The kit's notice, in letters that can be read outdoors. */
+export const Note = (props: ComponentProps<typeof Notice>) => <div className="[&>div]:text-[1.0625rem]!"><Notice {...props} /></div>;
+
+export const Problem = ({ text }: { text: string }) => (text ? <Note tone="bad" role="alert">{text}</Note> : null);
 
 /** The message for a failed call, in the operator's language. */
 export function useProblemText() {

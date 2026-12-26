@@ -13,12 +13,12 @@ export function JobPhotos({ photos }: { photos: Job["photos"] }) {
       {photos.map((photo, index) => (
         <li key={photo.id}>
           {missing.includes(photo.id) ? (
-            <p className="grid aspect-square place-items-center rounded-xl border border-line p-2 text-center text-sm text-muted">{t("jobs.photo.missing")}</p>
+            <p className="grid aspect-square place-items-center rounded-lg bg-canvas p-2 text-center text-sm text-muted">{t("jobs.photo.missing")}</p>
           ) : (
             <a href={photo.url} target="_blank" rel="noreferrer">
               {/* Private photos come from our own API, so next/image cannot fetch them. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photo.url} onError={() => setMissing((ids) => [...ids, photo.id])} alt={t("jobs.photo.alt", { n: index + 1 })} className="aspect-square w-full rounded-xl border border-line object-cover" />
+              <img src={photo.url} onError={() => setMissing((ids) => [...ids, photo.id])} alt={t("jobs.photo.alt", { n: index + 1 })} className="aspect-square w-full rounded-lg bg-canvas object-cover" />
             </a>
           )}
         </li>

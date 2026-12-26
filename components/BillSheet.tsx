@@ -1,5 +1,5 @@
 "use client";
-import { Printer } from "lucide-react";
+import { ArrowLeft, Printer } from "lucide-react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { ui } from "@/lib/ui";
@@ -18,71 +18,78 @@ export function BillSheet({ bill, farmer, upi, back }: { bill: Invoice; farmer: 
   const day = (value: string) => `${dateText(new Date(value.length > 10 ? value : `${value}T12:00:00+05:30`), i18n.language)} ${value.slice(0, 4)}`;
   const left = Math.max(Number(bill.total) - Number(bill.paid), 0);
   const due = Number(farmer.due);
+  // Columns that a phone shows under the work instead. Paper always has them.
+  const wide = "hidden whitespace-nowrap pr-6 text-right sm:table-cell print:table-cell";
   return (
-    <main className="mx-auto grid max-w-3xl gap-4 p-4 print:max-w-none print:p-0">
-      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Link href={back} className="inline-flex min-h-11 items-center font-semibold text-brand-700">← {t("bill.back")}</Link>
-        <div className="flex flex-wrap gap-2">
+    <main className="min-h-dvh sm:bg-canvas sm:px-6 sm:pb-12 print:min-h-0 print:bg-white print:p-0">
+      <style>{"@page { size: A4; margin: 16mm 15mm; }"}</style>
+      <div className="mx-auto flex max-w-[50rem] flex-wrap items-center justify-between gap-2 px-4 py-3 max-sm:border-b max-sm:border-line sm:px-0 sm:py-4 print:hidden">
+        <Link href={back} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"><ArrowLeft size={16} aria-hidden /> {t("bill.back")}</Link>
+        <div className="flex flex-wrap items-center gap-1">
           <LanguageToggle />
-          <button type="button" className={ui.primary} onClick={() => window.print()}><Printer aria-hidden className="size-5" /> {t("bill.print")}</button>
+          <button type="button" className={`${ui.primary} max-sm:px-3`} onClick={() => window.print()}><Printer aria-hidden size={17} className="max-sm:hidden" /> {t("bill.print")}</button>
         </div>
       </div>
-      <article className={`${ui.card} grid gap-5 p-5 sm:p-8 print:rounded-none print:border-0 print:p-0`}>
-        <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-brand-600 pb-4">
-          <div><Logo /><p className="mt-1 text-sm text-muted">{t("bill.work")}</p></div>
-          <div className="text-right">
-            <h1 className="text-xl font-bold">{t("bill.title")}</h1>
-            <p className="font-semibold">{bill.invoiceNo}</p>
-            <p className="text-sm">{t("bill.date")}: {day(bill.issuedOn)}</p>
-            <p className="text-sm">{t("khata.bill.dueOn")}: {day(bill.dueOn)}</p>
+      <article className="mx-auto grid max-w-[50rem] gap-8 bg-white px-4 py-6 sm:border sm:border-line sm:p-12 print:max-w-none print:border-0 print:p-0 print:text-black print:[--color-muted:#444]">
+        <header className="flex flex-wrap items-start justify-between gap-x-8 gap-y-5">
+          <div><Logo /><p className="mt-2 text-sm text-muted">{t("bill.work")}</p></div>
+          <div className="sm:text-right print:text-right">
+            <h1>{t("bill.title")}</h1>
+            <p className="text-muted">{bill.invoiceNo}</p>
           </div>
         </header>
-        <p>
-          <span className="block text-sm text-muted">{t("bill.to")}</span>
-          <strong className="text-lg">{farmer.name}</strong>
-          <span className="block">{(hindi && farmer.villageNameHi) || farmer.villageName}, {farmer.phone}</span>
-        </p>
-        <table className="w-full text-sm">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-line-strong py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-x-12 print:grid-cols-[minmax(0,1fr)_auto_auto] print:gap-x-12">
+          <div className="col-span-2 sm:col-span-1 print:col-span-1">
+            <dt className="text-sm text-muted">{t("bill.to")}</dt>
+            <dd className="mt-0.5"><strong className="font-semibold">{farmer.name}</strong><span className="block">{(hindi && farmer.villageNameHi) || farmer.villageName}, {farmer.phone}</span></dd>
+          </div>
+          <div><dt className="text-sm text-muted">{t("bill.date")}</dt><dd className="mt-0.5 font-medium">{day(bill.issuedOn)}</dd></div>
+          <div><dt className="text-sm text-muted">{t("khata.bill.dueOn")}</dt><dd className="mt-0.5 font-medium">{day(bill.dueOn)}</dd></div>
+        </dl>
+        <table className="w-full">
           <thead>
-            <tr className="border-b border-ink text-left">
-              <th className="py-2 pr-3">{t("bill.item")}</th><th className="py-2 pr-3 text-right">{t("bill.quantity")}</th>
-              <th className="py-2 pr-3 text-right">{t("bill.rate")}</th><th className="py-2 text-right">{t("bill.amount")}</th>
+            <tr className="border-b border-line-strong text-left text-sm text-muted [&_th]:pb-2 [&_th]:font-medium">
+              <th className="pr-4">{t("bill.item")}</th><th className={wide}>{t("bill.quantity")}</th>
+              <th className={wide}>{t("bill.rate")}</th><th className="text-right">{t("bill.amount")}</th>
             </tr>
           </thead>
           <tbody>
             {bill.lines.map((line) => (
               <tr key={line.id} className="break-inside-avoid border-b border-line align-top">
-                <td className="py-2 pr-3">
+                <td className="py-3 pr-4">
                   {line.job ? (
                     <>
-                      <strong>{(hindi && line.job.serviceNameHi) || line.job.serviceName}</strong>{line.job.fieldLabel && `, ${line.job.fieldLabel}`}
-                      <span className="block text-muted">
+                      <span className="font-medium">{(hindi && line.job.serviceNameHi) || line.job.serviceName}</span>{line.job.fieldLabel && `, ${line.job.fieldLabel}`}
+                      <span className="block text-sm text-muted">
                         {line.job.machineCode}, {day(line.job.doneAt)}.{" "}
                         {Number(line.rate) === 0 ? t("khata.bill.stuck") : `${t("khata.work", { acres: line.job.acres ?? 0, hours: line.job.meterHours })} (${line.job.meterStart} → ${line.job.meterEnd})`}
                       </span>
                     </>
-                  ) : line.description}
+                  ) : <span className="font-medium">{line.description}</span>}
+                  <span className="block text-sm sm:hidden print:hidden">{line.quantity} {t(`khata.unit.${line.unit}`)} × {rupees(line.rate)}</span>
                 </td>
-                <td className="whitespace-nowrap py-2 pr-3 text-right">{line.quantity} {t(`khata.unit.${line.unit}`)}</td>
-                <td className="whitespace-nowrap py-2 pr-3 text-right">{rupees(line.rate)}</td>
-                <td className="whitespace-nowrap py-2 text-right font-semibold">{rupees(line.amount)}</td>
+                <td className={`${wide} py-3`}>{line.quantity} {t(`khata.unit.${line.unit}`)}</td>
+                <td className={`${wide} py-3`}>{rupees(line.rate)}</td>
+                <td className="whitespace-nowrap py-3 text-right font-medium">{rupees(line.amount)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <dl className="ml-auto grid w-full max-w-xs gap-1">
-          <Sum label={t("bill.total")} value={rupees(bill.total)} strong />
-          {Number(bill.paid) > 0 && <Sum label={t("khata.paid")} value={rupees(bill.paid)} />}
-          <Sum label={t("bill.left")} value={rupees(left)} strong />
-          {due > 0 && Math.round(due * 100) !== Math.round(left * 100) && <Sum label={t("bill.allDue")} value={rupees(due)} />}
-        </dl>
-        <p className="text-sm">{t("khata.bill.noGst")}</p>
-        {upi && due > 0 && <div className="break-inside-avoid border-t border-line pt-4"><PayByUpi account={upi} farmerId={farmer.id} amount={farmer.due} /></div>}
+        <div className="grid items-start gap-8 sm:grid-cols-[minmax(0,1fr)_17rem] print:grid-cols-[minmax(0,1fr)_17rem]">
+          <dl className="grid gap-2 break-inside-avoid sm:col-start-2 print:col-start-2">
+            <Sum label={t("bill.total")} value={rupees(bill.total)} />
+            {Number(bill.paid) > 0 && <Sum label={t("khata.paid")} value={rupees(bill.paid)} />}
+            <Sum label={t("bill.left")} value={rupees(left)} strong />
+            {due > 0 && Math.round(due * 100) !== Math.round(left * 100) && <Sum label={t("bill.allDue")} value={rupees(due)} />}
+          </dl>
+          {upi && due > 0 && <div className="break-inside-avoid max-sm:border-t max-sm:border-line max-sm:pt-6 sm:col-start-1 sm:row-start-1 print:col-start-1 print:row-start-1"><PayByUpi account={upi} farmerId={farmer.id} amount={farmer.due} /></div>}
+        </div>
+        <p className="border-t border-line pt-4 text-sm text-muted">{t("khata.bill.noGst")}</p>
       </article>
     </main>
   );
 }
 
 const Sum = ({ label, value, strong }: { label: string; value: string; strong?: boolean }) => (
-  <div className={`flex justify-between gap-4 ${strong ? "text-lg font-bold" : ""}`}><dt>{label}</dt><dd>{value}</dd></div>
+  <div className={`flex items-baseline justify-between gap-4 ${strong ? "border-t border-line-strong pt-2 text-lg font-semibold" : ""}`}><dt className={strong ? "text-base" : "text-muted"}>{label}</dt><dd className="whitespace-nowrap">{value}</dd></div>
 );

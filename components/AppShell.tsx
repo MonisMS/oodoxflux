@@ -19,7 +19,6 @@ import {
   Menu,
   X,
   LogOut,
-  CircleUserRound,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -29,9 +28,8 @@ import { useTranslation } from "react-i18next";
 import { call } from "@/lib/api-client";
 import { forgetFarmerPages } from "@/lib/offline/pages";
 import { forgetJobs, waitingCount } from "@/lib/offline/store";
-import { ui } from "@/lib/ui";
 import { MENU, type Role } from "@/shared/roles";
-import { LanguageToggle } from "./LanguageToggle";
+import { LanguageToggle, quiet } from "./LanguageToggle";
 import { Logo } from "./Logo";
 
 const groups = {
@@ -99,7 +97,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
         onClick={() => setOpen(false)}
         aria-current={active === item ? "page" : undefined}
       >
-        <Icon size={20} aria-hidden />
+        <Icon size={18} strokeWidth={1.9} aria-hidden />
         {t(item.label)}
       </Link>
     );
@@ -113,77 +111,76 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
       </div>
     ) : null;
   });
-  const logout = (
-    <button type="button" className={ui.secondary} onClick={signOut} disabled={leaving}>
-      <LogOut size={17} />
-      {t("app.signOut")}
-    </button>
+  const account = (
+    <div className="grid gap-1 border-t border-line pt-3">
+      <p className="px-2.5 leading-tight">
+        <strong className="block truncate font-semibold">{name}</strong>
+        <span className="text-[0.8125rem] text-muted">{t("roles." + role)}</span>
+      </p>
+      <div className="flex flex-wrap items-center">
+        <LanguageToggle />
+        <button type="button" className={quiet} onClick={signOut} disabled={leaving}>
+          <LogOut size={16} aria-hidden /> {t("app.signOut")}
+        </button>
+      </div>
+    </div>
   );
-  const office = role !== "operator";
-  return (
-    <div className={office ? "workspace" : "operator"}>
-      {office && (
-        <aside className="rail">
+  const screen = (
+    <main id="main" tabIndex={-1} data-page={active?.label.slice(5)} className="screen outline-none">
+      {children}
+    </main>
+  );
+  if (role === "operator")
+    return (
+      <div className="operator overflow-x-clip">
+        <header className="flex items-center justify-between gap-2 bar px-4 py-2.5">
           <Logo />
-          <nav>{sections}</nav>
-          {logout}
-        </aside>
-      )}
-      <div className="min-w-0">
-        <header className="appbar">
-          {office && (
-            <Dialog.Root open={open} onOpenChange={setOpen}>
-              <Dialog.Trigger
-                aria-label={t("design.menu")}
-                className="grid size-11 place-items-center rounded-xl border border-line lg:hidden"
-              >
-                <Menu />
-              </Dialog.Trigger>
-              <Dialog.Portal>
-                <Dialog.Overlay className="fixed inset-0 z-40 bg-black/35" />
-                <Dialog.Content aria-describedby={undefined} className="rail drawer">
-                  <div className="flex items-center justify-between">
-                    <Dialog.Title>
-                      <Logo />
-                    </Dialog.Title>
-                    <Dialog.Close aria-label={t("design.close")} className="grid size-11 place-items-center">
-                      <X />
-                    </Dialog.Close>
-                  </div>
-                  <p className="rounded-xl bg-brand-50 p-3 font-semibold">
-                    {name} · {t("roles." + role)}
-                  </p>
-                  <nav>{sections}</nav>
-                  {logout}
-                </Dialog.Content>
-              </Dialog.Portal>
-            </Dialog.Root>
-          )}
-          <div className={office ? "brand-slot lg:hidden" : "brand-slot"}>
-            <Logo />
-          </div>
-          <div className="ml-auto flex items-center gap-3">
-            <div className="hidden items-center gap-2 sm:flex">
-              <CircleUserRound className="text-brand-600" />
-              <div className="leading-tight">
-                <strong>{name}</strong>
-                <p className="text-sm text-muted">{t("roles." + role)}</p>
-              </div>
-            </div>
+          <div className="flex shrink-0 items-center">
             <LanguageToggle />
-            {!office && logout}
+            <button type="button" className={quiet} onClick={signOut} disabled={leaving} aria-label={t("app.signOut")}>
+              <LogOut size={18} aria-hidden /> <span className="hidden sm:inline">{t("app.signOut")}</span>
+            </button>
           </div>
         </header>
-        <main data-page={active?.label.slice(5)} className="screen">
-          {children}
-        </main>
-        {office && (
-          <nav className="dock">
-            {["office", "board", "requests", "khata"]
-              .map((key) => items.find((i) => i.label === "menu." + key))
-              .map((item) => item && link(item))}
-          </nav>
-        )}
+        {screen}
+      </div>
+    );
+  return (
+    <div className="workspace">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed! focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4! focus:py-2.5! focus:font-semibold">{t("design.skip")}</a>
+      <aside className="rail" aria-label={t("app.name")}>
+        <div className="px-2.5"><Logo /></div>
+        <nav aria-label={t("design.menu")}>{sections}</nav>
+        {account}
+      </aside>
+      <div className="min-w-0 overflow-x-clip">
+        <header className="flex items-center justify-between gap-2 bar px-4 py-2 lg:hidden">
+          <Logo />
+          <Dialog.Root open={open} onOpenChange={setOpen}>
+            <Dialog.Trigger aria-label={t("design.menu")} className="-mr-2 grid size-11 place-items-center rounded-lg">
+              <Menu size={22} />
+            </Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Overlay className="sheet-shade" />
+              <Dialog.Content aria-describedby={undefined} className="rail fixed inset-y-0 left-0 z-50 w-[min(84vw,19rem)]">
+                <div className="flex items-center justify-between pl-2.5">
+                  <Dialog.Title><Logo /></Dialog.Title>
+                  <Dialog.Close aria-label={t("design.close")} className="grid size-11 place-items-center rounded-lg">
+                    <X size={20} />
+                  </Dialog.Close>
+                </div>
+                <nav>{sections}</nav>
+                {account}
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        </header>
+        {screen}
+        <nav className="dock" aria-label={t("design.menu")}>
+          {["office", "board", "requests", "khata"]
+            .map((key) => items.find((i) => i.label === "menu." + key))
+            .map((item) => item && link(item))}
+        </nav>
       </div>
     </div>
   );

@@ -1,7 +1,9 @@
 "use client";
+import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
+import { Badge, Section, Sheet } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
@@ -17,57 +19,71 @@ export function PartsSection({ board }: { board: MachineBoard }) {
   const buy = board.parts.filter((part) => part.toBuy > 0);
   const text = [t("machines.buyTitle"), ...buy.map((part) => `${part.toBuy} x ${part.name} (${part.partNo})`)].join("\n");
   return (
-    <>
-      <section className={`${ui.card} p-4 sm:p-6`}>
-        <h2 className="text-lg font-bold">{t("machines.buyTitle")}</h2>
-        <p className="text-sm text-muted">{t("machines.buyHelp")}</p>
-        {buy.length === 0 ? <p className="mt-2">{t("machines.nothingToBuy")}</p> : (
+    <div className="grid items-start gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <Section className="xl:col-start-2" title={t("machines.buyTitle")} note={t("machines.buyHelp")}>
+        {buy.length === 0 ? <p className="border-y border-line py-4 text-muted">{t("machines.nothingToBuy")}</p> : (
           <>
-            <ul className="mt-2 divide-y divide-line">
+            <ul className="divide-y divide-line border-y border-line">
               {buy.map((part) => (
-                <li key={part.id} className="flex flex-wrap justify-between gap-3 py-2">
-                  <span><strong>{part.toBuy} ×</strong> {part.name} <span className="text-sm text-muted">{part.partNo}</span></span>
-                  <span className="font-semibold">{rupees(part.cost)}</span>
+                <li key={part.id} className="flex justify-between gap-3 py-2.5">
+                  <span><span className="font-semibold">{part.toBuy} ×</span> {part.name}<span className="block text-sm text-muted">{part.partNo}</span></span>
+                  <span className="shrink-0">{rupees(part.cost)}</span>
                 </li>
               ))}
-              <li className="flex justify-between gap-3 py-2 font-bold"><span>{t("machines.total")}</span><span>{rupees(board.buyTotal)}</span></li>
+              <li className="flex justify-between gap-3 py-2.5 font-semibold"><span>{t("machines.total")}</span><span>{rupees(board.buyTotal)}</span></li>
             </ul>
-            <a className={`${ui.secondary} mt-2`} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">{t("machines.sendList")}</a>
+            <a className={`${ui.secondary} mt-4`} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">{t("machines.sendList")}</a>
           </>
         )}
-      </section>
-      <section className={`${ui.card} p-4 sm:p-6`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-bold">{t("machines.parts")}</h2>
-          <button type="button" className={ui.secondary} aria-expanded={adding} onClick={() => setAdding(!adding)}>{t("machines.newPart")}</button>
-        </div>
-        {adding && <NewPart types={board.types} close={() => setAdding(false)} />}
-        <ul className="mt-2 divide-y divide-line">{board.parts.map((part) => <Part key={part.id} part={part} />)}</ul>
-      </section>
-    </>
+      </Section>
+      <Section
+        className="xl:col-start-1 xl:row-start-1"
+        title={t("machines.parts")}
+        actions={<button type="button" className={`${ui.ghost}`} aria-haspopup="dialog" onClick={() => setAdding(true)}><Plus size={16} aria-hidden /> {t("machines.newPart")}</button>}
+      >
+        <table className="data">
+          <thead>
+            <tr>
+              <th>{t("machines.partName")}</th>
+              <th className="num">{t("machines.priceShort")}</th>
+              <th className="num">{t("machines.stock")}</th>
+              <th><span className="sr-only">{t("replan.action")}</span></th>
+            </tr>
+          </thead>
+          <tbody>{board.parts.map((part) => <Part key={part.id} part={part} />)}</tbody>
+        </table>
+        <Sheet title={t("machines.newPart")} open={adding} onClose={() => setAdding(false)}>
+          <NewPart types={board.types} close={() => setAdding(false)} />
+        </Sheet>
+      </Section>
+    </div>
   );
 }
 
 function Part({ part }: { part: PartRow }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<"" | "buy" | "count">("");
-  const toggle = (which: "buy" | "count") => setOpen(open === which ? "" : which);
   return (
-    <li className="py-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span>
-          <strong>{part.name}</strong>
-          <span className="block text-sm text-muted">{part.partNo} · {part.type} · {rupees(part.unitCost)}</span>
+    <tr>
+      <td>
+        <span className="font-medium">{part.name}</span>
+        <span className="block text-sm text-muted">{part.partNo} · {part.type}</span>
+      </td>
+      <td className="num whitespace-nowrap" data-label={t("machines.priceShort")}>{rupees(part.unitCost)}</td>
+      <td className="num end whitespace-nowrap">
+        {part.low ? <Badge tone="bad">{t("machines.low", { count: part.onHand })}</Badge> : <><span className="max-md:hidden">{part.onHand}</span><span className="text-sm text-muted md:hidden">{t("machines.inStore", { count: part.onHand })}</span></>}
+      </td>
+      <td className="num">
+        <span className="inline-flex gap-1.5 max-md:mt-1.5">
+          <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen("buy")}>{t("machines.bought")}</button>
+          <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen("count")}>{t("machines.count")}</button>
         </span>
-        <span className="flex flex-wrap items-center gap-2 text-sm">
-          <span className={`rounded-full px-3 py-1 font-semibold ${part.low ? "bg-danger-50 text-danger" : "bg-brand-50 text-brand-700"}`}>{t(part.low ? "machines.low" : "machines.inStore", { count: part.onHand })}</span>
-          <button type="button" className={ui.secondary} aria-expanded={open === "buy"} onClick={() => toggle("buy")}>{t("machines.bought")}</button>
-          <button type="button" className={ui.secondary} aria-expanded={open === "count"} onClick={() => toggle("count")}>{t("machines.count")}</button>
-        </span>
-      </div>
-      {open === "buy" && <BuyForm part={part} close={() => setOpen("")} />}
-      {open === "count" && <CountForm part={part} close={() => setOpen("")} />}
-    </li>
+        <Sheet title={`${t(open === "count" ? "machines.count" : "machines.bought")}: ${part.name}`} note={`${part.partNo} · ${part.type}`} open={open !== ""} onClose={() => setOpen("")}>
+          {open === "buy" && <BuyForm part={part} close={() => setOpen("")} />}
+          {open === "count" && <CountForm part={part} close={() => setOpen("")} />}
+        </Sheet>
+      </td>
+    </tr>
   );
 }
 
@@ -81,13 +97,11 @@ function BuyForm({ part, close }: { part: PartRow; close: () => void }) {
     void run(() => call(`/api/parts/${part.id}/buy`, { body: { quantity: form.get("quantity"), unitCost: form.get("unitCost"), key } }), close);
   };
   return (
-    <form className="mt-3 grid gap-3 rounded-xl bg-brand-50 p-4 sm:grid-cols-2" onSubmit={submit} noValidate>
-      <Field label={t("machines.quantity")} error={errorOf("quantity")}><input name="quantity" type="number" min={1} className={ui.input} defaultValue={part.toBuy || 1} /></Field>
-      <Field label={t("machines.price")} error={errorOf("unitCost")}><input name="unitCost" inputMode="decimal" className={ui.input} defaultValue={Number(part.unitCost)} /></Field>
-      <div className="sm:col-span-2">
-        <Problem text={problem} />
-        <button type="submit" className={`${ui.primary} mt-2`} disabled={busy}>{busy ? t("auth.wait") : t("machines.saveBought")}</button>
-      </div>
+    <form className="grid gap-4" onSubmit={submit} noValidate>
+      <Field label={t("machines.quantity")} error={errorOf("quantity")}><input autoComplete="off" name="quantity" type="number" min={1} className={ui.input} defaultValue={part.toBuy || 1} /></Field>
+      <Field label={t("machines.price")} error={errorOf("unitCost")}><input autoComplete="off" name="unitCost" inputMode="decimal" className={ui.input} defaultValue={Number(part.unitCost)} /></Field>
+      <Problem text={problem} />
+      <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy}>{busy ? t("auth.wait") : t("machines.saveBought")}</button>
     </form>
   );
 }
@@ -101,12 +115,10 @@ function CountForm({ part, close }: { part: PartRow; close: () => void }) {
     void run(() => call(`/api/parts/${part.id}/count`, { body: { onHand } }), close);
   };
   return (
-    <form className="mt-3 grid gap-3 rounded-xl bg-brand-50 p-4 sm:grid-cols-2" onSubmit={submit} noValidate>
-      <Field label={t("machines.counted")} error={errorOf("onHand")}><input name="onHand" type="number" min={0} className={ui.input} defaultValue={part.onHand} /></Field>
-      <div className="sm:col-span-2">
-        <Problem text={problem} />
-        <button type="submit" className={`${ui.primary} mt-2`} disabled={busy}>{busy ? t("auth.wait") : t("machines.saveCount")}</button>
-      </div>
+    <form className="grid gap-4" onSubmit={submit} noValidate>
+      <Field label={t("machines.counted")} error={errorOf("onHand")}><input autoComplete="off" name="onHand" type="number" min={0} className={ui.input} defaultValue={part.onHand} /></Field>
+      <Problem text={problem} />
+      <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy}>{busy ? t("auth.wait") : t("machines.saveCount")}</button>
     </form>
   );
 }
@@ -119,18 +131,16 @@ function NewPart({ types, close }: { types: MachineBoard["types"]; close: () => 
     void run(() => call("/api/parts", { body: Object.fromEntries(new FormData(event.currentTarget)) }), close);
   };
   return (
-    <form className="mt-3 grid gap-3 rounded-xl bg-brand-50 p-4 sm:grid-cols-2" onSubmit={submit} noValidate>
-      <Field label={t("machines.partName")} error={errorOf("name")}><input name="name" className={ui.input} maxLength={80} /></Field>
-      <Field label={t("machines.partNo")} error={errorOf("partNo")}><input name="partNo" className={ui.input} maxLength={40} /></Field>
+    <form className="grid gap-4" onSubmit={submit} noValidate>
+      <Field label={t("machines.partName")} error={errorOf("name")}><input autoComplete="off" name="name" className={ui.input} maxLength={80} /></Field>
+      <Field label={t("machines.partNo")} error={errorOf("partNo")}><input autoComplete="off" name="partNo" className={ui.input} maxLength={40} /></Field>
       <Field label={t("machines.forMachine")}>
         <select name="machineTypeId" className={ui.input}>{types.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select>
       </Field>
-      <Field label={t("machines.warnAt")} error={errorOf("reorderLevel")}><input name="reorderLevel" type="number" min={0} className={ui.input} defaultValue={1} /></Field>
-      <Field label={t("machines.price")} error={errorOf("unitCost")}><input name="unitCost" inputMode="decimal" className={ui.input} /></Field>
-      <div className="sm:col-span-2">
-        <Problem text={problem} />
-        <button type="submit" className={`${ui.primary} mt-2`} disabled={busy}>{busy ? t("auth.wait") : t("machines.savePart")}</button>
-      </div>
+      <Field label={t("machines.warnAt")} error={errorOf("reorderLevel")}><input autoComplete="off" name="reorderLevel" type="number" min={0} className={ui.input} defaultValue={1} /></Field>
+      <Field label={t("machines.price")} error={errorOf("unitCost")}><input autoComplete="off" name="unitCost" inputMode="decimal" className={ui.input} /></Field>
+      <Problem text={problem} />
+      <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy}>{busy ? t("auth.wait") : t("machines.savePart")}</button>
     </form>
   );
 }

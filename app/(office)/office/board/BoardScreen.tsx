@@ -2,21 +2,26 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useUrlTab } from "@/lib/useUrlTab";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import type { DaySchedule, QueueRow } from "@/shared/schemas/board";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Notice, PageHeader, Tabs } from "@/components/kit";
 import { Problem, useErrorText } from "../khata/parts";
 import { BookingDialog } from "./BookingDialog";
 import { DayBoard } from "./DayBoard";
 import { addDays, REFRESH } from "./parts";
 import { WaitingList } from "./WaitingList";
 
-export function BoardScreen({ today, initialQueue }: { today: string; initialQueue: boolean }) {
+const ARROW = "grid size-9 place-items-center rounded-lg text-muted hover:bg-canvas hover:text-ink pointer-coarse:size-11";
+
+export function BoardScreen({ today }: { today: string }) {
   const { t, i18n } = useTranslation();
   const errorText = useErrorText();
-  const [tab, setTab] = useState<"board" | "queue">(initialQueue ? "queue" : "board");
+  const [tab, setTab] = useUrlTab("view", ["board", "queue"], "board");
   const [day, setDay] = useState(today);
+  const [busyOnly, setBusyOnly] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [saved, setSaved] = useState<{ day: string; farmer: string } | null>(null);
   const board = useQuery({
@@ -35,68 +40,39 @@ export function BoardScreen({ today, initialQueue }: { today: string; initialQue
     setTab("board");
     setSaved(null);
   };
-  const weekday = new Intl.DateTimeFormat(i18n.language === "hi" ? "hi-IN" : "en-IN", {
-    weekday: "short",
-    timeZone: "UTC",
-  });
+  const locale = i18n.language === "hi" ? "hi-IN" : "en-IN";
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
+  const longDay = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const monday = addDays(day, -((new Date(day).getUTCDay() + 6) % 7));
   const failed = tab === "board" ? board : queue;
   return (
-    <div className="grid gap-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{t("menu.board")}</h1>
-        <div className="flex gap-2" role="group" aria-label={t("menu.board")}>
-          {(["board", "queue"] as const).map((name) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={tab === name}
-              onClick={() => setTab(name)}
-              className={`min-h-12 rounded-xl border px-4 font-medium ${tab === name ? "border-brand-600 bg-brand-100" : "border-line bg-surface"}`}
-            >
-              {t(`board.tab.${name}`)}
-              {name === "queue" && queue.data && ` (${queue.data.length})`}
-            </button>
-          ))}
-        </div>
-      </header>
+    <div className="grid gap-6">
+      <PageHeader title={t("menu.board")} note={tab === "board" ? longDay.format(new Date(day)) : t("board.queue.help")} />
+      <Tabs
+        label={t("menu.board")}
+        value={tab}
+        items={[
+          { value: "board", label: t("board.tab.board") },
+          { value: "queue", label: t("board.tab.queue"), ...(queue.data && { count: queue.data.length }) },
+        ]}
+        onSelect={setTab}
+      />
       <Problem text={failed.isError ? errorText(failed.error) : undefined} />
       {tab === "board" && (
-        <>
-          <section className={ui.card + " p-3 sm:p-5"}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <input
-                type="date"
-                aria-label={t("board.slot.day")}
-                className={ui.input + " max-w-36 font-semibold px-2!"}
-                value={day}
-                onChange={(e) => e.target.validity.valid && e.target.value && show(e.target.value)}
-                min="1000-01-01"
-                max="9999-12-24"
-              />
-              <div className="flex shrink-0 items-center justify-between gap-1">
-                <button
-                  type="button"
-                  className="grid size-11 place-items-center rounded-xl hover:bg-canvas"
-                  aria-label={t("design.weekBefore")}
-                  onClick={() => show(addDays(day, -7))}
-                >
-                  <ChevronLeft />
-                </button>
-                <button type="button" className={ui.secondary + " whitespace-nowrap px-3!"} onClick={() => show(today)}>
-                  {t("board.today")}
-                </button>
-                <button
-                  type="button"
-                  className="grid size-11 place-items-center rounded-xl hover:bg-canvas"
-                  aria-label={t("design.weekAfter")}
-                  onClick={() => show(addDays(day, 7))}
-                >
-                  <ChevronRight />
-                </button>
-              </div>
+        <div className="grid gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+            <div className="flex items-center">
+              <button type="button" className={ARROW} aria-label={t("design.weekBefore")} onClick={() => show(addDays(day, -7))}>
+                <ChevronLeft size={19} aria-hidden />
+              </button>
+              <button type="button" className={ui.secondary + " mx-1 min-h-9! pointer-coarse:min-h-11! px-3!"} onClick={() => show(today)}>
+                {t("board.today")}
+              </button>
+              <button type="button" className={ARROW} aria-label={t("design.weekAfter")} onClick={() => show(addDays(day, 7))}>
+                <ChevronRight size={19} aria-hidden />
+              </button>
             </div>
-            <div className="week mt-4 grid grid-cols-7 gap-1 sm:gap-3">
+            <div className="grid grid-cols-7 gap-1 max-xl:order-last max-xl:w-full">
               {Array.from({ length: 7 }, (_, i) => {
                 const date = addDays(monday, i);
                 return (
@@ -106,36 +82,49 @@ export function BoardScreen({ today, initialQueue }: { today: string; initialQue
                     aria-pressed={date === day}
                     aria-current={date === today ? "date" : undefined}
                     onClick={() => show(date)}
+                    className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm whitespace-nowrap text-muted hover:bg-brand-50 hover:text-ink aria-pressed:bg-brand-600 aria-pressed:text-white max-sm:min-h-13 max-sm:flex-col max-sm:gap-0 max-sm:px-0"
                   >
                     <span>{weekday.format(new Date(date))}</span>
-                    <strong>{Number(date.slice(-2))}</strong>
+                    <strong className={`font-semibold ${date === today ? `underline decoration-2 underline-offset-4 ${date === day ? "" : "text-brand-700"}` : date === day ? "" : "font-medium"}`}>
+                      {Number(date.slice(-2))}
+                    </strong>
                   </button>
                 );
               })}
             </div>
-          </section>
-          {board.isPending && <p>{t("jobs.loading")}</p>}
+            <input name="day"
+              type="date"
+              aria-label={t("board.slot.day")}
+              className={ui.input + " w-38! min-h-9! pointer-coarse:min-h-11! px-2.5! max-sm:ml-auto"}
+              value={day}
+              onChange={(e) => e.target.validity.valid && e.target.value && show(e.target.value)}
+              min="1000-01-01"
+              max="9999-12-24"
+            />
+            <label className="inline-flex min-h-9 items-center gap-2 text-sm max-sm:order-last sm:ml-auto pointer-coarse:min-h-11">
+              <input name="busyOnly" type="checkbox" className="size-4 pointer-coarse:size-5" checked={busyOnly} onChange={(e) => setBusyOnly(e.target.checked)} />
+              {t("design.active")}
+            </label>
+          </div>
+          {board.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
           {board.data && (
-            <div
-              inert={board.isPlaceholderData}
-              className={`grid gap-4 ${board.isPlaceholderData ? "pointer-events-none opacity-50" : ""}`}
-            >
-              <DayBoard data={board.data} now={board.dataUpdatedAt} onOpen={setOpen} />
+            <div inert={board.isPlaceholderData} className={`grid gap-4 ${board.isPlaceholderData ? "pointer-events-none opacity-50" : ""}`}>
+              <DayBoard data={board.data} now={board.dataUpdatedAt} busyOnly={busyOnly} onOpen={setOpen} />
             </div>
           )}
-        </>
+        </div>
       )}
       {tab === "queue" && (
         <>
           {saved && (
-            <p role="status" className="flex flex-wrap items-center gap-3 rounded-xl bg-brand-50 p-3 font-medium">
+            <Notice tone="good" role="status">
               {t("board.queue.saved", { name: saved.farmer })}
-              <button type="button" className={ui.secondary} onClick={() => show(saved.day)}>
+              <button type="button" className="min-h-8 font-semibold underline underline-offset-2 pointer-coarse:min-h-11" onClick={() => show(saved.day)}>
                 {t("board.queue.see")}
               </button>
-            </p>
+            </Notice>
           )}
-          {queue.isPending && <p>{t("jobs.loading")}</p>}
+          {queue.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
           {queue.data && <WaitingList rows={queue.data} onBooked={(on, farmer) => setSaved({ day: on, farmer })} onPlanned={show} />}
         </>
       )}

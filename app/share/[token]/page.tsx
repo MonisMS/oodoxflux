@@ -19,9 +19,13 @@ export default async function SharedReportPage({ params, searchParams }: PagePro
   if (!(await shareIsOpen(db, token))) notFound();
   const report = await businessReport(db, periodSchema.parse((await searchParams).period));
   return (
-    <main className="mx-auto grid w-full grid-cols-1 max-w-7xl gap-5 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3"><Logo /><LanguageToggle /></div>
-      <BusinessView report={report} path={`/share/${token}`} />
-    </main>
+    <div className="overflow-x-clip">
+      <header className="bar py-2.5">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4"><Logo /><LanguageToggle /></div>
+      </header>
+      <main className="mx-auto max-w-6xl px-4 pt-6 pb-16 [--side:max(1rem,calc(50vw-35rem))] [--top:1.5rem]">
+        <BusinessView report={report} path={`/share/${token}`} />
+      </main>
+    </div>
   );
 }
