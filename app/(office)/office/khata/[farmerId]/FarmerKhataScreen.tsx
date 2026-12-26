@@ -4,7 +4,7 @@ import { Printer } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, Empty, Notice, PageHeader, Section, Segments, Sheet, Stats, type Tone } from "@/components/kit";
+import { Badge, Empty, Notice, PageHeader, Section, Segments, Sheet, Stats, type Tone, Paged } from "@/components/kit";
 import { PayByUpi } from "@/components/PayByUpi";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
@@ -62,32 +62,34 @@ function Payments({ payments }: { payments: FarmerKhata["payments"] }) {
   return (
     <Section title={t("khata.payments")}>
       {payments.length === 0 ? <Empty>{t("khata.noPayments")}</Empty> : (
-        <table className="data">
-          <thead>
-            <tr>
-              <th>{t("khata.payment.when")}</th>
-              <th>{t("khata.payment.how")}</th>
-              <th>{t("khata.payment.taken")}</th>
-              <th className="num">{t("khata.payment.amount")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {payments.map((payment) => (
-              <tr key={payment.id}>
-                <td className="whitespace-nowrap"><When at={payment.receivedAt} /></td>
-                <td>{t(`khata.method.${payment.method}`)}{payment.reference && <span className="text-sm text-muted md:block"> {payment.reference}</span>}</td>
-                <td data-label={t("khata.payment.taken")}>
-                  {payment.receivedBy}
-                  {payment.cancelReason && <span className="block text-sm text-danger">{t("khata.bill.voidReason", { reason: payment.cancelReason })}</span>}
-                </td>
-                <td className="num end">
-                  <span className={`whitespace-nowrap font-semibold ${payment.cancelReason ? "text-muted line-through" : ""}`}>{rupees(payment.amount)}</span>
-                  {!payment.cancelReason && <button type="button" className={`${ui.quiet} mt-1 ml-auto flex! text-danger`} onClick={() => setWrong(payment)}>{t("khata.pay.wrong")}</button>}
-                </td>
+        <Paged rows={payments}>{(page) => (
+          <table className="data">
+            <thead>
+              <tr>
+                <th>{t("khata.payment.when")}</th>
+                <th>{t("khata.payment.how")}</th>
+                <th>{t("khata.payment.taken")}</th>
+                <th className="num">{t("khata.payment.amount")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {page.map((payment) => (
+                <tr key={payment.id}>
+                  <td className="whitespace-nowrap"><When at={payment.receivedAt} /></td>
+                  <td>{t(`khata.method.${payment.method}`)}{payment.reference && <span className="text-sm text-muted md:block"> {payment.reference}</span>}</td>
+                  <td data-label={t("khata.payment.taken")}>
+                    {payment.receivedBy}
+                    {payment.cancelReason && <span className="block text-sm text-danger">{t("khata.bill.voidReason", { reason: payment.cancelReason })}</span>}
+                  </td>
+                  <td className="num end">
+                    <span className={`whitespace-nowrap font-semibold ${payment.cancelReason ? "text-muted line-through" : ""}`}>{rupees(payment.amount)}</span>
+                    {!payment.cancelReason && <button type="button" className={`${ui.quiet} mt-1 ml-auto flex! py-1 whitespace-normal! text-danger`} onClick={() => setWrong(payment)}>{t("khata.pay.wrong")}</button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}</Paged>
       )}
       <Sheet title={t("khata.pay.wrong")} note={wrong && rupees(wrong.amount)} open={wrong !== null} onClose={() => setWrong(null)}>
         {wrong && <CancelPayment id={wrong.id} close={() => setWrong(null)} />}
@@ -108,42 +110,44 @@ function JobsToBill({ farmerId, jobs }: { farmerId: number; jobs: BillJob[] }) {
     run(() => call("/api/invoices", { body: { farmerId, jobCardIds: chosen.flatMap((job) => job.parts.filter((part) => part.invoiceId === null).map((part) => part.jobCardId)) } }));
   return (
     <Section title={t("khata.jobs.title")} className="xl:col-start-1">
-      <ul className="divide-y divide-line border-y border-line">
-        {jobs.map((job) => (
-          <li key={keyOf(job)} className="py-4">
-            <label className="flex items-start gap-3">
-              <input name="left"
-                type="checkbox" className="mt-1 size-5 shrink-0 accent-brand-600" disabled={!job.ready} checked={job.ready && !left.includes(keyOf(job))}
-                onChange={(event) => setLeft((old) => (event.target.checked ? old.filter((id) => id !== keyOf(job)) : [...old, keyOf(job)]))}
-              />
-              <span className="grid flex-1 gap-2">
-                {job.parts.map((part) => (
-                  <span key={part.bookingId} className="flex justify-between gap-x-4">
-                    <span>
-                      <span className="font-medium">{(hindi && part.serviceNameHi) || part.serviceName}</span>
-                      {part.fieldLabel && `, ${part.fieldLabel}`}{part.machineCode && `, ${part.machineCode}`}{part.doneAt && <>, <Day day={part.doneAt} /></>}
-                      {part.state === "agreed" ? (
-                        <span className="block text-sm text-muted">
-                          {t("khata.work", { acres: part.acres ?? 0, hours: part.meterHours })}
-                          {part.stuckMinutes ? ` · ${t("khata.stuck", { n: part.stuckMinutes })}` : ""}
-                          {` · ${part.quantity} ${t(`khata.unit.${part.unit}`)} × ${rupees(part.rate)}`}
-                        </span>
-                      ) : (
-                        <span className="block text-sm font-medium text-gold-700">{t(`khata.state.${part.state}`)}</span>
-                      )}
-                      {part.agreedByOffice && <span className="block text-sm text-gold-700">{t("review.officeSaidYes")}</span>}
-                      {part.doneAt && <Link href={`/office/review/${part.bookingId}`} className="text-sm font-medium text-brand-700 hover:underline">{t("review.open")}</Link>}
+      <Paged rows={jobs} size={6}>{(page) => (
+        <ul className="divide-y divide-line border-y border-line">
+          {page.map((job) => (
+            <li key={keyOf(job)} className="py-4">
+              <label className="flex items-start gap-3">
+                <input name="left"
+                  type="checkbox" className="mt-1 size-5 shrink-0 accent-brand-600" disabled={!job.ready} checked={job.ready && !left.includes(keyOf(job))}
+                  onChange={(event) => setLeft((old) => (event.target.checked ? old.filter((id) => id !== keyOf(job)) : [...old, keyOf(job)]))}
+                />
+                <span className="grid flex-1 gap-2">
+                  {job.parts.map((part) => (
+                    <span key={part.bookingId} className="flex justify-between gap-x-4">
+                      <span>
+                        <span className="font-medium">{(hindi && part.serviceNameHi) || part.serviceName}</span>
+                        {part.fieldLabel && `, ${part.fieldLabel}`}{part.machineCode && `, ${part.machineCode}`}{part.doneAt && <>, <Day day={part.doneAt} /></>}
+                        {part.state === "agreed" ? (
+                          <span className="block text-sm text-muted">
+                            {t("khata.work", { acres: part.acres ?? 0, hours: part.meterHours })}
+                            {part.stuckMinutes ? ` · ${t("khata.stuck", { n: part.stuckMinutes })}` : ""}
+                            {` · ${part.quantity} ${t(`khata.unit.${part.unit}`)} × ${rupees(part.rate)}`}
+                          </span>
+                        ) : (
+                          <span className="block text-sm font-medium text-gold-700">{t(`khata.state.${part.state}`)}</span>
+                        )}
+                        {part.agreedByOffice && <span className="block text-sm text-gold-700">{t("review.officeSaidYes")}</span>}
+                        {part.doneAt && <Link href={`/office/review/${part.bookingId}`} className="text-sm font-medium text-brand-700 hover:underline">{t("review.open")}</Link>}
+                      </span>
+                      {part.amount && <strong className="shrink-0 font-semibold">{rupees(part.amount)}</strong>}
                     </span>
-                    {part.amount && <strong className="shrink-0 font-semibold">{rupees(part.amount)}</strong>}
-                  </span>
-                ))}
-                {!job.ready && <span className="text-sm font-medium text-gold-700">{t("khata.jobs.wait")}</span>}
-                {job.acresWarning && <span className="text-sm font-medium text-gold-700">{t("khata.jobs.acres", job.acresWarning)}</span>}
-              </span>
-            </label>
-          </li>
-        ))}
-      </ul>
+                  ))}
+                  {!job.ready && <span className="text-sm font-medium text-gold-700">{t("khata.jobs.wait")}</span>}
+                  {job.acresWarning && <span className="text-sm font-medium text-gold-700">{t("khata.jobs.acres", job.acresWarning)}</span>}
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}</Paged>
       {problem && <div className="mt-4"><Problem text={problem} /></div>}
       {jobs.some((job) => job.ready) && (
         <button type="button" className={`${ui.primary} mt-4`} disabled={busy || chosen.length === 0} onClick={() => void make()}>
@@ -216,34 +220,36 @@ function Bills({ invoices, today }: { invoices: Invoice[]; today: string }) {
   return (
     <Section title={t("khata.bills")}>
       {invoices.length === 0 ? <Empty>{t("khata.noBills")}</Empty> : (
-        <table className="data">
-          <thead>
-            <tr>
-              <th>{t("khata.bill.no")}</th>
-              <th>{t("khata.payment.when")}</th>
-              <th>{t("khata.bill.dueOn")}</th>
-              <th>{t("khata.status")}</th>
-              <th className="num">{t("khata.payment.amount")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoices.map((bill) => {
-              const state = billState(bill, today);
-              return (
-                <tr key={bill.id} className="linked">
-                  <td>
-                    <button type="button" aria-haspopup="dialog" className="whole text-left font-medium" onClick={() => setOpen(bill.id)}>{bill.invoiceNo}</button>
-                    <span className="block text-sm text-muted md:hidden"><Day day={bill.issuedOn} /></span>
-                  </td>
-                  <td className="wide-only whitespace-nowrap"><Day day={bill.issuedOn} /></td>
-                  <td className="whitespace-nowrap" data-label={t("khata.bill.dueOn")}><Day day={bill.dueOn} /></td>
-                  <td><Badge tone={BILL_TONE[state] ?? "neutral"}>{t(`khata.bill.${state === "void" ? "cancelled" : state}`)}</Badge></td>
-                  <td className={`num end whitespace-nowrap font-semibold ${state === "void" ? "text-muted line-through" : ""}`}>{rupees(bill.total)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <Paged rows={invoices}>{(page) => (
+          <table className="data">
+            <thead>
+              <tr>
+                <th>{t("khata.bill.no")}</th>
+                <th>{t("khata.payment.when")}</th>
+                <th>{t("khata.bill.dueOn")}</th>
+                <th>{t("khata.status")}</th>
+                <th className="num">{t("khata.payment.amount")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {page.map((bill) => {
+                const state = billState(bill, today);
+                return (
+                  <tr key={bill.id} className="linked">
+                    <td>
+                      <button type="button" aria-haspopup="dialog" className="whole text-left font-medium" onClick={() => setOpen(bill.id)}>{bill.invoiceNo}</button>
+                      <span className="block text-sm text-muted md:hidden"><Day day={bill.issuedOn} /></span>
+                    </td>
+                    <td className="wide-only whitespace-nowrap"><Day day={bill.issuedOn} /></td>
+                    <td className="whitespace-nowrap" data-label={t("khata.bill.dueOn")}><Day day={bill.dueOn} /></td>
+                    <td><Badge tone={BILL_TONE[state] ?? "neutral"}>{t(`khata.bill.${state === "void" ? "cancelled" : state}`)}</Badge></td>
+                    <td className={`num end whitespace-nowrap font-semibold ${state === "void" ? "text-muted line-through" : ""}`}>{rupees(bill.total)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}</Paged>
       )}
       {shown && (
         <Sheet open title={shown.invoiceNo} note={<Day day={shown.issuedOn} />} onClose={() => setOpen(null)}>

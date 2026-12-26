@@ -4,7 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Problem } from "@/app/(office)/office/khata/parts";
 import { Field } from "@/components/Field";
-import { Badge, Section, Sheet, type Tone } from "@/components/kit";
+import { Badge, Section, Sheet, type Tone, Paged } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
@@ -29,18 +29,22 @@ export function LoansAndClaims({ board }: { board: RatesBoard }) {
     <>
       <Part title={t("rates.loans")} help={t("rates.loansHelp")} add={t("rates.newLoan")} form={(close) => <NewLoan board={board} close={close} />}>
         {board.loans.length > 0 && (
-          <table className="data">
-            <thead><tr><th>{t("rates.machine")}</th><th>{t("rates.loanHead")}</th><th>{t("home.state")}</th><th className="num">EMI</th><th><span className="sr-only">{t("replan.action")}</span></th></tr></thead>
-            <tbody>{board.loans.map((loan) => <LoanLine key={loan.id} loan={loan} />)}</tbody>
-          </table>
+          <Paged rows={board.loans}>{(page) => (
+            <table className="data">
+              <thead><tr><th>{t("rates.machine")}</th><th>{t("rates.loanHead")}</th><th>{t("home.state")}</th><th className="num">EMI</th><th><span className="sr-only">{t("replan.action")}</span></th></tr></thead>
+              <tbody>{page.map((loan) => <LoanLine key={loan.id} loan={loan} />)}</tbody>
+            </table>
+          )}</Paged>
         )}
       </Part>
       <Part title={t("rates.claims")} help={t("rates.claimsHelp")} add={t("rates.newClaim")} form={(close) => <NewClaim board={board} close={close} />}>
         {board.claims.length > 0 && (
-          <table className="data">
-            <thead><tr><th>{t("rates.machine")}</th><th>{t("rates.scheme")}</th><th>{t("home.state")}</th><th className="num">{t("bill.amount")}</th><th><span className="sr-only">{t("replan.action")}</span></th></tr></thead>
-            <tbody>{board.claims.map((claim) => <ClaimLine key={`${claim.id}-${claim.status}`} claim={claim} />)}</tbody>
-          </table>
+          <Paged rows={board.claims}>{(page) => (
+            <table className="data">
+              <thead><tr><th>{t("rates.machine")}</th><th>{t("rates.scheme")}</th><th>{t("home.state")}</th><th className="num">{t("bill.amount")}</th><th><span className="sr-only">{t("replan.action")}</span></th></tr></thead>
+              <tbody>{page.map((claim) => <ClaimLine key={`${claim.id}-${claim.status}`} claim={claim} />)}</tbody>
+            </table>
+          )}</Paged>
         )}
       </Part>
     </>

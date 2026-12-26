@@ -25,8 +25,9 @@ const NOTICE = 30 * MINUTE;
 /** A preview older than this is made again. */
 const PREVIEW_LIFE = 15 * MINUTE;
 
-const machineJobs = async (tx: Tx) =>
-  ((await listQueue(tx)) as unknown as QueueRow[])
+/** Everyone waiting for a machine, first asked first. */
+export const machineJobs = async (tx: Db, serviceId?: number) =>
+  ((await listQueue(tx, serviceId)) as unknown as QueueRow[])
     .filter((row) => row.suggestedHours !== null)
     .sort((a, b) => b.priority - a.priority || Date.parse(a.queuedAt) - Date.parse(b.queuedAt) || a.bookingId - b.bookingId);
 

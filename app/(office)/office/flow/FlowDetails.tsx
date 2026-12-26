@@ -4,7 +4,7 @@ import { MousePointerClick, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Notice, Sheet, useShort } from "@/components/kit";
+import { Notice, Sheet, Paged } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { dateText, fromIndia } from "@/shared/dates";
 import type { Flow, FlowItem, FlowList, FlowTab } from "@/shared/schemas/flow";
@@ -96,16 +96,18 @@ function Ways({ flow, id, onOpen, name, amount, color }: Words & { flow: Flow; i
     return (
       <section key={side.title} className="mt-4">
         <h4 className="text-sm font-semibold text-muted">{side.title}</h4>
-        <ul className="mt-1">
-          {rows.map((row) => (
-            <li key={row.other}>
-              <button type="button" onClick={() => onOpen(`${row.from}>${row.to}`)} className="grid min-h-9 pointer-coarse:min-h-11 w-full content-center gap-1 rounded text-left text-sm hover:bg-canvas">
-                <span className="flex justify-between gap-3"><span>{name(row.other)}</span><b className="font-semibold">{amount(row.value)}</b></span>
-                <span aria-hidden className="block h-1 rounded-full" style={{ width: `${Math.max(2, (row.value / rows[0]!.value) * 100)}%`, background: color(row.from, row.to) }} />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <Paged rows={rows} size={6}>{(page) => (
+          <ul className="mt-1">
+            {page.map((row) => (
+              <li key={row.other}>
+                <button type="button" onClick={() => onOpen(`${row.from}>${row.to}`)} className="grid min-h-9 pointer-coarse:min-h-11 w-full content-center gap-1 rounded text-left text-sm hover:bg-canvas">
+                  <span className="flex justify-between gap-3"><span>{name(row.other)}</span><b className="font-semibold">{amount(row.value)}</b></span>
+                  <span aria-hidden className="block h-1 rounded-full" style={{ width: `${Math.max(2, (row.value / rows[0]!.value) * 100)}%`, background: color(row.from, row.to) }} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}</Paged>
       </section>
     );
   });
@@ -114,13 +116,11 @@ function Ways({ flow, id, onOpen, name, amount, color }: Words & { flow: Flow; i
 function WholeList({ address, tab, amount }: { address: string; tab: FlowTab; amount: Words["amount"] }) {
   const { t } = useTranslation();
   const list = useQuery({ queryKey: ["flow-list", address], queryFn: () => call<FlowList>(address) });
-  const [items, more] = useShort(list.data?.items ?? [], 10);
   if (list.error) return <div className="mt-4"><Notice tone="bad" role="alert">{t("design.error")}</Notice></div>;
   if (!list.data) return <p role="status" className="mt-4 text-muted">{t("auth.wait")}</p>;
   return (
     <>
-      <Items title={t("flow.list", { count: list.data.count })} items={items} tab={tab} amount={amount} />
-      {more}
+      <Paged key={address} rows={list.data.items}>{(page) => <Items title={t("flow.list", { count: list.data.count })} items={page} tab={tab} amount={amount} />}</Paged>
       {list.data.count > list.data.items.length && <p className="mt-3 text-sm text-muted">{t("flow.first", { count: list.data.items.length })}</p>}
     </>
   );

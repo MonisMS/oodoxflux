@@ -12,6 +12,7 @@ import type {
   RequestFieldSummary,
   RequestItem,
   RequestListQuery,
+  RequestPage,
   ServiceOption,
 } from "@/shared/schemas/requests";
 
@@ -126,7 +127,7 @@ const requestSelectSql = sql`
              WHERE entity = 'booking_request' AND action = 'request.from_link' ORDER BY entity_id, id DESC) link ON link.entity_id = br.id
 `;
 
-export async function listRequests(db: Db, query: RequestListQuery): Promise<RequestItem[]> {
+export async function listRequests(db: Db, query: RequestListQuery): Promise<RequestPage> {
   const filters = [sql`br.status = ${query.status}::request_status`];
   if (query.channel) filters.push(sql`br.channel = ${query.channel}::request_channel`);
 
@@ -135,14 +136,16 @@ export async function listRequests(db: Db, query: RequestListQuery): Promise<Req
       ? sql`ORDER BY br.handled_at DESC NULLS LAST, br.id DESC`
       : sql`ORDER BY br.received_at ASC, br.id ASC`;
 
+  const [{ total }] = (await rows<{ total: number }>(db, sql`SELECT count(*)::int AS total FROM booking_request br WHERE ${sql.join(filters, sql` AND `)}`)) as [{ total: number }];
+  const page = Math.min(query.page, Math.max(1, Math.ceil(total / query.pageSize)));
   const base = await typedRows<RequestBaseRow>(
     db,
     sql`${requestSelectSql}
         WHERE ${sql.join(filters, sql` AND `)}
         ${orderBy}
-        LIMIT 100`,
+        LIMIT ${query.pageSize} OFFSET ${(page - 1) * query.pageSize}`,
   );
-  return attachFields(db, base);
+  return { items: await attachFields(db, base), total, page };
 }
 
 export async function getRequestById(db: Db, id: number): Promise<RequestItem | null> {

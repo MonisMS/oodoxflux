@@ -6,7 +6,8 @@ import { useUrlTab } from "@/lib/useUrlTab";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import type { DaySchedule, QueueRow } from "@/shared/schemas/board";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
 import { Notice, PageHeader, Tabs } from "@/components/kit";
 import { Problem, useErrorText } from "../khata/parts";
 import { BookingDialog } from "./BookingDialog";
@@ -47,7 +48,8 @@ export function BoardScreen({ today }: { today: string }) {
   const failed = tab === "board" ? board : queue;
   return (
     <div className="grid gap-6">
-      <PageHeader title={t("menu.board")} note={tab === "board" ? longDay.format(new Date(day)) : t("board.queue.help")} />
+      <PageHeader title={t("menu.board")} note={tab === "board" ? longDay.format(new Date(day)) : t("board.queue.help")}
+        actions={<Link href="/office/new-booking" className={ui.primary}><CalendarPlus aria-hidden size={18} /> {t("menu.newBooking")}</Link>} />
       <Tabs
         label={t("menu.board")}
         value={tab}

@@ -3,9 +3,10 @@ import { CloudRain, Wrench, UserRoundMinus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Empty, Notice, PageHeader, Section, Segments } from "@/components/kit";
+import { Empty, Notice, PageHeader, Section, Segments, Paged } from "@/components/kit";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
+import { machineType } from "@/lib/machine-text";
 import { ui } from "@/lib/ui";
 import { replanPreviewSchema, type ReplanApply, type ReplanEvent, type ReplanJob, type ReplanResult } from "@/shared/schemas/replan";
 
@@ -128,7 +129,7 @@ export function ReplanScreen({ villages, machines, operators, from, to, broken, 
               <Field label={t("replan.machine")} error={errors.machineId}>
                 <select name="machineId" className={ui.input} value={form.machineId} onChange={(e) => set({ machineId: e.target.value })}>
                   <option value="">{t("replan.choose")}</option>
-                  {machines.map((m) => <option key={m.id} value={m.id}>{`${m.code} (${m.type})`}</option>)}
+                  {machines.map((m) => <option key={m.id} value={m.id}>{`${m.code} (${machineType(t, m.type)})`}</option>)}
                 </select>
               </Field>
             )}
@@ -161,43 +162,45 @@ export function ReplanScreen({ villages, machines, operators, from, to, broken, 
           <div className="grid gap-5">
             {preview.jobs.length === 0 && <Empty>{t("replan.none")}</Empty>}
             {preview.jobs.length > 0 && (
-              <table className="data">
-                <thead>
-                  <tr>
-                    <th>{t("home.farmer")}</th>
-                    <th>{t("auth.phone")}</th>
-                    <th>{t("replan.old")}</th>
-                    <th>{t("replan.new")}</th>
-                    <th className="md:w-52">{t("replan.action")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.jobs.map((job) => (
-                    <tr key={job.bookingId}>
-                      <td>
-                        <span className="block font-medium">{job.farmerName}</span>
-                        <span className="block text-sm text-muted">{`#${job.bookingId} · ${job.serviceName} · ${job.villageName}`}</span>
-                      </td>
-                      <td><a className="inline-flex items-center whitespace-nowrap underline-offset-2 hover:underline max-md:underline pointer-coarse:min-h-11" href={`tel:+91${job.farmerPhone}`}>{job.farmerPhone}</a></td>
-                      <td data-label={t("replan.old")} className="text-muted"><Time at={job.old.startsAt} who={[...job.old.machines, job.old.operator]} /></td>
-                      {job.new ? (
-                        <td data-label={t("replan.new")}>
-                          <Time at={job.new.startsAt} who={[...job.new.machines, job.new.operator]} strong extra={job.new.startsAt === job.old.startsAt ? t("replan.sameTime") : undefined} />
-                        </td>
-                      ) : (
-                        <td className="text-gold-700!">{t("replan.noSlot")}</td>
-                      )}
-                      <td className="max-md:pt-2!">
-                        <select name="actions" aria-label={t("replan.action")} className={ui.input} value={actions[job.bookingId]} onChange={(e) => setActions((old) => ({ ...old, [job.bookingId]: e.target.value as Action }))}>
-                          {job.new && <option value="move">{t("replan.move")}</option>}
-                          <option value="queue">{t("replan.queue")}</option>
-                          {preview.event.cause === "rain" && <option value="keep">{t("replan.keep")}</option>}
-                        </select>
-                      </td>
+              <Paged rows={preview.jobs}>{(page) => (
+                <table className="data">
+                  <thead>
+                    <tr>
+                      <th>{t("home.farmer")}</th>
+                      <th>{t("auth.phone")}</th>
+                      <th>{t("replan.old")}</th>
+                      <th>{t("replan.new")}</th>
+                      <th className="md:w-52">{t("replan.action")}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {page.map((job) => (
+                      <tr key={job.bookingId}>
+                        <td>
+                          <span className="block font-medium">{job.farmerName}</span>
+                          <span className="block text-sm text-muted">{`#${job.bookingId} · ${job.serviceName} · ${job.villageName}`}</span>
+                        </td>
+                        <td><a className="inline-flex items-center whitespace-nowrap underline-offset-2 hover:underline max-md:underline pointer-coarse:min-h-11" href={`tel:+91${job.farmerPhone}`}>{job.farmerPhone}</a></td>
+                        <td data-label={t("replan.old")} className="text-muted"><Time at={job.old.startsAt} who={[...job.old.machines, job.old.operator]} /></td>
+                        {job.new ? (
+                          <td data-label={t("replan.new")}>
+                            <Time at={job.new.startsAt} who={[...job.new.machines, job.new.operator]} strong extra={job.new.startsAt === job.old.startsAt ? t("replan.sameTime") : undefined} />
+                          </td>
+                        ) : (
+                          <td className="text-gold-700!">{t("replan.noSlot")}</td>
+                        )}
+                        <td className="max-md:pt-2!">
+                          <select name="actions" aria-label={t("replan.action")} className={ui.input} value={actions[job.bookingId]} onChange={(e) => setActions((old) => ({ ...old, [job.bookingId]: e.target.value as Action }))}>
+                            {job.new && <option value="move">{t("replan.move")}</option>}
+                            <option value="queue">{t("replan.queue")}</option>
+                            {preview.event.cause === "rain" && <option value="keep">{t("replan.keep")}</option>}
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}</Paged>
             )}
             {alert}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-3">

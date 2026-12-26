@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Day, Problem, useErrorText } from "@/app/(office)/office/khata/parts";
 import { Field } from "@/components/Field";
-import { Badge, Empty, Section } from "@/components/kit";
+import { Badge, Empty, Section, Paged } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
@@ -41,18 +41,22 @@ export function PaySection() {
         <Problem text={pay.isError ? errorText(pay.error) : undefined} />
         {pay.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
         {pay.data && !pay.isError && (pay.data.rows.length === 0 ? <Empty>{t("rates.noWork")}</Empty> : (
-          <table className="data">
-            <thead><tr><th>{t("portal.operator")}</th><th>{t("rates.hoursWage")}</th><th className="num">{t("bill.amount")}</th><th className="md:w-1/4" /></tr></thead>
-            <tbody>{pay.data.rows.map((row) => <Operator key={`${row.operatorId}-${pay.data.range.from}-${pay.data.range.to}`} row={row} range={pay.data.range} stale={pay.isPlaceholderData} />)}</tbody>
-          </table>
+          <Paged rows={pay.data.rows}>{(page) => (
+            <table className="data">
+              <thead><tr><th>{t("portal.operator")}</th><th>{t("rates.hoursWage")}</th><th className="num">{t("bill.amount")}</th><th className="md:w-1/4" /></tr></thead>
+              <tbody>{page.map((row) => <Operator key={`${row.operatorId}-${pay.data.range.from}-${pay.data.range.to}`} row={row} range={pay.data.range} stale={pay.isPlaceholderData} />)}</tbody>
+            </table>
+          )}</Paged>
         ))}
       </Section>
       {pay.data && !pay.isError && pay.data.payouts.length > 0 && (
         <Section title={t("rates.payouts")}>
-          <table className="data">
-            <thead><tr><th>{t("portal.operator")}</th><th>{t("bill.date")}</th><th className="num">{t("bill.amount")}</th><th className="md:w-1/4" /></tr></thead>
-            <tbody>{pay.data.payouts.map((payout) => <PayoutLine key={payout.id} payout={payout} />)}</tbody>
-          </table>
+          <Paged rows={pay.data.payouts}>{(page) => (
+            <table className="data">
+              <thead><tr><th>{t("portal.operator")}</th><th>{t("bill.date")}</th><th className="num">{t("bill.amount")}</th><th className="md:w-1/4" /></tr></thead>
+              <tbody>{page.map((payout) => <PayoutLine key={payout.id} payout={payout} />)}</tbody>
+            </table>
+          )}</Paged>
         </Section>
       )}
     </div>

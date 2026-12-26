@@ -11,6 +11,8 @@ export interface PortalAsk {
   askedOn: string;
   preferredDate: string | null;
   status: "new" | "called_back" | "declined";
+  /** Which one it is, when they asked for more than one of the same machine. */
+  part: { machine: number; machines: number } | null;
 }
 
 export interface PortalBooking {
@@ -34,6 +36,13 @@ export interface PortalBooking {
   steps: number;
   waitingForRain: boolean;
   rainMm: number | null;
+  /** Finished machine work stays with the current bookings until a week after its bill. */
+  isRecent: boolean;
+  /** The farmer's word on finished work, which the bill waits for. Null before the work ends and once it is billed. */
+  answer: "waiting" | "disputed" | "agreed" | null;
+  /** The rest of a field where the machine broke down, and the part before it. */
+  isRest: boolean;
+  hasRest: boolean;
 }
 
 export interface PortalInvoiceLine {
@@ -96,8 +105,8 @@ export interface FarmerJob {
 
 /** For the farmer's form that asks for a machine. */
 export interface AskOptions {
-  services: { id: number; name: string; nameHi: string; isTakeHome: boolean }[];
-  fields: { id: number; label: string; acres: string }[];
+  services: { id: number; code: string; name: string; nameHi: string; billingUnit: "hour" | "acre" | "day"; isTakeHome: boolean; /** The most machines of this kind to ask for. */ most: number }[];
+  fields: { id: number; label: string; acres: string; acresPerBigha: string }[];
   today: string;
   last: string;
 }

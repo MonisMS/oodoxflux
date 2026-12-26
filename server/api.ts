@@ -7,9 +7,9 @@ import type { Role } from "@/shared/roles";
 function failure(error: unknown): Response {
   const known = toAppError(error);
   if (!known) console.error(error);
-  const { status, code, message, fields } =
-    known ?? { status: 500, code: "SERVER_ERROR", message: "Something went wrong. Try again.", fields: {} };
-  return Response.json({ error: { code, message, fields } }, { status });
+  const { status, code, message, fields, reasons } =
+    known ?? { status: 500, code: "SERVER_ERROR", message: "Something went wrong. Try again.", fields: {}, reasons: [] };
+  return Response.json({ error: { code, message, fields, ...(reasons.length > 0 && { reasons }) } }, { status });
 }
 
 async function respond(work: () => Promise<unknown>): Promise<Response> {

@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Problem, useErrorText } from "@/app/(office)/office/khata/parts";
 import { Field } from "@/components/Field";
-import { PageHeader, Sheet } from "@/components/kit";
+import { PageHeader, Sheet, Paged } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
@@ -28,7 +28,9 @@ export function PeopleScreen() {
       <Sheet title={t("people.add")} open={adding} onClose={() => setAdding(false)}><AddPerson close={() => setAdding(false)} /></Sheet>
       <Problem text={people.isError ? errorText(people.error) : undefined} />
       {people.isPending && <p>{t("jobs.loading")}</p>}
-      {people.data && <ul className={"divide-y divide-line border-y border-line"}>{people.data.map((person) => <PersonLine key={person.id} person={person} />)}</ul>}
+      {people.data && <Paged rows={people.data}>{(page) => (
+        <ul className={"divide-y divide-line border-y border-line"}>{page.map((person) => <PersonLine key={person.id} person={person} />)}</ul>
+      )}</Paged>}
     </div>
   );
 }

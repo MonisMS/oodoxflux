@@ -1,3 +1,5 @@
+import type { MachineReason } from "@/shared/schemas/board";
+
 /** An error the user should see. Throw it anywhere in the server code. */
 export class AppError extends Error {
   constructor(
@@ -5,6 +7,7 @@ export class AppError extends Error {
     public code: string,
     message: string,
     public fields: Record<string, string> = {},
+    public reasons: MachineReason[] = [],
   ) {
     super(message);
   }

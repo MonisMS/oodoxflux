@@ -1,8 +1,9 @@
 "use client";
-import { Plus } from "lucide-react";
+import { CalendarPlus, Plus, Smartphone } from "lucide-react";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, Empty, PageHeader, Section, Segments, Sheet, Stats, type Tone } from "@/components/kit";
+import { Badge, Empty, PageHeader, Section, Segments, Sheet, Stats, type Tone, Paged } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { formatAcres, formatMoney } from "@/shared/format";
@@ -23,10 +24,13 @@ export function FarmerProfileScreen({
   initialProfile,
   villages,
   groups,
+  ownPage,
 }: {
   initialProfile: FarmerProfile;
   villages: VillageItem[];
   groups: GroupOption[];
+  /** The page this farmer opens on their own phone. */
+  ownPage: string;
 }) {
   const { t, i18n } = useTranslation();
   const [profile, setProfile] = useState(initialProfile);
@@ -104,6 +108,9 @@ export function FarmerProfileScreen({
           </>
         }
         actions={
+          <>
+          <Link href={`/office/new-booking?phone=${profile.phone}`} className={ui.primary}><CalendarPlus aria-hidden size={18} /> {t("menu.newBooking")}</Link>
+          <a href={ownPage} target="_blank" rel="noreferrer" className={ui.secondary}><Smartphone aria-hidden size={17} /> {t("desk.farmerSees")}</a>
           <button
             type="button"
             className={ui.secondary}
@@ -114,6 +121,7 @@ export function FarmerProfileScreen({
           >
             {t("farmers.edit")}
           </button>
+          </>
         }
       />
 
@@ -228,32 +236,36 @@ export function FarmerProfileScreen({
             {profile.fields.length === 0 ? (
               <Empty>{t("farmers.noFields")}</Empty>
             ) : (
-              <ul className="divide-y divide-line border-y border-line">
-                {profile.fields.map((field) => (
-                  <li key={field.id} className="flex items-start justify-between gap-4 py-3">
-                    <div>
-                      <p className="font-medium">{field.label}</p>
-                      <p className="text-sm text-muted">{village(field)}, {field.districtName}</p>
-                    </div>
-                    <p className="shrink-0 text-right">
-                      {formatAcres(field.areaAcres)} {t("farmers.units.acre")}
-                      {field.enteredUnit === "bigha" && <span className="block text-sm text-muted">{formatAcres(field.enteredArea)} {t("farmers.units.bigha")}</span>}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+              <Paged rows={profile.fields} size={6}>{(page) => (
+                <ul className="divide-y divide-line border-y border-line">
+                  {page.map((field) => (
+                    <li key={field.id} className="flex items-start justify-between gap-4 py-3">
+                      <div>
+                        <p className="font-medium">{field.label}</p>
+                        <p className="text-sm text-muted">{village(field)}, {field.districtName}</p>
+                      </div>
+                      <p className="shrink-0 text-right">
+                        {formatAcres(field.areaAcres)} {t("farmers.units.acre")}
+                        {field.enteredUnit === "bigha" && <span className="block text-sm text-muted">{formatAcres(field.enteredArea)} {t("farmers.units.bigha")}</span>}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}</Paged>
             )}
           </Section>
           {profile.toolsOut.length > 0 && (
             <Section title={t("farmers.toolsOut")}>
-              <ul className="divide-y divide-line border-y border-line">
-                {profile.toolsOut.map((tool) => (
-                  <li key={tool.checkoutId} className="flex items-center justify-between gap-4 py-3">
-                    <span className="font-medium">{tool.toolCode}</span>
-                    {tool.dueBackAt && <span className="text-sm text-muted">{t("tools.due")} <Day day={tool.dueBackAt} /></span>}
-                  </li>
-                ))}
-              </ul>
+              <Paged rows={profile.toolsOut} size={6}>{(page) => (
+                <ul className="divide-y divide-line border-y border-line">
+                  {page.map((tool) => (
+                    <li key={tool.checkoutId} className="flex items-center justify-between gap-4 py-3">
+                      <span className="font-medium">{tool.toolCode}</span>
+                      {tool.dueBackAt && <span className="text-sm text-muted">{t("tools.due")} <Day day={tool.dueBackAt} /></span>}
+                    </li>
+                  ))}
+                </ul>
+              )}</Paged>
             </Section>
           )}
         </div>
@@ -262,31 +274,33 @@ export function FarmerProfileScreen({
           {profile.bookings.recent.length === 0 ? (
             <Empty>{t("farmers.noBookings")}</Empty>
           ) : (
-            <table className="data">
-              <thead>
-                <tr>
-                  <th>{t("home.work")}</th>
-                  <th>{t("board.field")}</th>
-                  <th>{t("khata.payment.when")}</th>
-                  <th className="num">{t("bill.quantity")}</th>
-                  <th>{t("home.state")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {profile.bookings.recent.map((b) => (
-                  <tr key={b.id}>
-                    <td>
-                      <span className="font-medium">{(i18n.language === "hi" && b.serviceNameHi) || b.serviceName}</span>
-                      <span className="block text-sm text-muted"># {b.id}</span>
-                    </td>
-                    <td>{b.fieldLabel}<span className="md:hidden">{b.fieldLabel && ", "}<Day day={b.preferredDate} />, {formatAcres(b.estimatedQuantity)} {t(`khata.unit.${b.billingUnit}`, b.billingUnit)}</span></td>
-                    <td className="wide-only whitespace-nowrap"><Day day={b.preferredDate} /></td>
-                    <td className="num wide-only whitespace-nowrap">{formatAcres(b.estimatedQuantity)} {t(`khata.unit.${b.billingUnit}`, b.billingUnit)}</td>
-                    <td className="end"><Badge tone={STATUS_TONE[b.status] ?? "neutral"}>{t(`portal.statuses.${b.status}`, b.status)}</Badge></td>
+            <Paged rows={profile.bookings.recent}>{(page) => (
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>{t("home.work")}</th>
+                    <th>{t("board.field")}</th>
+                    <th>{t("khata.payment.when")}</th>
+                    <th className="num">{t("bill.quantity")}</th>
+                    <th>{t("home.state")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {page.map((b) => (
+                    <tr key={b.id}>
+                      <td>
+                        <span className="font-medium">{(i18n.language === "hi" && b.serviceNameHi) || b.serviceName}</span>
+                        <span className="block text-sm text-muted"># {b.id}</span>
+                      </td>
+                      <td>{b.fieldLabel}<span className="md:hidden">{b.fieldLabel && ", "}<Day day={b.preferredDate} />, {formatAcres(b.estimatedQuantity)} {t(`khata.unit.${b.billingUnit}`, b.billingUnit)}</span></td>
+                      <td className="wide-only whitespace-nowrap"><Day day={b.preferredDate} /></td>
+                      <td className="num wide-only whitespace-nowrap">{formatAcres(b.estimatedQuantity)} {t(`khata.unit.${b.billingUnit}`, b.billingUnit)}</td>
+                      <td className="end"><Badge tone={STATUS_TONE[b.status] ?? "neutral"}>{t(`portal.statuses.${b.status}`, b.status)}</Badge></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}</Paged>
           )}
         </Section>
       </div>

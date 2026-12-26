@@ -43,10 +43,19 @@ export const requestCreateSchema = z.object({
   calledAt: z.iso.datetime({ offset: true, error: "fieldErrors.dateTime" }).optional(),
 });
 
+export const REQUESTS_PER_PAGE = 6;
 export const requestListQuerySchema = z.object({
   status: z.enum(REQUEST_STATUSES).default("new"),
   channel: z.enum(REQUEST_CHANNELS).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(100),
 });
+export interface RequestPage {
+  items: RequestItem[];
+  total: number;
+  /** Lower than asked for when the last rows of that page have gone. */
+  page: number;
+}
 
 export const callBackSchema = z
   .object({
@@ -75,9 +84,30 @@ export const linkRequestSchema = z.object({
   crop: bookingCreateSchema.shape.crop,
   toolKind: bookingCreateSchema.shape.toolKind,
   preferredDate: bookingCreateSchema.shape.preferredDate,
-  note: z.string().trim().max(200, { error: "fieldErrors.noteLong" }).optional(),
+  estimatedQuantity: bookingCreateSchema.shape.estimatedQuantity,
+  /** Their own words: typed, or written down from what they said. */
+  note: z.string().trim().max(500, { error: "fieldErrors.noteLong" }).optional(),
 });
-export type LinkRequest = z.infer<typeof linkRequestSchema>;
+/** One farmer's request for one machine. `machine` 1 and 2 of `machines` 2 are two requests, so each gets its own time. */
+export type LinkRequest = z.infer<typeof linkRequestSchema> & { machine?: number; machines?: number };
+
+/** ASSUMPTION: nobody needs more than 3 of the same machine on one day. */
+export const MOST_MACHINES = 3;
+/** Several kinds of work for one field and day, each with how many machines. One kind may also be sent on its own. */
+export const linkAskSchema = z.preprocess(
+  (body) => (body && typeof body === "object" && "serviceId" in body && !("works" in body) ? { ...body, works: [body] } : body),
+  linkRequestSchema.omit({ serviceId: true, toolKind: true, estimatedQuantity: true }).extend({
+    works: z
+      .array(
+        linkRequestSchema.pick({ serviceId: true, toolKind: true, estimatedQuantity: true }).extend({
+          machines: z.coerce.number({ error: "fieldErrors.machines" }).int({ error: "fieldErrors.machines" }).min(1, { error: "fieldErrors.machines" }).max(MOST_MACHINES, { error: "fieldErrors.machines" }).default(1),
+        }),
+      )
+      .min(1, { error: "fieldErrors.choose" })
+      .max(8, { error: "fieldErrors.tooLarge" }),
+  }),
+);
+export type LinkAsk = z.infer<typeof linkAskSchema>;
 
 export type RequestCreateInput = z.infer<typeof requestCreateSchema>;
 export type RequestListQuery = z.infer<typeof requestListQuerySchema>;

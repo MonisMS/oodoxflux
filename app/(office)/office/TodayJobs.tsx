@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
-import { Badge, Empty, Face, Section, type Tone } from "@/components/kit";
+import { Badge, Empty, Face, Section, type Tone, Paged } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { timeText } from "@/shared/dates";
 import type { DaySchedule } from "@/shared/schemas/board";
@@ -46,37 +46,39 @@ export function TodayJobs({ today }: { today: string }) {
       {day.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
       {day.data && list.length === 0 && <Empty>{t("home.noJobs")}</Empty>}
       {list.length > 0 && (
-        <table className="data">
-          <thead>
-            <tr>
-              <th>{t("home.farmer")}</th>
-              <th>{t("home.time")}</th>
-              <th>{t("home.work")}</th>
-              <th>{t("home.state")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map(({ block, start, end, machines }) => {
-              const status = block.status === "in_progress" || block.status === "completed" ? block.status : "scheduled";
-              return (
-                <tr key={block.bookingId}>
-                  <td>
-                    <span className="flex items-center gap-3">
-                      <Face name={block.farmerName ?? ""} />
-                      <span>
-                        <span className="block font-medium">{block.farmerName}</span>
-                        <span className="block text-sm text-muted">{name(block.villageName, block.villageNameHi)}</span>
+        <Paged rows={list}>{(page) => (
+          <table className="data">
+            <thead>
+              <tr>
+                <th>{t("home.farmer")}</th>
+                <th>{t("home.time")}</th>
+                <th>{t("home.work")}</th>
+                <th>{t("home.state")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {page.map(({ block, start, end, machines }) => {
+                const status = block.status === "in_progress" || block.status === "completed" ? block.status : "scheduled";
+                return (
+                  <tr key={block.bookingId}>
+                    <td>
+                      <span className="flex items-center gap-3">
+                        <Face name={block.farmerName ?? ""} />
+                        <span>
+                          <span className="block font-medium">{block.farmerName}</span>
+                          <span className="block text-sm text-muted">{name(block.villageName, block.villageNameHi)}</span>
+                        </span>
                       </span>
-                    </span>
-                  </td>
-                  <td className="whitespace-nowrap">{time(start)} – {time(end)}</td>
-                  <td>{name(block.serviceName, block.serviceNameHi)}<span className="block text-sm text-muted">{machines.sort().reverse().join(" + ")}</span></td>
-                  <td className="end"><Badge tone={TONE[status] ?? "neutral"}>{t(`board.look.${status}`)}</Badge></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                    </td>
+                    <td className="whitespace-nowrap">{time(start)} – {time(end)}</td>
+                    <td>{name(block.serviceName, block.serviceNameHi)}<span className="block text-sm text-muted">{machines.sort().reverse().join(" + ")}</span></td>
+                    <td className="end"><Badge tone={TONE[status] ?? "neutral"}>{t(`board.look.${status}`)}</Badge></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}</Paged>
       )}
     </Section>
     {machines.length > 0 && (

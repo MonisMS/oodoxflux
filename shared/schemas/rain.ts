@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { indiaDay } from "../dates";
 import { idSchema, parseStrictNumber } from "./bookings";
 
 export const rainEntrySchema = z.object({
@@ -52,4 +53,32 @@ export interface RainFetched {
 export interface VillageForecast {
   villageId: number;
   days: { day: string; mm: number }[];
+}
+
+/** "What if it rains?": staff may try a rain day from tomorrow up to this many days ahead. */
+export const WHAT_IF_DAYS = 10;
+export const whatIfSchema = z.object({
+  villageIds: z.array(idSchema).min(1).max(200),
+  rainDay: z.iso.date().refine((day) => day > indiaDay(new Date()) && day <= indiaDay(Date.now() + WHAT_IF_DAYS * 86_400_000)),
+});
+export type WhatIfInput = z.infer<typeof whatIfSchema>;
+
+/** A village where farmers wait to sow soybean. */
+export type SowingVillage = Pick<VillageRainSummary, "villageId" | "villageName" | "villageNameHi"> & { waiting: number };
+export type WhatIfChoice = "hours" | "leave" | "drill" | "all";
+export interface WhatIfResult {
+  firstDay: string;
+  lastDay: string;
+  /** In queue order. */
+  rows: {
+    bookingId: number; position: number; farmerName: string; farmerPhone: string; villageName: string; villageNameHi: string | null; hours: number;
+    /** Null when the farmer misses out. */
+    job: { startsAt: string; machines: string[]; operator: string | null } | null;
+  }[];
+  /** How many get a time with each choice. Empty when everyone is served anyway. */
+  choices: { choice: WhatIfChoice; served: number }[];
+  best: WhatIfChoice | null;
+  /** What the farmers who miss out are short of most often. */
+  short: "drill" | "tractor" | "operator" | null;
+  have: { drills: number; tractors: number; operators: number; onLeave: string[] };
 }

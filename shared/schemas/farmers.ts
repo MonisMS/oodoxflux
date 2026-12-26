@@ -71,6 +71,7 @@ export const fieldCreateSchema = z
     path: ["enteredArea"],
   });
 
+export const FARMERS_PER_PAGE = 10;
 export const farmerListQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   villageId: idSchema.optional(),

@@ -210,6 +210,19 @@ check("the bill message is there in both languages", (await q("SELECT 1 FROM mes
   check("the list has no PINs", !JSON.stringify(list).includes("$2"));
 }
 
+// ---------- Long lists ----------
+{
+  for (let i = 0; i < 8; i++) await send("POST", "/api/requests", { channel: "missed_call", callerPhone: `98${String(Date.now()).slice(-6)}${10 + i}` });
+  const page = async (n, size = 3) => (await send("GET", `/api/requests?status=new&page=${n}&pageSize=${size}`)).data;
+  const whole = await page(1, 100);
+  const parts = [];
+  for (let n = 1; n <= Math.ceil(whole.total / 3); n++) parts.push(...(await page(n)).items);
+  const ids = (list) => list.map((r) => r.id).join();
+  check("the pages of the requests hold every request once, in the same order", whole.total >= 8 && whole.total <= 100 && ids(parts) === ids(whole.items), [whole.total, ids(parts), ids(whole.items)]);
+  const past = await page(999);
+  check("a page past the end gives the last page", past.page === Math.ceil(whole.total / 3) && past.items.length > 0 && past.items.at(-1).id === whole.items.at(-1).id, past.page);
+}
+
 // ---------- Words ----------
 {
   const { readFileSync } = await import("node:fs");

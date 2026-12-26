@@ -25,7 +25,7 @@ import {
   type VillageItem,
 } from "@/shared/schemas/farmers";
 
-const PROFILE_ROW_LIMIT = 10;
+const PROFILE_ROW_LIMIT = 200;
 
 // LIKE treats % and _ as wildcards; escape them so searches match literally.
 export function escapeLike(text: string): string {

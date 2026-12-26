@@ -1,4 +1,4 @@
-// Loads the database: node scripts/db.mjs migrate | seed | reset | demo
+// Loads the database: node scripts/db.mjs migrate | seed | reset | demo | add
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import bcrypt from "bcryptjs";
@@ -112,17 +112,32 @@ async function demo(client) {
   await demoPhotos(client);
 }
 
+/** Adds the demo files this database does not have yet. It erases nothing, and each file is saved whole or not at all. */
+async function add(client) {
+  if (!isLocal && process.env.ALLOW_ADD_TO !== host) {
+    throw new Error(`Refusing to add demo data to ${host}. To do it on purpose, set ALLOW_ADD_TO=${host}`);
+  }
+  // The demo files use the helpers of the seed, which end with the connection that made them.
+  for (const statement of splitSql(readFileSync("db/seeds/0004_demo_data.sql", "utf8"))) {
+    if (statement.startsWith("CREATE OR REPLACE FUNCTION pg_temp.")) await client.query(statement);
+  }
+  const { rows } = await client.query("SELECT coalesce(max(id), 0) AS last FROM job_card_photo");
+  await run(client, "db/demo", "seed_applied");
+  await demoPhotos(client, rows[0].last);
+}
+
 /** A sample picture for the jobs people open in the demo: this fortnight's, and any still waiting for the farmer. */
-async function demoPhotos(client) {
+async function demoPhotos(client, after = 0) {
   const { rows } = await client.query(
     `SELECT p.photo_path FROM job_card_photo p JOIN job_card jc ON jc.id = p.job_card_id
-     WHERE jc.farmer_confirmed_at IS NULL OR jc.ended_at > now() - interval '14 days' ORDER BY p.id`,
+     WHERE p.id > $1 AND (jc.farmer_confirmed_at IS NULL OR jc.ended_at > now() - interval '14 days') ORDER BY p.id`,
+    [after],
   );
   const online = Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
   if (!isLocal && !online) return console.log("No photos added: set BLOB_READ_WRITE_TOKEN to add them to Vercel Blob");
   const samples = readdirSync("db/demo").filter((file) => file.endsWith(".jpg")).sort().map((file) => readFileSync(join("db/demo", file)));
   const { put } = online ? await import("@vercel/blob") : {};
-  for (const [i, { photo_path: name }] of rows.entries()) {
+  const save = async ({ photo_path: name }, i) => {
     const bytes = samples[i % samples.length];
     if (online) {
       await put(name, bytes, { access: "private", contentType: "image/jpeg", addRandomSuffix: false, allowOverwrite: true });
@@ -130,12 +145,13 @@ async function demoPhotos(client) {
       mkdirSync(dirname(join("uploads", name)), { recursive: true });
       writeFileSync(join("uploads", name), bytes);
     }
-  }
+  };
+  for (let i = 0; i < rows.length; i += 8) await Promise.all(rows.slice(i, i + 8).map((row, n) => save(row, i + n)));
   console.log(`added ${rows.length} sample photos`);
 }
 
-const command = { migrate, seed, reset, demo }[process.argv[2]];
-if (!command) throw new Error("Use: migrate, seed, reset or demo");
+const command = { migrate, seed, reset, demo, add }[process.argv[2]];
+if (!command) throw new Error("Use: migrate, seed, reset, demo or add");
 // The link in .env.local may be the live one. Its name must be typed, so that is never changed by accident.
 if (!isLocal && !process.argv.includes(`--host=${host}`)) throw new Error(`This would change ${host}, which is not on this computer. To do it on purpose, add --host=${host}`);
 const client = new pg.Client({ connectionString: url });

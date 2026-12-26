@@ -30,8 +30,10 @@
     "choose": "Choose village",
     "retry": "Try again",
     "error": "We couldn’t load this page.",
-    "showMore": "Show {{count}} more",
-    "showAll": "Show all {{count}}",
+    "pages": "Pages",
+    "rows": "{{from}}–{{to}} of {{total}}",
+    "prevPage": "Previous",
+    "nextPage": "Next",
     "skip": "Skip to the page"
   },
   "messages": {
@@ -64,7 +66,8 @@
   "roles": {
     "owner": "Owner",
     "staff": "Staff",
-    "operator": "Operator"
+    "operator": "Operator",
+    "farmer": "Farmer"
   },
   "menu": {
     "people": "Logins",
@@ -83,7 +86,8 @@
     "farmers": "Farmers",
     "machines": "Service and parts",
     "messages": "Messages",
-    "flow": "Flow"
+    "flow": "Flow",
+    "newBooking": "New booking"
   },
   "auth": {
     "stillIn": "No internet, so you are still signed in. Farmers’ details were removed from this device. Sign out again when the internet is back.",
@@ -107,7 +111,8 @@
       "billsNote": "Every hour and acre shown"
     },
     "safe": "Your PIN is safe",
-    "safeNote": "We never save the PIN itself, only a scrambled copy of it."
+    "safeNote": "We never save the PIN itself, only a scrambled copy of it.",
+    "demoBack": "Demo"
   },
   "errors": {
     "phone": "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.",
@@ -170,7 +175,7 @@
     "NOT_ENOUGH_PARTS": "There are not that many of this part in the store.",
     "SERVICE_SAVED": "A service at this reading is already saved.",
     "PART_EXISTS": "A part with this number is already saved.",
-    "SLOT_NOT_FREE": "That machine is booked at this time. Choose another time.",
+    "SLOT_NOT_FREE": "That machine or operator is not free at this time. Choose another time.",
     "NOT_BROKEN": "That machine is not under repair.",
     "PRICE_PLANNED": "A price already starts on that day or later. Remove it, or choose a later day.",
     "PRICE_STARTED": "This price has already started. Set a new price instead.",
@@ -229,7 +234,13 @@
     "WRONG_MACHINE": "That machine is not on this job.",
     "RAIN_SERVICE_DOWN": "The weather service is not answering. Try again later, or enter the rain yourself.",
     "ALREADY_BOOKED": "You already have this booking.",
-    "TOO_MANY_REQUESTS": "You have several open requests. The office will call you about them first."
+    "TOO_MANY_REQUESTS": "You have several open requests. The office will call you about them first.",
+    "LISTEN_OFF": "Listening is not set up here. Please fill in the form.",
+    "LISTEN_FAILED": "We could not understand the recording right now. Try again, or fill in the form.",
+    "NOTHING_HEARD": "Nothing was heard. Try again.",
+    "SPOKE_TOO_OFTEN": "Please fill in the form, or try speaking again later.",
+    "TOO_LONG_TO_HEAR": "The recording is longer than 30 seconds. Use a shorter one, or fill in the form.",
+    "REQUEST_OF_OTHER_GROUP": "This request did not come from this group."
   },
   "farmers": {
     "count_one": "{{count}} farmer",
@@ -276,13 +287,10 @@
     "bookingsTitle": "Recent bookings",
     "noBookings": "No bookings yet.",
     "toolsOut": "Tools currently out",
-    "prevPage": "Previous",
-    "nextPage": "Next",
-    "pageOf": "Page {{page}} of {{totalPages}}",
     "fields": "Fields"
   },
   "requests": {
-    "logTitle": "Log a new request",
+    "logTitle": "Note a missed call",
     "channels": {
       "call": "Call",
       "missed_call": "Missed call",
@@ -317,7 +325,7 @@
     "none": "No requests here.",
     "markCalledBack": "Called back",
     "calledBackDone": "Marked as called back.",
-    "book": "Book",
+    "book": "Check and approve",
     "attachAudio": "Attach audio",
     "replaceAudio": "Replace audio",
     "decline": "Decline",
@@ -325,8 +333,6 @@
     "saveAndCallBack": "Save farmer & mark called back",
     "declineReason": "Why was it declined?",
     "confirmDecline": "Confirm decline",
-    "bookTitle": "Add to the queue",
-    "callBackFirst": "Mark this caller as a farmer first.",
     "service": "Service",
     "preferredDate": "Preferred date",
     "toolKind": "Tool",
@@ -335,7 +341,6 @@
       "water_pump": "Water pump"
     },
     "field": "Field",
-    "noFields": "No fields saved for this farmer yet.",
     "crop": "Crop",
     "crops": {
       "soybean": "Soybean",
@@ -343,17 +348,16 @@
       "other": "Other"
     },
     "quantity": "Estimated ({{unit}})",
-    "autoFieldSize": "Leave blank to use field size",
-    "badQuantity": "Enter a number between 0 and 500.",
     "audioFailedAfterSave": "Request was saved, but the voice note could not be uploaded. Attach it on the request row below.",
-    "addToQueue": "Add booking to queue",
-    "bookedQueued": "Booking #{{id}} added to queue (#{{pos}} in line).",
-    "bookedOk": "Booking #{{id}} saved.",
     "channel": "How it came",
     "declineTitle": "Decline this request",
-    "intro": "Log calls, missed calls, WhatsApp voice notes, walk-ins and group requests. The farmer keeps the time they first asked.",
-    "fromLink": "From their own link",
-    "askField": "Field not saved yet: please ask"
+    "intro": "Everyone who asked and has no booking yet. The farmer keeps the time they first asked.",
+    "fromLink": "Sent by the farmer",
+    "askField": "Field not saved yet: please ask",
+    "logNote": "Only the number is needed. It waits in the list until someone calls back.",
+    "noFields": "No fields saved for this farmer yet.",
+    "autoFieldSize": "Leave blank to use field size",
+    "bookGroup": "Book the group"
   },
   "rain": {
     "intro": "Track rainfall since 1 June for each village. Soybean sowing waits until a village reaches 100 mm.",
@@ -385,6 +389,56 @@
       "part": "{{mm}} mm of this is an estimate",
       "ahead": "Forecast:",
       "estimate": "Estimate"
+    },
+    "whatIf": {
+      "title": "What if it rains tomorrow?",
+      "help": "Try it before it happens. The app acts as if these villages have their 100 mm and plans every farmer waiting to sow soybean. Nothing is saved.",
+      "nobody": "Nobody is waiting to sow soybean.",
+      "villages": "Villages where it rains (farmers waiting)",
+      "day": "Day of the rain",
+      "start": "See who gets a time",
+      "working": "Planning…",
+      "chooseVillage": "Choose at least one village.",
+      "chooseDay": "Choose a day from tomorrow up to {{days}} days ahead.",
+      "want": "Farmers want sowing",
+      "get": "Get a time",
+      "miss": "Miss out",
+      "days": "Sowing days:",
+      "wetDay": "Fields are too wet on the day of the rain, so work starts the day after.",
+      "around": "Farmers are planned in queue order, around everything already booked.",
+      "everyone": "Everyone gets a time. Nothing more is needed.",
+      "choices": "What would help?",
+      "short": {
+        "drill": "Seed drills run out first.",
+        "tractor": "Tractors run out first.",
+        "operator": "Operators run out first."
+      },
+      "have": "Working now: {{drills}} seed drills, {{tractors}} tractors, {{operators}} operators ({{away}} on leave in these days).",
+      "choice": {
+        "nothing": "Do nothing",
+        "hours": "Work 2 more hours a day",
+        "leave": "Operators on leave come back",
+        "drill": "Rent one more seed drill",
+        "all": "All of these together"
+      },
+      "nothingHelp": "The usual day, 6 am to 8 pm.",
+      "about": {
+        "hours": "5 am to 9 pm on all five days.",
+        "leave": "{{names}}",
+        "drill": "Only the drill. One of our own tractors must be free to pull it.",
+        "all": "Longer days, everyone at work and one rented drill."
+      },
+      "nobodyAway": "Nobody is on leave in these days.",
+      "best": "Best single step",
+      "noneHelps": "None of these steps helps on its own.",
+      "served": "{{served}} of {{total}} farmers",
+      "more_one": "{{count}} more",
+      "more_other": "{{count}} more",
+      "noMore": "No more",
+      "missList": "These farmers miss out",
+      "missHelp": "Call them early, so they can look for another drill.",
+      "getList_one": "See the {{count}} farmer who gets a time",
+      "getList_other": "See the {{count}} farmers who get a time"
     }
   },
   "groups": {
@@ -415,7 +469,11 @@
     "book": "Book",
     "none": "No groups yet. Make one to book for several families together.",
     "bookAll_one": "Book {{count}} family",
-    "booked_one": "Saved {{count}} booking in the queue."
+    "booked_one": "Saved {{count}} booking in the queue.",
+    "request": "The sarpanch's request",
+    "noRequest": "Not from a saved request",
+    "requestHelp": "Choose it, so the families keep their place from the time it came.",
+    "requestKeeps": "Every family gets its place in the queue from this time."
   },
   "publicQueue": {
     "title": "Public Queue",
@@ -481,7 +539,17 @@
       "day": "day",
       "item": "item"
     },
-    "payNow": "See bills and pay"
+    "payNow": "See bills and pay",
+    "steps": {
+      "isRest": "The machine broke down in this field. This booking is for the part that was left.",
+      "hasRest": "The machine broke down here. The part that was left has its own booking.",
+      "notes": {
+        "received": "We will send you a message when your time is fixed.",
+        "waiting": "Your bill comes after you say the work is right.",
+        "disputed": "You said something is wrong. The office will check and call you.",
+        "agreed": "You said the work is right. Your bill comes next."
+      }
+    }
   },
   "replan": {
     "title": "Re-plan",
@@ -970,7 +1038,17 @@
     "serviceDue": "Service due, not bookable",
     "allDay": "All day",
     "until": "Until {{time}}",
-    "from": "From {{time}}"
+    "from": "From {{time}}",
+    "why": {
+      "title": "Not available",
+      "overdue": "service {{hours}} hours overdue",
+      "hours": "{{hours}} hours left before its service, this job needs {{needs}}",
+      "repair": "under repair",
+      "booked": "already booked then",
+      "workshop": "in the workshop then",
+      "drive": "cannot arrive in time because of the drive",
+      "kind": "wrong kind of machine for this work"
+    }
   },
   "plan": {
     "long": "This work needs about {{need}} hours. Only {{hours}} are booked here, so book the rest for another day.",
@@ -1046,7 +1124,6 @@
     },
     "schedule": "Today's jobs",
     "openBoard": "Open the board",
-    "newRequest": "New request",
     "noJobs": "No jobs are booked for today.",
     "time": "Time",
     "farmer": "Farmer",
@@ -1061,7 +1138,11 @@
       "booked": "Booked today",
       "free": "Free today",
       "broken": "Broken"
-    }
+    },
+    "speed": "Request to time given",
+    "speedNote_one": "From {{count}} booking approved in the last 7 days",
+    "speedNote_other": "Middle of {{count}} bookings approved in the last 7 days",
+    "speedNone": "Shows after the first approval"
   },
   "upi": {
     "scan": "Scan to pay {{amount}}",
@@ -1104,12 +1185,13 @@
     "stop": "Done",
     "listening": "Listening…",
     "requestHelp": "Say the number, the village and the work, such as: 98765 43210, Hatod, 5 acres of soybean sowing, tomorrow.",
-    "bookHelp": "Say the work, the crop, the size and the day.",
     "filled": "Heard: {{list}}. Please check it before you save.",
     "noteOnly": "The words are in the note. Please fill in the rest.",
-    "check": "Filled in from the farmer's words. Please check it before you save.",
     "blocked": "The microphone is blocked. Allow it in the browser and try again.",
-    "nothing": "Nothing was heard. Try again."
+    "nothing": "Nothing was heard. Try again.",
+    "thinking": "Working…",
+    "wait": "Writing down what was said. This takes a few seconds.",
+    "tap": "Tap and speak"
   },
   "tools": {
     "title": "Tools",
@@ -1453,9 +1535,13 @@
     "answer": "To answer, open this page again when you have signal, or call the office."
   },
   "ask": {
-    "button": "Ask for a machine",
-    "service": "What do you need?",
-    "tool": "Which tool?",
+    "button": "What do you need?",
+    "service": "Which machines do you need?",
+    "pickAll": "Tick everything you need.",
+    "machines": "How many machines?",
+    "fewer": "One less",
+    "more": "One more",
+    "part": "Machine {{machine}} of {{machines}}",
     "field": "Which field?",
     "otherField": "Another field (the office will ask)",
     "crop": "Which crop?",
@@ -1472,7 +1558,18 @@
       "fieldId": "Choose your field",
       "crop": "Choose the crop",
       "preferredDate": "Choose today or a later day",
-      "note": "Keep the note short"
+      "note": "Keep the note short",
+      "estimatedQuantity": "Enter a number up to 500"
+    },
+    "sayHelp": "For example: “Harvest 5 acres of wheat tomorrow, and 2 tractors.”",
+    "byHand": "Fill it in myself",
+    "checkTitle": "Is this right?",
+    "heard": "We heard:",
+    "words": "Your words",
+    "howMuch": {
+      "hour": "Hours in total (optional)",
+      "acre": "Acres in total (optional)",
+      "day": "For how many days? (optional)"
     }
   },
   "check": {
@@ -1597,6 +1694,7 @@
     }
   },
   "fieldErrors": {
+    "machines": "Choose a number we have, up to 3",
     "phone": "Enter a 10-digit mobile number starting with 6 to 9",
     "farmerName": "Enter the farmer's name",
     "nameLong": "Keep the name under 100 characters",
@@ -1786,5 +1884,79 @@
     "newHelp": "The office will check this and call you.",
     "called_backHelp": "The office has called. It is not booked yet.",
     "declinedHelp": "The office could not take this one. Call the office to know why."
+  },
+  "desk": {
+    "title": "New booking",
+    "note": "The farmer is on the phone or in front of you. Fill this in once and approve it.",
+    "checkTitle": "Check and approve",
+    "checkNote": "Filled in from what the farmer said. Check it, then approve the time.",
+    "said": "What the farmer asked",
+    "noWords": "No details yet. Call the farmer and fill in the form.",
+    "fillFromNote": "Fill in from the voice note",
+    "how": "How did they reach you?",
+    "chooseNote": "Choose the voice note and the form fills itself",
+    "checkIt": "Please check the form.",
+    "who": "Farmer",
+    "newName": "Name (new farmer)",
+    "what": "Work",
+    "newField": "A new field",
+    "wholeField": "Empty means the whole field: {{acres}} acres",
+    "best": "Best free time",
+    "looking": "Looking for a free machine and operator…",
+    "fillFirst": "Fill in the farmer, work, field and crop. The machine, operator and time then show here.",
+    "hours_one": "{{count}} hour of work",
+    "hours_other": "{{count}} hours of work",
+    "drive": "{{minutes}} min drive",
+    "laterDay": "Nothing is free on the day they asked for.",
+    "later": "Show a later time",
+    "first": "Back to the first time",
+    "rain": "Soybean waits for {{needed}} mm of rain. This village has {{mm}} mm. Put it in the waiting list.",
+    "noTime": "Nothing is free within 5 days. Put it in the waiting list or choose another day.",
+    "approve": "Approve this time",
+    "wait": "Put in the waiting list",
+    "after": "The farmer sees it on their page within seconds.",
+    "toolTitle": "Tool booking",
+    "toolNote": "Tools need no operator. The farmer joins the list and collects the tool from the office.",
+    "saveTool": "Save the booking",
+    "needAll": "Some details are missing.",
+    "need": {
+      "phone": "Enter a 10 digit mobile number",
+      "fullName": "Enter the farmer's name",
+      "villageId": "Choose the village",
+      "serviceId": "Choose the work",
+      "toolKind": "Choose the tool",
+      "label": "Give the field a name",
+      "enteredArea": "Enter the field size",
+      "crop": "Choose the crop",
+      "estimatedQuantity": "Enter a number up to 500",
+      "preferredDate": "Choose today or a later day"
+    },
+    "doneTitle": "{{name}} has a time",
+    "waitTitle": "{{name}} is in the waiting list",
+    "number": "Booking #{{id}}",
+    "time": "Work starts",
+    "machine": "Machine",
+    "took": "Request to time given",
+    "tookNote": "Measured from the call or message",
+    "place": "Place {{place}} in the waiting list.",
+    "saved": "Saved.",
+    "another": "New booking",
+    "send": "Send the message",
+    "farmerSees": "See the farmer's page",
+    "wait_seconds_one": "{{count}} second",
+    "wait_seconds_other": "{{count}} seconds",
+    "wait_minutes_one": "{{count}} minute",
+    "wait_minutes_other": "{{count}} minutes",
+    "wait_hours_one": "{{count}} hour",
+    "wait_hours_other": "{{count}} hours",
+    "wait_days_one": "{{count}} day",
+    "wait_days_other": "{{count}} days"
+  },
+  "machineType": {
+    "tractor": "Tractor",
+    "rotavator": "Rotavator",
+    "seed_drill": "Seed drill",
+    "combine_harvester": "Combine harvester",
+    "straw_reaper": "Straw reaper"
   }
 }

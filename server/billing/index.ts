@@ -222,7 +222,7 @@ export async function khataList(db: Db, search: string): Promise<KhataList> {
   const wanted = search
     ? sql`strpos(lower(f.full_name), lower(${search})) > 0 OR strpos(f.phone, ${search}) > 0 OR strpos(lower(v.name), lower(${search})) > 0 OR strpos(v.name_hi, ${search}) > 0`
     : sql`fb.balance_due <> 0 OR f.id = ANY(${`{${[...ready.keys()].join(",")}}`}::bigint[])`;
-  const farmers = await rows<KhataFarmer>(db, sql`${farmerRow} WHERE ${wanted} ORDER BY fb.balance_due DESC, f.full_name LIMIT 300`);
+  const farmers = await rows<KhataFarmer>(db, sql`${farmerRow} WHERE ${wanted} ORDER BY fb.balance_due DESC, f.full_name LIMIT 1000`);
   const cash = await rows<CashWithOperator>(
     db,
     sql`SELECT fc.id, fc.amount::text, to_json(fc.collected_at) #>> '{}' AS "collectedAt", u.full_name AS operator, f.id AS "farmerId", f.full_name AS "farmerName"

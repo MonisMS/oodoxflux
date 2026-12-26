@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { HandCoins, PiggyBank, Receipt, Wallet } from "lucide-react";
-import { PageHeader, Section, Stats, Tabs, useShort } from "@/components/kit";
+import { PageHeader, Section, Stats, Tabs, Paged } from "@/components/kit";
 import { ui } from "@/lib/ui";
 import { dateText } from "@/shared/dates";
 import { rupees } from "@/shared/money";
@@ -23,7 +23,6 @@ export function BusinessView({ report, path, actions }: { report: BusinessReport
   const [allMachines, setAllMachines] = useState(false);
   const earning = report.machines.filter((machine) => Number(machine.income) !== 0 || Number(machine.left) !== 0);
   const machines = allMachines || earning.length === 0 ? report.machines : earning;
-  const [villages, moreVillages] = useShort(report.owed.villages, 10);
   const sum = (key: "diesel" | "repairs" | "other") => report.machines.reduce((total, machine) => total + Math.round(Number(machine[key]) * 100), 0) / 100;
   const spent = [
     { label: t("business.costs.diesel"), amount: sum("diesel"), fill: "bg-gold" },
@@ -74,25 +73,27 @@ export function BusinessView({ report, path, actions }: { report: BusinessReport
       )}
 
       <Section title={t("business.machines")} note={t("business.pulled")} actions={<Key />}>
-        <table className="data">
-          <thead>
-            <tr>
-              <th>{t("business.machine")}</th>
-              <th className="w-[28%]">{t("business.income")}</th>
-              <th className="num">{t("business.cost")}</th>
-              <th className="num">{t("business.left")}</th>
-              <th className="num">{t("business.busy")}</th>
-            </tr>
-          </thead>
-          <tbody>{machines.map((machine) => <MachineRow key={machine.code} machine={machine} highest={highest} days={report.days} />)}</tbody>
-          <tfoot>
-            <Extra label={t("business.tools")} income={report.toolIncome} />
-            {Number(report.otherIncome) > 0 && <Extra label={t("business.otherIncome")} income={report.otherIncome} />}
-            <Extra label={t("business.pay")} cost={report.operatorPay} />
-            <Extra label={t("business.shared")} cost={report.otherCost} />
-            <Extra label={t("business.total")} income={report.income} cost={report.cost} left={report.left} strong />
-          </tfoot>
-        </table>
+        <Paged key={machines.length} rows={machines}>{(page) => (
+          <table className="data">
+            <thead>
+              <tr>
+                <th>{t("business.machine")}</th>
+                <th className="w-[28%]">{t("business.income")}</th>
+                <th className="num">{t("business.cost")}</th>
+                <th className="num">{t("business.left")}</th>
+                <th className="num">{t("business.busy")}</th>
+              </tr>
+            </thead>
+            <tbody>{page.map((machine) => <MachineRow key={machine.code} machine={machine} highest={highest} days={report.days} />)}</tbody>
+            <tfoot>
+              <Extra label={t("business.tools")} income={report.toolIncome} />
+              {Number(report.otherIncome) > 0 && <Extra label={t("business.otherIncome")} income={report.otherIncome} />}
+              <Extra label={t("business.pay")} cost={report.operatorPay} />
+              <Extra label={t("business.shared")} cost={report.otherCost} />
+              <Extra label={t("business.total")} income={report.income} cost={report.cost} left={report.left} strong />
+            </tfoot>
+          </table>
+        )}</Paged>
         {machines.length < report.machines.length && (
           <button type="button" className={`${ui.secondary} mt-4`} onClick={() => setAllMachines(true)}>
             {t("business.noMoney", { count: report.machines.length - machines.length })}
@@ -105,18 +106,19 @@ export function BusinessView({ report, path, actions }: { report: BusinessReport
       </Section>
 
       <Section title={t("business.owed")} note={t("business.owedNow", { count: report.owed.farmers, amount: whole(report.owed.total) })}>
-        <ul className="grid gap-x-12 md:grid-cols-2">
-          {villages.map((village) => (
-            <li key={village.name} className="border-b border-line py-2.5">
-              <span className="flex justify-between gap-3">
-                <span>{(i18n.language === "hi" && village.nameHi) || village.name} <span className="text-muted">({village.farmers})</span></span>
-                <span className="font-semibold">{whole(village.amount)}</span>
-              </span>
-              <Bar share={Number(village.amount) / mostOwed} />
-            </li>
-          ))}
-        </ul>
-        {moreVillages}
+        <Paged rows={report.owed.villages}>{(page) => (
+          <ul className="grid gap-x-12 md:grid-cols-2">
+            {page.map((village) => (
+              <li key={village.name} className="border-b border-line py-2.5">
+                <span className="flex justify-between gap-3">
+                  <span>{(i18n.language === "hi" && village.nameHi) || village.name} <span className="text-muted">({village.farmers})</span></span>
+                  <span className="font-semibold">{whole(village.amount)}</span>
+                </span>
+                <Bar share={Number(village.amount) / mostOwed} />
+              </li>
+            ))}
+          </ul>
+        )}</Paged>
       </Section>
     </div>
   );
@@ -151,7 +153,7 @@ function MachineRow({ machine, highest, days }: { machine: MachineMoney; highest
   const cost = parts.reduce((sum, [, amount]) => sum + Math.round(Number(amount) * 100), 0) / 100;
   return (
     <tr>
-      <td><span className="font-medium">{machine.code}</span><span className="block text-sm text-muted">{machine.type}</span></td>
+      <td><span className="font-medium">{machine.code}</span><span className="block text-sm text-muted">{t(`machineType.${machine.type.toLowerCase().replaceAll(" ", "_")}`, machine.type)}</span></td>
       <td className="md:pr-10!">{machine.pulled && income === 0 ? <span className="text-muted">{t("business.onTractor")}</span> : <><span className="text-muted md:hidden">{t("business.income")}: </span>{whole(income)}{income > 0 && <Split share={income / highest} left={Number(machine.left) / income} />}</>}</td>
       <td data-label={t("business.cost")} className="num">{whole(cost)}<span className="text-sm text-muted before:content-['_·_'] empty:hidden md:block md:before:content-none">{parts.map(([name, amount]) => t(`business.costs.${name}`) + (parts.length > 1 ? ` ${whole(amount)}` : "")).join(", ")}</span></td>
       <td className={`num end font-semibold ${Number(machine.left) < 0 ? "text-danger!" : ""}`}>{whole(machine.left)}<span className="block text-xs font-normal text-muted md:hidden">{t("business.left")}</span></td>

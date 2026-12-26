@@ -109,6 +109,22 @@ export async function createGroup(tx: Tx, input: GroupCreateInput, actor: Actor)
   return { id };
 }
 
+/** Marks the sarpanch's request as booked and returns when it came, so typing it in later costs the families no place. */
+async function takeGroupRequest(tx: Tx, requestId: number, groupId: number, actor: Actor) {
+  const [request] = await rows<{ status: string; channel: string; farmer_group_id: number | null; received_at: string }>(
+    tx,
+    sql`SELECT status, channel, farmer_group_id, received_at FROM booking_request WHERE id = ${requestId} FOR UPDATE`,
+  );
+  if (!request) throw new AppError(404, "NOT_FOUND", "That request does not exist.");
+  if (request.status === "booked" || request.status === "declined")
+    throw new AppError(409, "REQUEST_HANDLED", "That request has already been handled.");
+  if (request.channel !== "group" || (request.farmer_group_id !== null && request.farmer_group_id !== groupId))
+    throw new AppError(409, "REQUEST_OF_OTHER_GROUP", "That request did not come from this group.");
+  await tx.execute(sql`UPDATE booking_request
+    SET status = 'booked', farmer_group_id = ${groupId}, handled_by = ${actor.id}, handled_at = now() WHERE id = ${requestId}`);
+  return { requestId, receivedAt: request.received_at };
+}
+
 /**
  * Books every family in one transaction via Monis's createBooking.
  * If any row fails, the whole transaction rolls back and the error points to that row.
@@ -137,6 +153,7 @@ export async function bookGroup(
 
   // The schedule first, then the farmers, as every other booking does. The other way round, the two block each other.
   await lockSchedule(tx);
+  const request = input.requestId ? await takeGroupRequest(tx, input.requestId, groupId, actor) : undefined;
   // Lock distinct farmer rows in ascending ID order to avoid deadlocks under concurrent bookings.
   const distinctFarmerIds = [...new Set(input.rows.map((r) => r.farmerId))].sort((a, b) => a - b);
   const farmerGroupById = new Map<number, number | null>();
@@ -157,7 +174,7 @@ export async function bookGroup(
         WHERE farmer_group_id = ${groupId} AND channel = 'group' AND status IN ('new', 'called_back')
           AND (rental_service_id IS NULL OR rental_service_id = ${input.serviceId}) RETURNING received_at AS at`,
   );
-  const firstAsked = asked.map((row) => new Date(row.at).toISOString()).sort()[0] ?? null;
+  const firstAsked = [...asked.map((row) => row.at), ...(request ? [request.receivedAt] : [])].map((at) => new Date(at).toISOString()).sort()[0];
   const bookings: GroupBookingResult["bookings"] = [];
   for (let i = 0; i < input.rows.length; i++) {
     const row = input.rows[i]!;
@@ -190,7 +207,7 @@ export async function bookGroup(
           estimatedQuantity: row.estimatedQuantity,
         },
         actor,
-        firstAsked,
+        firstAsked ? { requestId: request?.requestId ?? null, receivedAt: firstAsked } : undefined,
       );
       bookings.push({
         rowIndex: i,
@@ -218,6 +235,7 @@ export async function bookGroup(
     serviceId: input.serviceId,
     preferredDate: input.preferredDate,
     count: bookings.length,
+    requestId: input.requestId ?? null,
   });
 
   return { groupId, count: bookings.length, bookings };

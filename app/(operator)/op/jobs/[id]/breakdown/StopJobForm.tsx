@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { When } from "@/components/When";
 import { ApiError } from "@/lib/api-client";
 import { perform } from "@/lib/offline/store";
+import { machineType } from "@/lib/machine-text";
 import { ui } from "@/lib/ui";
 import { stopJobSchema, type Job, type StopJobResult } from "@/shared/schemas/jobs";
 import { next, Note, option, Problem } from "../../../parts";
@@ -78,7 +79,7 @@ export function StopJobForm({ job }: { job: StopTarget }) {
             {job.machines.map((m) => (
               <label key={m.id} className={`${option} gap-3`}>
                 <input type="radio" name="machineId" value={m.id} className="size-5 shrink-0 accent-brand-600" />
-                {`${m.code} (${m.type})`}
+                {`${m.code} (${machineType(t, m.type)})`}
               </label>
             ))}
           </div>

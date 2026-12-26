@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
-import { Badge, Empty, Notice, PageHeader, Section, Sheet, Stats, Tabs } from "@/components/kit";
+import { Badge, Empty, Notice, PageHeader, Section, Sheet, Stats, Tabs, Paged } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
@@ -98,35 +98,37 @@ function OutList({ out }: { out: ToolOut[] }) {
   return (
     <Section title={t("tools.outTitle")}>
       {out.length === 0 ? <Empty>{t("tools.nobodyHas")}</Empty> : (
-        <table className="data">
-          <thead>
-            <tr>
-              <th>{t("tools.which")}</th>
-              <th>{t("home.farmer")}</th>
-              <th>{t("tools.due")}</th>
-              <th><span className="sr-only">{t("replan.action")}</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td>
-                  <span className="font-medium">{row.code}</span>
-                  <span className="block text-sm text-muted">{t(`tools.kind.${row.kind}`)}</span>
-                </td>
-                <td>
-                  <span className="text-ink">{row.farmerName}</span>
-                  <span className="block text-sm text-muted">{village(row)}, <a className="hover:underline" href={`tel:${row.phone}`}>{row.phone}</a></span>
-                </td>
-                <td>
-                  <span className="mr-2 md:hidden">{t("tools.due")}</span><Day day={row.dueOn} />
-                  {row.lateDays > 0 && <span className="mt-1 block"><Badge tone="bad">{t("tools.lateBy", { count: row.lateDays })}, {rupees(row.lateFee)}</Badge></span>}
-                </td>
-                <td className="num end"><button type="button" className={ui.secondary} aria-haspopup="dialog" onClick={() => setOpen(row.id)}>{t("tools.takeBack")}</button></td>
+        <Paged rows={rows}>{(page) => (
+          <table className="data">
+            <thead>
+              <tr>
+                <th>{t("tools.which")}</th>
+                <th>{t("home.farmer")}</th>
+                <th>{t("tools.due")}</th>
+                <th><span className="sr-only">{t("replan.action")}</span></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {page.map((row) => (
+                <tr key={row.id}>
+                  <td>
+                    <span className="font-medium">{row.code}</span>
+                    <span className="block text-sm text-muted">{t(`tools.kind.${row.kind}`)}</span>
+                  </td>
+                  <td>
+                    <span className="text-ink">{row.farmerName}</span>
+                    <span className="block text-sm text-muted">{village(row)}, <a className="hover:underline" href={`tel:${row.phone}`}>{row.phone}</a></span>
+                  </td>
+                  <td>
+                    <span className="mr-2 md:hidden">{t("tools.due")}</span><Day day={row.dueOn} />
+                    {row.lateDays > 0 && <span className="mt-1 block"><Badge tone="bad">{t("tools.lateBy", { count: row.lateDays })}, {rupees(row.lateFee)}</Badge></span>}
+                  </td>
+                  <td className="num end"><button type="button" className={ui.secondary} aria-haspopup="dialog" onClick={() => setOpen(row.id)}>{t("tools.takeBack")}</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}</Paged>
       )}
       <Sheet
         open={Boolean(settled ?? taking)}
@@ -215,34 +217,36 @@ function WaitingList({ board }: { board: ToolBoard }) {
     <Section title={t("tools.waitingTitle")} note={t("tools.waitingHelp")}>
       <Tabs label={t("tools.waitingTitle")} value={kind} items={TOOL_KINDS.map((each) => ({ value: each, label: t(`tools.kind.${each}`), count: of(each).length }))} onSelect={setKind} />
       {list.length === 0 ? <p className="py-8 text-center text-muted">{t("tools.nobodyWaits")}</p> : (
-        <table className="data md:mt-2">
-          <thead>
-            <tr>
-              <th>{t("home.farmer")}</th>
-              <th>{t("tools.fromDay")}</th>
-              <th>{t("tools.howLong")}</th>
-              <th><span className="sr-only">{t("replan.action")}</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((row) => (
-              <tr key={row.bookingId}>
-                <td>
-                  <span className="font-medium"><span className="font-normal text-muted">{row.position}.</span> {row.farmerName}</span>
-                  <span className="block text-sm text-muted">{village(row)}, {row.phone}</span>
-                  {row.movedUp && <span className="block text-sm text-gold-700">{t("tools.movedUp", { reason: row.movedUp })}</span>}
-                </td>
-                <td className="whitespace-nowrap" data-label={t("tools.fromDay")}><Day day={row.preferredDate} /><span className="md:hidden">, {t("tools.days", { count: row.days })}</span></td>
-                <td className="wide-only">{t("tools.days", { count: row.days })}</td>
-                <td className="num end">
-                  {row.ready
-                    ? <button type="button" className={ui.secondary} aria-haspopup="dialog" onClick={() => setOpen(row.bookingId)}>{t("tools.handOut")}</button>
-                    : <span className="text-sm text-muted">{t("tools.waits")}</span>}
-                </td>
+        <Paged key={kind} rows={list}>{(page) => (
+          <table className="data md:mt-2">
+            <thead>
+              <tr>
+                <th>{t("home.farmer")}</th>
+                <th>{t("tools.fromDay")}</th>
+                <th>{t("tools.howLong")}</th>
+                <th><span className="sr-only">{t("replan.action")}</span></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {page.map((row) => (
+                <tr key={row.bookingId}>
+                  <td>
+                    <span className="font-medium"><span className="font-normal text-muted">{row.position}.</span> {row.farmerName}</span>
+                    <span className="block text-sm text-muted">{village(row)}, {row.phone}</span>
+                    {row.movedUp && <span className="block text-sm text-gold-700">{t("tools.movedUp", { reason: row.movedUp })}</span>}
+                  </td>
+                  <td className="whitespace-nowrap" data-label={t("tools.fromDay")}><Day day={row.preferredDate} /><span className="md:hidden">, {t("tools.days", { count: row.days })}</span></td>
+                  <td className="wide-only">{t("tools.days", { count: row.days })}</td>
+                  <td className="num end">
+                    {row.ready
+                      ? <button type="button" className={ui.secondary} aria-haspopup="dialog" onClick={() => setOpen(row.bookingId)}>{t("tools.handOut")}</button>
+                      : <span className="text-sm text-muted">{t("tools.waits")}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}</Paged>
       )}
       {handing && (
         <Sheet open title={`${t("tools.handOut")}: ${t(`tools.kind.${handing.kind}`)}`} note={`${handing.farmerName}, ${village(handing)}`} onClose={() => setOpen(null)}>
@@ -342,14 +346,16 @@ function Unbilled({ rows }: { rows: ToolBoard["unbilled"] }) {
   if (rows.length === 0) return null;
   return (
     <Section title={t("tools.unbilled")}>
-      <ul className="divide-y divide-line border-y border-line">
-        {rows.map((row) => (
-          <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-            <span><span className="font-medium">{row.code}</span> · {row.farmerName}</span>
-            <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call(`/api/tool-checkouts/${row.id}/bill`, { method: "POST" }))}>{t("tools.makeBill")}</button>
-          </li>
-        ))}
-      </ul>
+      <Paged rows={rows}>{(page) => (
+        <ul className="divide-y divide-line border-y border-line">
+          {page.map((row) => (
+            <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <span><span className="font-medium">{row.code}</span> · {row.farmerName}</span>
+              <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call(`/api/tool-checkouts/${row.id}/bill`, { method: "POST" }))}>{t("tools.makeBill")}</button>
+            </li>
+          ))}
+        </ul>
+      )}</Paged>
       <Problem text={problem} />
     </Section>
   );
@@ -364,26 +370,30 @@ function Store({ store }: { store: StoreTool[] }) {
     <div className="grid gap-8">
       {damaged.length > 0 && (
         <Section title={t("tools.toRepair")}>
-          <ul className="divide-y divide-line border-y border-line">
-            {damaged.map((tool) => (
-              <li key={tool.id} className="flex items-center justify-between gap-3 py-3">
-                <span><span className="font-medium">{tool.code}</span><span className="block text-sm text-muted">{t(`tools.kind.${tool.kind}`)}</span></span>
-                <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call(`/api/tools/${tool.id}/repaired`, { method: "POST" }))}>{t("tools.repaired")}</button>
-              </li>
-            ))}
-          </ul>
+          <Paged rows={damaged}>{(page) => (
+            <ul className="divide-y divide-line border-y border-line">
+              {page.map((tool) => (
+                <li key={tool.id} className="flex items-center justify-between gap-3 py-3">
+                  <span><span className="font-medium">{tool.code}</span><span className="block text-sm text-muted">{t(`tools.kind.${tool.kind}`)}</span></span>
+                  <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call(`/api/tools/${tool.id}/repaired`, { method: "POST" }))}>{t("tools.repaired")}</button>
+                </li>
+              ))}
+            </ul>
+          )}</Paged>
           <Problem text={problem} />
         </Section>
       )}
       <Section title={<>{t("tools.stockList")} <span className="font-normal text-muted">{store.length}</span></>}>
-        <ul className="divide-y divide-line border-y border-line">
-          {store.map((tool) => (
-            <li key={tool.id} className="flex items-center justify-between gap-3 py-2">
-              <span><span className="font-medium">{tool.code}</span> <span className="ml-1 text-sm text-muted">{t(`tools.kind.${tool.kind}`)}</span></span>
-              {tool.condition === "good" ? <span className="text-sm text-muted">{t("tools.condition.good")}</span> : <Badge tone={tool.condition === "damaged" ? "bad" : "warn"}>{t(`tools.condition.${tool.condition}`)}</Badge>}
-            </li>
-          ))}
-        </ul>
+        <Paged rows={store}>{(page) => (
+          <ul className="divide-y divide-line border-y border-line">
+            {page.map((tool) => (
+              <li key={tool.id} className="flex items-center justify-between gap-3 py-2">
+                <span><span className="font-medium">{tool.code}</span> <span className="ml-1 text-sm text-muted">{t(`tools.kind.${tool.kind}`)}</span></span>
+                {tool.condition === "good" ? <span className="text-sm text-muted">{t("tools.condition.good")}</span> : <Badge tone={tool.condition === "damaged" ? "bad" : "warn"}>{t(`tools.condition.${tool.condition}`)}</Badge>}
+              </li>
+            ))}
+          </ul>
+        )}</Paged>
       </Section>
     </div>
   );

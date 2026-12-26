@@ -57,8 +57,8 @@ export async function placeInSlot(
     if (mm < SOWING_RAIN_MM)
       throw new AppError(409, "WAITING_FOR_RAIN", `Soybean waits for ${SOWING_RAIN_MM} mm of rain. This village has ${mm} mm so far. Keep the booking in the queue.`);
   }
-  const { pick, problems } = found
-    ? { pick: found, problems: [] }
+  const { pick, problems, reasons } = found
+    ? { pick: found, problems: [], reasons: [] }
     : checkSlot(
         await loadCalendar(tx, start, end),
         await loadServiceNeeds(tx, job.serviceId),
@@ -67,7 +67,7 @@ export async function placeInSlot(
         slot.hours,
         slot,
       );
-  if (!pick) throw new AppError(409, "SLOT_NOT_FREE", `${problems.join(". ")}.`, { startsAt: problems.join(". ") });
+  if (!pick) throw new AppError(409, "SLOT_NOT_FREE", `${problems.join(". ")}.`, { startsAt: problems.join(". ") }, reasons);
   for (const machine of pick.machines) {
     await tx.execute(sql`INSERT INTO machine_schedule (machine_id, kind, booking_id, starts_at, ends_at, travel_minutes)
       VALUES (${machine.machineId}, 'job', ${job.bookingId}, ${new Date(start.getTime() - machine.travelMinutes * 60_000).toISOString()},
@@ -197,8 +197,11 @@ export interface BookingResult {
   placed: Placed | null;
 }
 
-/** Adds a booking to the queue or, when a slot is given, books it. The farmer's message is saved with it. */
-export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor, firstAsked: string | null = null): Promise<BookingResult> {
+/**
+ * Adds a booking to the queue or, when a slot is given, books it. The farmer's message is saved with it.
+ * `group` is the request a whole group shares: already taken, and every family keeps its time.
+ */
+export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor, group?: { requestId: number | null; receivedAt: string }): Promise<BookingResult> {
   await lockSchedule(tx);
   const [farmer] = await rows<{ village_id: number; farmer_group_id: number | null }>(
     tx,
@@ -238,25 +241,30 @@ export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor, 
   if (quantity === undefined) missing.estimatedQuantity = "fieldErrors.quantity";
   if (Object.keys(missing).length > 0) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", missing);
 
-  // A second tap on the button, or two staff answering the same farmer.
+  // A second tap on the button, or two staff answering the same farmer. A farmer who asked for two machines gets two.
   const fieldId = service.is_take_home ? null : input.fieldId!;
   const toolKind = service.is_take_home ? input.toolKind! : null;
-  const [same] = await rows<{ id: number }>(
+  const [wanted] = await rows<{ machines: number | null }>(
+    tx,
+    sql`SELECT (details ->> 'machines')::int AS machines FROM audit_log
+        WHERE entity = 'booking_request' AND entity_id = ${input.requestId ?? null}::bigint AND action = 'request.from_link' LIMIT 1`,
+  );
+  const same = await rows<{ id: number }>(
     tx,
     sql`SELECT id FROM booking WHERE farmer_id = ${input.farmerId} AND rental_service_id = ${input.serviceId}
           AND preferred_date = ${input.preferredDate}::date AND status IN ('queued', 'scheduled')
           AND field_id IS NOT DISTINCT FROM ${fieldId}::bigint AND tool_kind IS NOT DISTINCT FROM ${toolKind}::tool_kind`,
   );
-  if (same) throw new AppError(409, "SAME_BOOKING", `This is already saved as booking #${same.id}.`);
+  if (same.length >= (wanted?.machines ?? 1)) throw new AppError(409, "SAME_BOOKING", `This is already saved as booking #${same[0]!.id}.`);
 
   const rate = await rateFor(tx, input.serviceId, farmer.farmer_group_id, input.preferredDate);
   const seasonId = await seasonFor(tx, input.preferredDate);
-  const askedAt = input.requestId ? await takeRequest(tx, input.requestId, input.farmerId, actor) : firstAsked;
+  const askedAt = input.requestId ? await takeRequest(tx, input.requestId, input.farmerId, actor) : (group?.receivedAt ?? null);
   const [created] = await rows<{ id: number }>(
     tx,
     sql`INSERT INTO booking (booking_request_id, farmer_id, field_id, rental_service_id, season_id, crop, tool_kind,
                              preferred_date, queued_at, quoted_rate, estimated_quantity, created_by)
-        VALUES (${input.requestId ?? null}, ${input.farmerId}, ${fieldId}, ${input.serviceId}, ${seasonId},
+        VALUES (${input.requestId ?? group?.requestId ?? null}, ${input.farmerId}, ${fieldId}, ${input.serviceId}, ${seasonId},
                 ${service.is_take_home ? null : input.crop!}::crop, ${toolKind}::tool_kind, ${input.preferredDate}::date,
                 coalesce(${askedAt}::timestamptz, now()), ${rate}, ${quantity}, ${actor.id})
         RETURNING id`,

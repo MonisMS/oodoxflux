@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarCheck, CloudOff, Smartphone } from "lucide-react";
 import { CalendarDate } from "@/components/CalendarDate";
 import { InstallButton } from "@/components/InstallApp";
-import { Empty, PageHeader } from "@/components/kit";
+import { Empty, PageHeader, Paged } from "@/components/kit";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -57,12 +57,16 @@ export function MyJobs({ today: whenLoaded }: { today: string }) {
       {later.length > 0 && (
         <section className="grid gap-4">
           <h2>{t("jobs.next")}</h2>
-          {later.map((job) => (
-            <article key={job.id} className={`${ui.card} grid gap-4 p-4 sm:p-5`}>
-              <JobFacts job={job} />
-              <Link href={`/op/jobs/${job.id}`} className={other}>{t("jobs.open")}</Link>
-            </article>
-          ))}
+          <Paged rows={later} size={6}>{(page) => (
+            <div className="grid gap-4">
+              {page.map((job) => (
+                <article key={job.id} className={`${ui.card} grid gap-4 p-4 sm:p-5`}>
+                  <JobFacts job={job} />
+                  <Link href={`/op/jobs/${job.id}`} className={other}>{t("jobs.open")}</Link>
+                </article>
+              ))}
+            </div>
+          )}</Paged>
         </section>
       )}
       {keptAll && !savedAt && <p className="flex items-start gap-2 text-base text-muted"><Smartphone aria-hidden size={18} className="mt-1 shrink-0" />{t("offline.ready")}</p>}

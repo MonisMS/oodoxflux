@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, Section } from "@/components/kit";
+import { Badge, Section, Paged } from "@/components/kit";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -42,34 +42,38 @@ export function RecentReplans({ replans }: { replans: Awaited<ReturnType<typeof 
       {problem && <p role="alert" className="mb-3 rounded-lg bg-danger-50 p-3 text-sm text-danger">{problem}</p>}
       {replans.length === 0 && <p className="border-t border-line pt-3 text-muted">{t("replan.noRecent")}</p>}
       {replans.length > 0 && (
-        <ul className="divide-y divide-line border-y border-line">
-          {replans.map((r) => (
-            <li key={r.id} className="py-4">
-              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                <p className="flex-1 font-medium">{`${t(`replan.cause.${r.cause}`)}: ${r.what}`}</p>
-                {r.isOpen && <Badge tone="warn">{t("replan.open")}</Badge>}
-              </div>
-              <p className="text-sm text-muted"><When at={r.startsAt} /> – <When at={r.endsAt} /></p>
-              {r.items.length > 0 && (
-                <ul className="mt-2 grid gap-2">
-                  {r.items.map((i) => (
-                    <li key={i.bookingId} className="text-sm">
-                      <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                        <span>{`#${i.bookingId} ${i.farmerName}`}</span>
-                        <a className="inline-flex items-center text-muted underline underline-offset-2 hover:text-ink pointer-coarse:min-h-11" href={`tel:+91${i.farmerPhone}`}>{i.farmerPhone}</a>
-                      </span>
-                      <span className="block text-muted">
-                        {i.newStartsAt && <><When at={i.newStartsAt} /> · </>}
-                        <span className={i.answer === "accepted" ? "text-brand-700" : i.reason === "REPLACED" || (i.result === "moved" && !i.answer) ? "text-muted" : i.answer === "another_time" ? "text-danger" : "text-gold-700"}>{t(outcome(i))}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {r.isOpen && <button type="button" className={`${ui.secondary} mt-3 min-h-9! px-3!`} disabled={busy} onClick={() => end(r.id)}>{t(`replan.end.${r.cause}`)}</button>}
-            </li>
-          ))}
-        </ul>
+        <Paged rows={replans} size={6}>{(page) => (
+          <ul className="divide-y divide-line border-y border-line">
+            {page.map((r) => (
+              <li key={r.id} className="py-4">
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                  <p className="flex-1 font-medium">{`${t(`replan.cause.${r.cause}`)}: ${r.what}`}</p>
+                  {r.isOpen && <Badge tone="warn">{t("replan.open")}</Badge>}
+                </div>
+                <p className="text-sm text-muted"><When at={r.startsAt} /> – <When at={r.endsAt} /></p>
+                {r.items.length > 0 && (
+                  <Paged rows={r.items} size={6}>{(page) => (
+                    <ul className="mt-2 grid gap-2">
+                      {page.map((i) => (
+                        <li key={i.bookingId} className="text-sm">
+                          <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                            <span>{`#${i.bookingId} ${i.farmerName}`}</span>
+                            <a className="inline-flex items-center text-muted underline underline-offset-2 hover:text-ink pointer-coarse:min-h-11" href={`tel:+91${i.farmerPhone}`}>{i.farmerPhone}</a>
+                          </span>
+                          <span className="block text-muted">
+                            {i.newStartsAt && <><When at={i.newStartsAt} /> · </>}
+                            <span className={i.answer === "accepted" ? "text-brand-700" : i.reason === "REPLACED" || (i.result === "moved" && !i.answer) ? "text-muted" : i.answer === "another_time" ? "text-danger" : "text-gold-700"}>{t(outcome(i))}</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}</Paged>
+                )}
+                {r.isOpen && <button type="button" className={`${ui.secondary} mt-3 min-h-9! px-3!`} disabled={busy} onClick={() => end(r.id)}>{t(`replan.end.${r.cause}`)}</button>}
+              </li>
+            ))}
+          </ul>
+        )}</Paged>
       )}
     </Section>
   );

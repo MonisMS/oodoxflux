@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { useUrlTab } from "@/lib/useUrlTab";
-import { Empty, PageHeader, Tabs } from "@/components/kit";
+import { Empty, PageHeader, Tabs, Paged } from "@/components/kit";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
 import type { ReviewRow, ReviewState } from "@/shared/schemas/review";
@@ -35,42 +35,44 @@ export function ReviewList() {
       <Problem text={list.isError ? errorText(list.error) : undefined} />
       {list.data && jobs.length === 0 && <Empty>{t(`review.none.${tab}`)}</Empty>}
       {jobs.length > 0 && (
-        <table className="data">
-          <thead>
-            <tr>
-              <th>{t("home.farmer")}</th>
-              <th>{t("home.work")}</th>
-              <th>{t("jobs.machine")}</th>
-              <th>{t("review.done")}</th>
-              {toCheck && <th className="w-1/3">{t("review.problem")}</th>}
-              <th><span className="sr-only">{t("replan.action")}</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {jobs.map((job) => (
-              <tr key={job.id} className="linked">
-                <td>
-                  <Link href={`/office/review/${job.id}`} className="whole font-medium">{job.farmerName}</Link>
-                  <span className="block text-sm text-muted">{name(job.villageName, job.villageNameHi)}</span>
-                </td>
-                <td>
-                  {name(job.serviceName, job.serviceNameHi)}
-                  {job.fieldLabel && <><span className="md:hidden">, </span><span className="text-sm text-muted md:block">{job.fieldLabel}</span></>}
-                  <span className="block md:hidden">{job.machineCode} · <When at={job.doneAt} /></span>
-                </td>
-                <td className="wide-only whitespace-nowrap">{job.machineCode}</td>
-                <td className="wide-only whitespace-nowrap"><When at={job.doneAt} /></td>
-                {toCheck && (
-                  <td className="text-sm">
-                    {job.state === "disputed" && <span className="block text-danger">{t(`review.about.${job.about ?? "other"}`)}{job.note && `: ${job.note}`}</span>}
-                    {job.acresWarning && <span className="block text-gold-700">{t("khata.jobs.acres", { done: job.acresDone, booked: job.acresBooked })}</span>}
-                  </td>
-                )}
-                <td className="num end whitespace-nowrap text-sm font-semibold"><span className="text-brand-700">{t(job.state === "disputed" ? "review.settle" : "review.open")}</span></td>
+        <Paged key={tab} rows={jobs}>{(page) => (
+          <table className="data">
+            <thead>
+              <tr>
+                <th>{t("home.farmer")}</th>
+                <th>{t("home.work")}</th>
+                <th>{t("jobs.machine")}</th>
+                <th>{t("review.done")}</th>
+                {toCheck && <th className="w-1/3">{t("review.problem")}</th>}
+                <th><span className="sr-only">{t("replan.action")}</span></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {page.map((job) => (
+                <tr key={job.id} className="linked">
+                  <td>
+                    <Link href={`/office/review/${job.id}`} className="whole font-medium">{job.farmerName}</Link>
+                    <span className="block text-sm text-muted">{name(job.villageName, job.villageNameHi)}</span>
+                  </td>
+                  <td>
+                    {name(job.serviceName, job.serviceNameHi)}
+                    {job.fieldLabel && <><span className="md:hidden">, </span><span className="text-sm text-muted md:block">{job.fieldLabel}</span></>}
+                    <span className="block md:hidden">{job.machineCode} · <When at={job.doneAt} /></span>
+                  </td>
+                  <td className="wide-only whitespace-nowrap">{job.machineCode}</td>
+                  <td className="wide-only whitespace-nowrap"><When at={job.doneAt} /></td>
+                  {toCheck && (
+                    <td className="text-sm">
+                      {job.state === "disputed" && <span className="block text-danger">{t(`review.about.${job.about ?? "other"}`)}{job.note && `: ${job.note}`}</span>}
+                      {job.acresWarning && <span className="block text-gold-700">{t("khata.jobs.acres", { done: job.acresDone, booked: job.acresBooked })}</span>}
+                    </td>
+                  )}
+                  <td className="num end whitespace-nowrap text-sm font-semibold"><span className="text-brand-700">{t(job.state === "disputed" ? "review.settle" : "review.open")}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}</Paged>
       )}
     </div>
   );
