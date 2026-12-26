@@ -109,9 +109,9 @@ const requestSelectSql = sql`
          rs.name AS "serviceName", rs.name_hi AS "serviceNameHi",
          br.note,
          (br.voice_note_path IS NOT NULL) AS "hasVoiceNote",
-         br.received_at::text AS "receivedAt",
+         to_char(br.received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "receivedAt",
          br.status,
-         br.handled_at::text AS "handledAt"
+         to_char(br.handled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "handledAt"
   FROM booking_request br
   LEFT JOIN farmer f ON f.id = br.farmer_id
   LEFT JOIN farmer known ON br.farmer_id IS NULL AND known.phone = br.caller_phone

@@ -3,6 +3,7 @@ import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { audit, type Actor } from "../scheduling/bookings";
 import { SOWING_RAIN_MM, type rainTotal as _rainTotal } from "./index";
+import { indiaDay } from "@/shared/dates";
 import type { RainfallLogItem, RainEntryInput, VillageRainSummary } from "@/shared/schemas/rain";
 
 export { SOWING_RAIN_MM };
@@ -24,13 +25,15 @@ export async function listVillageRain(db: Db, asOfDay: string): Promise<VillageR
     villageNameHi: string | null;
     districtName: string;
     totalMm: number;
+    readyForSowing: boolean;
     lastRainedOn: string | null;
     lastMm: number | null;
   }>(
     db,
     sql`SELECT v.id AS "villageId", v.name AS "villageName", v.name_hi AS "villageNameHi",
                d.name AS "districtName",
-               coalesce(sum(r.mm), 0)::float8 AS "totalMm",
+               round(coalesce(sum(r.mm), 0), 1)::float8 AS "totalMm",
+               (coalesce(sum(r.mm), 0) >= ${SOWING_RAIN_MM}) AS "readyForSowing",
                (SELECT r2.rained_on::text FROM rainfall r2
                 WHERE r2.village_id = v.id AND r2.rained_on BETWEEN ${start}::date AND ${asOfDay}::date
                 ORDER BY r2.rained_on DESC LIMIT 1) AS "lastRainedOn",
@@ -45,9 +48,9 @@ export async function listVillageRain(db: Db, asOfDay: string): Promise<VillageR
   );
   return data.map((row) => ({
     ...row,
-    totalMm: Math.round(row.totalMm * 10) / 10,
+    totalMm: row.totalMm,
     targetMm: SOWING_RAIN_MM,
-    readyForSowing: row.totalMm >= SOWING_RAIN_MM,
+    readyForSowing: Boolean(row.readyForSowing),
   }));
 }
 
@@ -65,6 +68,9 @@ export async function listRecentRainfall(db: Db): Promise<RainfallLogItem[]> {
 
 /** Inserts or updates the rainfall reading for a village and date. */
 export async function recordRainfall(tx: Tx, input: RainEntryInput, actor: Actor): Promise<{ updated: boolean }> {
+  if (input.rainedOn > indiaDay(new Date())) {
+    throw new AppError(400, "FUTURE_DATE", "Rainfall date cannot be in the future.", { rainedOn: "Cannot be in the future" });
+  }
   const [village] = await rows<{ id: number }>(tx, sql`SELECT id FROM village WHERE id = ${input.villageId}`);
   if (!village) {
     throw new AppError(400, "BAD_VILLAGE", "Choose a village from the list.", { villageId: "Choose a village from the list" });

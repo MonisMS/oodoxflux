@@ -99,10 +99,10 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
                  fl.label AS "fieldLabel", fl.area_acres::text AS "areaAcres",
                  v.name AS "villageName", v.name_hi AS "villageNameHi",
                  b.crop, b.preferred_date::text AS "preferredDate", b.status,
-                 (SELECT min(ms.starts_at + make_interval(mins => ms.travel_minutes::int))::text
+                 (SELECT to_char(min(ms.starts_at + make_interval(mins => coalesce(ms.travel_minutes, 0)::int)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                   FROM machine_schedule ms
                   WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled) AS "startsAt",
-                 (SELECT max(ms.ends_at)::text
+                 (SELECT to_char(max(ms.ends_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                   FROM machine_schedule ms
                   WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled) AS "endsAt",
                  op.full_name AS "operatorName",
@@ -161,7 +161,8 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
     ),
     typedRows<PortalPayment>(
       db,
-      sql`SELECT id, amount::text AS amount, method, received_at::text AS "receivedAt"
+      sql`SELECT id, amount::text AS amount, method,
+                 to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "receivedAt"
           FROM payment
           WHERE farmer_id = ${farmerId}
           ORDER BY received_at DESC, id DESC
@@ -175,7 +176,7 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
     const lineRows = await typedRows<PortalInvoiceLine & { invoiceId: number }>(
       db,
       sql`SELECT il.invoice_id AS "invoiceId", il.id, il.description,
-                 trim_scale(il.quantity)::text AS quantity, il.unit,
+                 trim_scale(il.quantity::numeric)::text AS quantity, il.unit,
                  il.rate::text AS rate, il.amount::text AS amount
           FROM invoice_line il
           JOIN invoice i ON i.id = il.invoice_id

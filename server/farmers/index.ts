@@ -138,7 +138,8 @@ export async function getFarmerProfile(db: Db, id: number): Promise<FarmerProfil
     sql`SELECT f.id, f.full_name AS "fullName", f.phone, f.village_id AS "villageId",
                v.name AS "villageName", v.name_hi AS "villageNameHi",
                f.farmer_group_id AS "farmerGroupId", fg.name AS "groupName",
-               f.preferred_language AS "preferredLanguage", f.created_at::text AS "createdAt"
+               f.preferred_language AS "preferredLanguage",
+               to_char(f.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"
         FROM farmer f
         JOIN village v ON v.id = f.village_id
         LEFT JOIN farmer_group fg ON fg.id = f.farmer_group_id
@@ -164,7 +165,7 @@ export async function getFarmerProfile(db: Db, id: number): Promise<FarmerProfil
                  b.preferred_date::text AS "preferredDate", fl.label AS "fieldLabel",
                  b.crop, b.estimated_quantity::text AS "estimatedQuantity",
                  rs.billing_unit AS "billingUnit",
-                 (SELECT min(ms.starts_at + make_interval(mins => ms.travel_minutes::int))::text
+                 (SELECT to_char(min(ms.starts_at + make_interval(mins => coalesce(ms.travel_minutes, 0)::int)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                   FROM machine_schedule ms
                   WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled) AS "startsAt"
           FROM booking b
@@ -177,8 +178,8 @@ export async function getFarmerProfile(db: Db, id: number): Promise<FarmerProfil
     typedRows<FarmerToolOut>(
       db,
       sql`SELECT tc.id AS "checkoutId", t.code AS "toolCode",
-                 tc.checked_out_at::text AS "checkedOutAt",
-                 tc.due_back_at::text AS "dueBackAt"
+                 to_char(tc.checked_out_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "checkedOutAt",
+                 to_char(tc.due_back_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "dueBackAt"
           FROM tool_checkout tc
           JOIN tool t ON t.id = tc.tool_id
           WHERE tc.farmer_id = ${id} AND tc.returned_at IS NULL

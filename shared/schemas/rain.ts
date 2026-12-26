@@ -1,13 +1,20 @@
 import { z } from "zod";
-import { idSchema } from "./bookings";
+import { idSchema, parseStrictNumber } from "./bookings";
 
 export const rainEntrySchema = z.object({
   villageId: idSchema,
   rainedOn: z.iso.date({ error: "Choose the date" }),
-  mm: z.coerce
-    .number({ error: "Enter the rainfall in mm" })
-    .min(0, { error: "Rainfall cannot be negative" })
-    .max(1000, { error: "Enter 1000 mm or less" }),
+  mm: z.preprocess(
+    parseStrictNumber,
+    z
+      .number({ error: "Enter the rainfall in mm" })
+      .min(0, { error: "Rainfall cannot be negative" })
+      .max(1000, { error: "Enter 1000 mm or less" }),
+  ),
+});
+
+export const rainDayQuerySchema = z.object({
+  day: z.iso.date({ error: "Enter a valid date" }).optional(),
 });
 
 export type RainEntryInput = z.infer<typeof rainEntrySchema>;
