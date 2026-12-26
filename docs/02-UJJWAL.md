@@ -97,6 +97,14 @@ Review Monis's booking and re-plan code, and look for:
 - [ ] A job goes from "scheduled" to "paid" on a real phone.
 - [ ] You can explain how the bill amount comes from what the operator recorded.
 
-## Be ready to help
+## Mid-field breakdown: what is ready
 
-If Monis is behind at hour 4, you take mid-field breakdown. The steps are in `01-MONIS.md`.
+Monis built it. The operator's form is `/op/jobs/[id]/breakdown`, and `RunningJobs` on `/op` links to it. Keep that button on your job screen.
+
+After a breakdown, the job card already has its end time, meter and acres. You add:
+- the photo, on a card that has already ended
+- the farmer's agreement for those acres
+- one bill for both parts: find the other part with `booking.continues_booking_id`
+
+Leave out job cards whose booking is `cancelled`: no work was done.
+When a job starts, set the booking to `in_progress`. When it finishes, set it to `completed`. Re-plan and breakdown depend on this.

@@ -19,15 +19,17 @@ const summary = sql`b.id, ${stage} AS stage, to_json(slot.starts_at) #>> '{}' AS
   v.name AS "villageName", v.name_hi AS "villageNameHi", fi.label AS "fieldLabel", trim_scale(fi.area_acres)::text AS "fieldAcres",
   m.code AS "machineCode", m.engine_hours::text AS "machineMeter"`;
 // The slot is the machine with the engine: its meter is the one the operator reads. Work starts after the drive.
+// A breakdown can free the slot of a job that has started, so a started job keeps its last slot.
 const jobs = sql`booking b
   JOIN rental_service rs ON rs.id = b.rental_service_id JOIN farmer fa ON fa.id = b.farmer_id
   LEFT JOIN field fi ON fi.id = b.field_id JOIN village v ON v.id = coalesce(fi.village_id, fa.village_id)
+  LEFT JOIN job_card jc ON jc.booking_id = b.id
   JOIN LATERAL (
     SELECT ms.machine_id, ms.starts_at + make_interval(mins => ms.travel_minutes::int) AS starts_at, ms.ends_at
     FROM machine_schedule ms JOIN machine sm ON sm.id = ms.machine_id JOIN machine_type mt ON mt.id = sm.machine_type_id
-    WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled AND mt.has_engine ORDER BY ms.starts_at LIMIT 1
+    WHERE ms.booking_id = b.id AND ms.kind = 'job' AND (jc.id IS NOT NULL OR NOT ms.is_cancelled) AND mt.has_engine
+    ORDER BY ms.is_cancelled, ms.id DESC LIMIT 1
   ) slot ON true
-  LEFT JOIN job_card jc ON jc.booking_id = b.id
   JOIN machine m ON m.id = coalesce(jc.machine_id, slot.machine_id)`;
 /** The operator who started the job, or the one it is given to. */
 const worker = sql`coalesce(jc.operator_id, (SELECT os.operator_id FROM operator_schedule os
@@ -46,7 +48,7 @@ export const listJobs = (db: Db, operatorId: number, day: string) =>
 /** One job. For an operator, someone else's job is "not found". */
 export async function getJob(db: Db, id: number, user: User): Promise<Job> {
   const mine = user.role === "operator" ? sql`${worker} = ${user.id}` : sql`true`;
-  const [job] = await rows<Omit<Job, "fuel" | "photos"> & { cardId: number | null }>(
+  const [job] = await rows<Omit<Job, "fuel" | "photos">>(
     db,
     sql`SELECT ${summary}, jc.id AS "cardId", jc.hour_meter_start::text AS "hourMeterStart", jc.hour_meter_end::text AS "hourMeterEnd",
                trim_scale(jc.area_covered_acres)::text AS acres, jc.downtime_minutes AS "stuckMinutes", jc.downtime_reason AS "stuckReason",
@@ -58,14 +60,13 @@ export async function getJob(db: Db, id: number, user: User): Promise<Job> {
         FROM ${jobs} WHERE b.id = ${id} AND b.status <> 'cancelled' AND ${mine}`,
   );
   if (!job) throw notFound();
-  const { cardId, ...rest } = job;
   const fuel = await rows<Job["fuel"][number]>(
     db,
     sql`SELECT id, trim_scale(litres)::text AS litres, amount::text, engine_hours_at_fill::text AS "hourMeter"
-        FROM fuel_log WHERE job_card_id = ${cardId} ORDER BY id`,
+        FROM fuel_log WHERE job_card_id = ${job.cardId} ORDER BY id`,
   );
-  const photos = await rows<{ id: number }>(db, sql`SELECT id FROM job_card_photo WHERE job_card_id = ${cardId} ORDER BY id`);
-  return { ...rest, fuel, photos: photos.map((p) => ({ id: p.id, url: `/api/jobs/${id}/photos/${p.id}` })) };
+  const photos = await rows<{ id: number }>(db, sql`SELECT id FROM job_card_photo WHERE job_card_id = ${job.cardId} ORDER BY id`);
+  return { ...job, fuel, photos: photos.map((p) => ({ id: p.id, url: `/api/jobs/${id}/photos/${p.id}` })) };
 }
 
 /** Locks the job, so two taps run one after the other, then reads it. */
@@ -186,6 +187,8 @@ export async function agreeJob(tx: Tx, id: number, user: User): Promise<Job> {
   mustBeFinished(job);
   if (job.stage === "agreed") return job;
   if (job.stage === "disputed") throw new AppError(409, "JOB_DISPUTED", "The farmer disputed this job. The office will settle it.");
+  // A job stopped by a breakdown ends before its photo is taken.
+  if (job.photos.length === 0) throw new AppError(409, "PHOTO_NEEDED", "Add a photo of the finished field first.");
   await tx.execute(sql`UPDATE job_card SET farmer_confirmed_at = now() WHERE booking_id = ${id}`);
   await audit(tx, user, "job.agreed", "booking", id, { on: "operator_phone" });
   return getJob(tx, id, user);

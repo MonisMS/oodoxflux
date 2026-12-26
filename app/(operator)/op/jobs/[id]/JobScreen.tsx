@@ -46,10 +46,15 @@ export function JobScreen({ id }: { id: number }) {
             </a>
           </section>
           {job.stage === "scheduled" && <StartForm job={job} />}
-          {job.stage === "started" && <Photos job={job} />}
+          {(job.stage === "started" || (job.stage === "finished" && job.photos.length === 0)) && <Photos job={job} />}
           {job.stage === "started" && <FinishForm job={job} />}
           {job.stage !== "scheduled" && job.stage !== "started" && <FarmerPanel job={job} />}
           {job.stage !== "scheduled" && <Fuel job={job} />}
+          {job.stage === "started" && (
+            <Link href={`/op/jobs/${job.cardId}/breakdown`} className={`${ui.secondary} min-h-14 text-lg text-danger`}>
+              {t("stop.broke")}
+            </Link>
+          )}
         </>
       )}
     </div>
@@ -74,14 +79,19 @@ function StartForm({ job }: { job: Job }) {
 
 function PhotoList({ job }: { job: Job }) {
   const { t } = useTranslation();
+  const [missing, setMissing] = useState<number[]>([]);
   if (job.photos.length === 0) return null;
   return (
     <ul className="grid grid-cols-3 gap-2">
       {job.photos.map((photo, index) => (
         <li key={photo.id}>
-          {/* Private photos come from our own API, so next/image cannot fetch them. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo.url} alt={t("jobs.photo.alt", { n: index + 1 })} className="aspect-square w-full rounded-xl border border-line object-cover" />
+          {missing.includes(photo.id) ? (
+            <p className="grid aspect-square place-items-center rounded-xl border border-line p-2 text-center text-sm text-muted">{t("jobs.photo.missing")}</p>
+          ) : (
+          /* Private photos come from our own API, so next/image cannot fetch them. */
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={photo.url} onError={() => setMissing((ids) => [...ids, photo.id])} alt={t("jobs.photo.alt", { n: index + 1 })} className="aspect-square w-full rounded-xl border border-line object-cover" />
+          )}
         </li>
       ))}
     </ul>
@@ -190,7 +200,7 @@ function FarmerPanel({ job }: { job: Job }) {
       <PhotoList job={job} />
       {job.stage === "agreed" && <p className="rounded-xl bg-brand-100 p-4 text-lg font-semibold text-brand-800">{t("jobs.farmer.agreed")}</p>}
       {job.stage === "disputed" && <p className="rounded-xl bg-danger-50 p-4 text-lg font-semibold text-danger">{t("jobs.farmer.disputed")}</p>}
-      {job.stage === "finished" && !wrong && (
+      {job.stage === "finished" && job.photos.length > 0 && !wrong && (
         <>
           <p className="text-xl font-semibold">{t("jobs.farmer.question", { name: job.farmerName })}</p>
           <Problem text={problem} />
@@ -202,7 +212,7 @@ function FarmerPanel({ job }: { job: Job }) {
           </button>
         </>
       )}
-      {job.stage === "finished" && wrong && (
+      {job.stage === "finished" && job.photos.length > 0 && wrong && (
         <form
           className="grid gap-4" noValidate
           onSubmit={(event) => {

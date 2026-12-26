@@ -49,6 +49,7 @@
     "NOT_ALLOWED": "Your login cannot do this.",
     "SERVER_ERROR": "Something went wrong. Try again.",
     "PREVIEW_OLD": "Bookings have changed since you looked. See the new times again.",
+    "FIELD_DONE": "The whole field is done. Finish the job in the normal way.",
     "NOT_FOUND": "Not found.",
     "JOB_NOT_STARTED": "Start the job first.",
     "JOB_NOT_FINISHED": "Finish the job first.",
@@ -59,8 +60,8 @@
     "BAD_PHOTO": "This photo cannot be read. Take it again.",
     "TOO_MANY_PHOTOS": "A job can have 10 photos.",
     "METER_START": "Check the meter reading.",
-    "METER_ORDER": "Check the meter reading.",
-    "METER_TOO_HIGH": "Check the meter reading.",
+    "METER_ORDER": "The meter cannot be lower than at the start.",
+    "METER_TOO_HIGH": "That reading is too high for the time worked. Check the meter.",
     "STUCK_TOO_LONG": "Check the stuck time."
   },
   "soon": "This screen is being built.",
@@ -139,6 +140,41 @@
     "replaced": "Changed again later",
     "sameTimeKept": "Same time, other machine or operator"
   },
+  "stop": {
+    "running": "Running now",
+    "broke": "Machine broke down",
+    "title": "Machine broke down in the field",
+    "intro": "Enter what is done. We save it and find another machine for the rest.",
+    "which": "What broke?",
+    "meter": "Meter reading now",
+    "meterStart": "It was {{start}} at the start",
+    "acres": "Acres done",
+    "acresHint": "Out of {{acres}} acres. Enter 0 if no work was done.",
+    "note": "What went wrong?",
+    "save": "Save and find another machine",
+    "wait": "Please wait…",
+    "saved": "{{done}} acres saved",
+    "none": "Saved. No work was done, so the farmer pays nothing for this machine.",
+    "left": "{{left}} acres left",
+    "comes": "Another machine comes:",
+    "queued": "No machine is free now. The rest waits in the queue, and staff will give it a time.",
+    "mechanic": "The mechanic's message is ready for staff to send.",
+    "next": "Take a photo of the finished part. The farmer then agrees to those acres.",
+    "back": "Back to my jobs",
+    "err": {
+      "machineId": "Choose what broke.",
+      "meterEnd": "Check the meter. It cannot be lower than at the start, or too high for the time worked.",
+      "acresDone": "Enter 0 or more, and less than the whole field.",
+      "note": "Say what went wrong."
+    },
+    "broken": "Broken in the field",
+    "rest": "Rest of the field",
+    "waiting": "waiting in the queue",
+    "later_one": "{{count}} later job needs another machine",
+    "later_other": "{{count}} later jobs need another machine",
+    "moveLater": "Move its later jobs",
+    "repaired": "Repaired"
+  },
   "jobs": {
     "title": "My jobs today",
     "none": "No jobs for today.",
@@ -168,7 +204,8 @@
       "help": "At least one photo is needed to finish.",
       "add": "Take photo",
       "saving": "Saving photo…",
-      "alt": "Finished field, photo {{n}}"
+      "alt": "Finished field, photo {{n}}",
+      "missing": "Photo not found"
     },
     "fuel": {
       "title": "Diesel",

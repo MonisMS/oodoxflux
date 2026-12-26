@@ -1,6 +1,6 @@
 import "server-only";
 import { rows, sql, withTransaction, type Db, type Tx } from "../db";
-import { AppError } from "../errors";
+import { AppError, toAppError } from "../errors";
 import { queueMessage, queueMessageToPhone } from "../messages";
 import { dateText, fromIndia, indiaDay, indiaHour, timeText } from "@/shared/dates";
 import type { Answer, NewTime, ReplanApply, ReplanEvent, ReplanJob, ReplanReason, ReplanResult } from "@/shared/schemas/replan";
@@ -10,7 +10,7 @@ import { addToCalendar, checkSlot, loadCalendar, loadServiceNeeds, lockSchedule,
 // Rain, a breakdown or leave stops some booked jobs. The preview really makes the changes in a transaction and then
 // undoes them, so what staff see is what would happen. Approving does it again and checks everything afresh.
 
-const SEARCH_DAYS = 5;
+export const SEARCH_DAYS = 5;
 const DAY = 86_400_000;
 
 interface Affected {
@@ -92,19 +92,27 @@ async function saveEvent(tx: Tx, event: ReplanEvent, actor: Actor, key: string |
   if (event.cause === "breakdown") {
     const [machine] = await rows<{ code: string; engine_hours: string }>(tx, sql`SELECT code, engine_hours FROM machine WHERE id = ${event.machineId}`);
     if (!machine) throw new AppError(404, "NOT_FOUND", "That machine does not exist.");
-    const [saved] = await rows<{ id: number }>(
+    // Already reported from the field: the same breakdown, and the mechanic knows.
+    const [known] = await rows<{ id: number }>(
       tx,
-      sql`INSERT INTO maintenance_event (machine_id, kind, reported_by, engine_hours, description)
-          VALUES (${event.machineId}, 'breakdown', ${actor.id}, ${machine.engine_hours}, ${event.note}) RETURNING id`,
+      sql`SELECT id FROM maintenance_event WHERE machine_id = ${event.machineId} AND kind = 'breakdown' AND resolved_at IS NULL AND job_card_id IS NOT NULL ORDER BY id DESC LIMIT 1`,
     );
-    maintenance = saved!.id;
+    if (known) maintenance = known.id;
+    else {
+      const [saved] = await rows<{ id: number }>(
+        tx,
+        sql`INSERT INTO maintenance_event (machine_id, kind, reported_by, engine_hours, description)
+            VALUES (${event.machineId}, 'breakdown', ${actor.id}, ${machine.engine_hours}, ${event.note}) RETURNING id`,
+      );
+      maintenance = saved!.id;
+    }
     const [block] = await rows<{ id: number }>(
       tx,
       sql`INSERT INTO machine_schedule (machine_id, kind, starts_at, ends_at, note)
           VALUES (${event.machineId}, 'breakdown', ${from}, ${event.endsAt}, ${event.note}) RETURNING id`,
     );
     machineBlock = block!.id;
-    await tellMechanic(tx, { eventId: maintenance, machineId: event.machineId, code: machine.code, engineHours: machine.engine_hours, note: event.note, at: event.startsAt });
+    if (!known) await tellMechanic(tx, { eventId: maintenance, machineId: event.machineId, code: machine.code, engineHours: machine.engine_hours, note: event.note, at: event.startsAt });
   }
   if (event.cause === "leave") {
     const [operator] = await rows(tx, sql`SELECT 1 FROM app_user WHERE id = ${event.operatorId} AND role = 'operator' AND is_active`);
@@ -130,7 +138,7 @@ async function saveEvent(tx: Tx, event: ReplanEvent, actor: Actor, key: string |
 }
 
 /** The place is the village of the machine's last job that day, or the depot. */
-async function tellMechanic(tx: Tx, alert: { eventId: number; machineId: number; code: string; engineHours: string; note: string; at: string }) {
+export async function tellMechanic(tx: Tx, alert: { eventId: number; machineId: number; code: string; engineHours: string; note: string; at: string }) {
   const [place] = await rows<{ name_hi: string | null; name: string }>(
     tx,
     sql`SELECT v.name, v.name_hi FROM machine_schedule ms JOIN booking b ON b.id = ms.booking_id JOIN field f ON f.id = b.field_id JOIN village v ON v.id = f.village_id
@@ -182,50 +190,64 @@ export async function previewReplan(event: ReplanEvent, actor: Actor): Promise<R
   throw new Error("The preview was not undone");
 }
 
-async function findNewTimes(tx: Tx, event: ReplanEvent, affected: Affected[]): Promise<ReplanJob[]> {
-  if (affected.length === 0) return [];
-  const starts = affected.map((job) => Date.parse(job.starts_at));
-  const until = Math.max(Date.parse(event.endsAt), ...starts) + SEARCH_DAYS * DAY;
-  const calendar = await loadCalendar(tx, new Date(Math.min(...starts)), new Date(until));
+/** Reads what is free and which villages are too wet, once, to search for several jobs. */
+export async function loadSearch(tx: Tx, from: Date, until: Date) {
+  const calendar = await loadCalendar(tx, from, until);
   const wet = await rows<{ village_id: number; starts_at: string; ends_at: string }>(
     tx,
     sql`SELECT rv.village_id, r.starts_at, coalesce(r.ended_at, r.ends_at) AS ends_at FROM replan r JOIN replan_village rv ON rv.replan_id = r.id
         WHERE r.cause = 'rain' AND coalesce(r.ended_at, r.ends_at) > greatest(r.starts_at, now())`,
   );
-  const needs = new Map<number, ServiceNeeds>();
+  return { calendar, wet, until, needs: new Map<number, ServiceNeeds>() };
+}
+
+/** Books the first free time from `from` on, or returns null. Keeps the same machines and operator if it can. */
+export async function bookFirstFree(
+  tx: Tx,
+  search: Awaited<ReturnType<typeof loadSearch>>,
+  job: { id: number; service_id: number; service_code: string; village_id: number; crop: string | null; hours: number; machine_ids: number[]; operator_id: number | null },
+  from: Date,
+): Promise<ReplanJob["new"]> {
+  const { calendar, wet, until, needs } = search;
+  const service = needs.get(job.service_id) ?? (await loadServiceNeeds(tx, job.service_id));
+  needs.set(job.service_id, service);
+  const place = await villagePlace(tx, job.village_id);
+  const closed = wet.filter((w) => w.village_id === job.village_id).map((w) => [Date.parse(w.starts_at), Date.parse(w.ends_at)] as const);
+  for (const start of startingTimes(from, job.hours, until.getTime())) {
+    const end = start.getTime() + job.hours * 3_600_000;
+    if (closed.some(([wetFrom, wetTo]) => start.getTime() < wetTo && end > wetFrom)) continue;
+    const { pick } = checkSlot(calendar, service, place, start, job.hours, {}, { machineIds: job.machine_ids, operatorId: job.operator_id });
+    if (!pick) continue;
+    const machineIds = pick.machines.map((m) => m.machineId);
+    const slot = { startsAt: start.toISOString(), hours: job.hours, machineIds, ...(pick.operatorId === null ? {} : { operatorId: pick.operatorId }) };
+    // Really book it, so the database's own rules agree. A step of its own, so a refusal undoes only this try.
+    const booked = await tx
+      .transaction((step) => placeInSlot(step, { bookingId: job.id, serviceId: job.service_id, serviceCode: job.service_code, villageId: job.village_id, crop: job.crop }, slot))
+      .catch((error: unknown) => {
+        if (toAppError(error)) return null;
+        throw error;
+      });
+    if (!booked) continue;
+    addToCalendar(calendar, place, start, job.hours, pick);
+    return {
+      startsAt: start.toISOString(), machineIds, machines: pick.machines.map((m) => m.code), operatorId: pick.operatorId,
+      operator: calendar.operators.find((o) => o.id === pick.operatorId)?.name ?? null,
+    };
+  }
+  return null;
+}
+
+async function findNewTimes(tx: Tx, event: ReplanEvent, affected: Affected[]): Promise<ReplanJob[]> {
+  if (affected.length === 0) return [];
+  const starts = affected.map((job) => Date.parse(job.starts_at));
+  const until = Math.max(Date.parse(event.endsAt), ...starts) + SEARCH_DAYS * DAY;
+  const search = await loadSearch(tx, new Date(Math.min(...starts)), new Date(until));
   const jobs: ReplanJob[] = [];
   for (const job of affected) {
-    const service = needs.get(job.service_id) ?? (await loadServiceNeeds(tx, job.service_id));
-    needs.set(job.service_id, service);
-    const place = await villagePlace(tx, job.village_id);
-    const closed = wet.filter((w) => w.village_id === job.village_id).map((w) => [Date.parse(w.starts_at), Date.parse(w.ends_at)] as const);
-    let found: ReplanJob["new"] = null;
-    for (const start of startingTimes(new Date(job.starts_at), job.hours, until)) {
-      const end = start.getTime() + job.hours * 3_600_000;
-      if (closed.some(([from, to]) => start.getTime() < to && end > from)) continue;
-      const { pick } = checkSlot(calendar, service, place, start, job.hours, {}, { machineIds: job.machine_ids, operatorId: job.operator_id });
-      if (!pick) continue;
-      const machineIds = pick.machines.map((m) => m.machineId);
-      const slot = { startsAt: start.toISOString(), hours: job.hours, machineIds, ...(pick.operatorId === null ? {} : { operatorId: pick.operatorId }) };
-      // Really book it, so the database's own rules agree before staff see this time.
-      const booked = await tx
-        .transaction((step) => placeInSlot(step, { bookingId: job.id, serviceId: job.service_id, serviceCode: job.service_code, villageId: job.village_id, crop: job.crop }, slot))
-        .catch((error: unknown) => {
-          if (error instanceof AppError) return null;
-          throw error;
-        });
-      if (!booked) continue;
-      addToCalendar(calendar, place, start, job.hours, pick);
-      found = {
-        startsAt: start.toISOString(), machineIds, machines: pick.machines.map((m) => m.code), operatorId: pick.operatorId,
-        operator: calendar.operators.find((o) => o.id === pick.operatorId)?.name ?? null,
-      };
-      break;
-    }
     jobs.push({
       bookingId: job.id, farmerName: job.farmer_name, farmerPhone: job.farmer_phone, villageName: job.village_name, serviceName: job.service_name, hours: job.hours,
       old: { startsAt: new Date(job.starts_at).toISOString(), machines: job.machine_codes, operator: job.operator_name },
-      new: found,
+      new: await bookFirstFree(tx, search, job, new Date(job.starts_at)),
     });
   }
   return jobs;
@@ -277,7 +299,7 @@ export async function applyReplan(tx: Tx, input: ReplanApply, actor: Actor): Pro
       moved = await tx
         .transaction((step) => placeInSlot(step, { bookingId: job.id, serviceId: job.service_id, serviceCode: job.service_code, villageId: job.village_id, crop: job.crop }, slot))
         .then(() => true, (error: unknown) => {
-          if (error instanceof AppError) return false;
+          if (toAppError(error)) return false;
           throw error;
         });
     }
@@ -331,8 +353,13 @@ export async function endReplan(tx: Tx, replanId: number, actor: Actor) {
   const cut = sql`SET is_cancelled = (starts_at >= now()), ends_at = CASE WHEN starts_at < now() THEN now() ELSE ends_at END`;
   if (replan.machine_block_id) await tx.execute(sql`UPDATE machine_schedule ${cut} WHERE id = ${replan.machine_block_id}`);
   if (replan.operator_block_id) await tx.execute(sql`UPDATE operator_schedule ${cut} WHERE id = ${replan.operator_block_id}`);
-  if (replan.maintenance_event_id)
-    await tx.execute(sql`UPDATE maintenance_event SET resolved_at = now() WHERE id = ${replan.maintenance_event_id} AND resolved_at IS NULL`);
+  if (replan.maintenance_event_id) {
+    const [event] = await rows<{ machine_id: number }>(
+      tx,
+      sql`UPDATE maintenance_event SET resolved_at = coalesce(resolved_at, now()) WHERE id = ${replan.maintenance_event_id} RETURNING machine_id`,
+    );
+    await tx.execute(sql`UPDATE machine SET status = 'available' WHERE id = ${event!.machine_id} AND status = 'under_repair'`);
+  }
   await audit(tx, actor, "replan.ended", "replan", replanId, {});
 }
 
