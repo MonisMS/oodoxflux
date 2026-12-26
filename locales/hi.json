@@ -1170,8 +1170,7 @@
       "wantsShort": "चाहिए",
       "maxPriority": "यह किसान पहले से सबसे ऊपर है: नंबर {{position}}।",
       "onlyOne": "सिर्फ़ {{name}} दिख रहे हैं।",
-      "showAll": "सभी दिखाएँ",
-      "handOver": "औज़ार दें"
+      "showAll": "सभी दिखाएँ"
     },
     "serviceDue": "सर्विस बाकी, बुक नहीं होगी",
     "allDay": "पूरे दिन",
@@ -1485,7 +1484,8 @@
     "lastContact": "आखिरी संपर्क",
     "callNote": "कॉल नोट (जैसे: कल देने को कहा / फ़ोन नहीं उठाया)",
     "saveCall": "कॉल सहेजें",
-    "saveReturnGive": "औज़ार वापस आया, {{amount}} लौटाएँ"
+    "saveReturnGive": "औज़ार वापस आया, {{amount}} लौटाएँ",
+    "storeTab": "स्टोर में"
   },
   "machines": {
     "title": "सर्विस और पुर्ज़े",

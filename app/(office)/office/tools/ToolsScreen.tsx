@@ -3,18 +3,20 @@ import { Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
 import { Badge, Empty, Notice, PageHeader, Section, Segments, Sheet, Stats, Tabs, Paged } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
+import { useUrlTab } from "@/lib/useUrlTab";
 import { fromPaise, rupees, toPaise } from "@/shared/money";
 import { PAYMENT_METHODS } from "@/shared/schemas/billing";
 import { smsLink } from "@/shared/sms";
 import { TOOL_CHECK_ITEMS, TOOL_KINDS, type Settlement, type StoreTool, type ToolBoard, type ToolCheckItem, type ToolInspectionEntry, type ToolKind, type ToolOut, type ToolWaiting } from "@/shared/schemas/tools";
 import { OnlyOne } from "../board/parts";
+import { FarmerBox } from "../new-booking/FarmerBox";
 import { Day, Problem, useErrorText } from "../khata/parts";
 
 type Checks = Record<ToolCheckItem, { ok: boolean; note: string }>;
@@ -82,6 +84,10 @@ export function ToolsScreen({ today }: { today: string }) {
   const [adding, setAdding] = useState(false);
   const [billed, setBilled] = useState<{ name: string; result: Settlement } | null>(null);
   const data = board.data;
+  // A link to one farmer in the waiting list opens that list.
+  const linked = useSearchParams().get("booking") !== null;
+  const [first] = useState(linked ? "waiting" as const : "out" as const);
+  const [tab, setTab] = useUrlTab("show", ["out", "waiting", "store"], first);
   return (
     <div className="grid gap-8">
       <PageHeader
@@ -93,15 +99,20 @@ export function ToolsScreen({ today }: { today: string }) {
       {board.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
       {data && (
         <>
-          <Counts board={data} />
-          <div className="grid items-start gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="grid gap-8">
-              <OutList out={data.out} />
+          <Counts board={data} onOpen={setTab} />
+          <Tabs label={t("tools.title")} value={tab} onSelect={setTab} items={[
+            { value: "out", label: t("tools.outTitle"), count: data.out.length },
+            { value: "waiting", label: t("tools.waitingTitle"), count: data.waiting.length },
+            { value: "store", label: t("tools.storeTab"), count: data.store.length },
+          ]} />
+          {tab === "out" && (
+            <>
               <Unbilled rows={data.unbilled} onSettled={(name, result) => setBilled({ name, result })} />
-              <WaitingList board={data} />
-            </div>
-            <Store store={data.store} />
-          </div>
+              <OutList out={data.out} />
+            </>
+          )}
+          {tab === "waiting" && <WaitingList board={data} />}
+          {tab === "store" && <Store store={data.store} />}
           <Sheet title={t("tools.add")} note={t("tools.waitingHelp")} open={adding} onClose={() => setAdding(false)}>
             <AddFarmer serviceId={data.serviceId} today={today} />
           </Sheet>
@@ -114,16 +125,16 @@ export function ToolsScreen({ today }: { today: string }) {
   );
 }
 
-function Counts({ board }: { board: ToolBoard }) {
+function Counts({ board, onOpen }: { board: ToolBoard; onOpen: (tab: "out" | "store") => void }) {
   const { t } = useTranslation();
   const late = board.out.filter((row) => row.lateDays > 0).length;
   const usable = (kind: ToolKind) => board.store.filter((tool) => tool.kind === kind && tool.condition !== "damaged").length;
   return (
     <Stats
       items={[
-        ...TOOL_KINDS.map((kind) => ({ label: t("tools.inStore", { tool: t(`tools.kind.${kind}`) }), value: usable(kind) })),
-        { label: t("tools.withFarmers"), value: board.out.length },
-        { label: t("tools.late"), value: late, tone: late > 0 ? "bad" : "neutral" },
+        ...TOOL_KINDS.map((kind) => ({ label: t("tools.inStore", { tool: t(`tools.kind.${kind}`) }), value: usable(kind), onSelect: () => onOpen("store") })),
+        { label: t("tools.withFarmers"), value: board.out.length, onSelect: () => onOpen("out") },
+        { label: t("tools.late"), value: late, onSelect: () => onOpen("out"), tone: late > 0 ? "bad" : "neutral" },
       ]}
     />
   );
@@ -165,7 +176,7 @@ function OutList({ out }: { out: ToolOut[] }) {
                     <span className="block text-sm text-muted">{t(`tools.kind.${row.kind}`)}</span>
                   </td>
                   <td>
-                    <span className="text-ink">{row.farmerName}</span>
+                    <Link href={`/office/farmers/${row.farmerId}`} className="text-ink hover:underline">{row.farmerName}</Link>
                     <span className="block text-sm text-muted">{village(row)}, <a className="hover:underline" href={`tel:${row.phone}`}>{row.phone}</a></span>
                   </td>
                   <td>
@@ -339,8 +350,6 @@ function WaitingList({ board }: { board: ToolBoard }) {
   // A link can open the list at one farmer: ?booking=12.
   const linked = Number(useSearchParams().get("booking"));
   const one = board.waiting.find((row) => row.bookingId === linked);
-  const top = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (linked) top.current?.scrollIntoView(); }, [linked]);
   const [chosen, setKind] = useState<ToolKind>(TOOL_KINDS[0]);
   const kind = one?.kind ?? chosen;
   const [open, setOpen] = useState<number | null>(null);
@@ -348,7 +357,7 @@ function WaitingList({ board }: { board: ToolBoard }) {
   const list = one ? [one] : of(kind);
   const handing = board.waiting.find((row) => row.bookingId === open && row.ready);
   return (
-    <div ref={top} className="scroll-mt-4"><Section title={t("tools.waitingTitle")} note={t("tools.waitingHelp")}>
+    <Section note={t("tools.waitingHelp")} title={t("tools.waitingTitle")}>
       {one ? <OnlyOne name={one.farmerName} /> : <Tabs label={t("tools.waitingTitle")} value={kind} items={TOOL_KINDS.map((each) => ({ value: each, label: t(`tools.kind.${each}`), count: of(each).length }))} onSelect={setKind} />}
       {list.length === 0 ? <p className="py-8 text-center text-muted">{t("tools.nobodyWaits")}</p> : (
         <Paged key={kind} rows={list}>{(page) => (
@@ -365,8 +374,8 @@ function WaitingList({ board }: { board: ToolBoard }) {
               {page.map((row) => (
                 <tr key={row.bookingId}>
                   <td>
-                    <span className="font-medium"><span className="font-normal text-muted">{row.position}.</span> {row.farmerName}</span>
-                    <span className="block text-sm text-muted">{village(row)}, {row.phone}</span>
+                    <span className="font-medium"><span className="font-normal text-muted">{row.position}.</span> <Link href={`/office/farmers/${row.farmerId}`} className="hover:underline">{row.farmerName}</Link></span>
+                    <span className="block text-sm text-muted">{village(row)}, <a className="hover:underline" href={`tel:${row.phone}`}>{row.phone}</a></span>
                     {row.movedUp && <span className="block text-sm text-gold-700">{t("tools.movedUp", { reason: row.movedUp })}</span>}
                   </td>
                   <td className="whitespace-nowrap" data-label={t("tools.fromDay")}><Day day={row.preferredDate} /><span className="md:hidden">, {t("tools.days", { count: row.days })}</span></td>
@@ -387,7 +396,7 @@ function WaitingList({ board }: { board: ToolBoard }) {
           <HandOutForm row={handing} store={board.store} deposit={board.deposit} done={() => setOpen(null)} />
         </Sheet>
       )}
-    </Section></div>
+    </Section>
   );
 }
 
@@ -437,6 +446,7 @@ function HandOutForm({ row, store, deposit, done }: { row: ToolWaiting; store: S
 function AddFarmer({ serviceId, today }: { serviceId: number; today: string }) {
   const { t } = useTranslation();
   const { busy, problem, run, errorOf } = useAction("tools");
+  const [phone, setPhone] = useState("");
   const [message, setMessage] = useState<"" | "unknown" | "added">("");
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -444,10 +454,11 @@ function AddFarmer({ serviceId, today }: { serviceId: number; today: string }) {
     const form = new FormData(element);
     setMessage("");
     void run(async () => {
-      const { farmer } = await call<{ farmer: { id: number } | null }>(`/api/farmers/lookup?phone=${encodeURIComponent(String(form.get("phone")))}`);
+      const { farmer } = await call<{ farmer: { id: number } | null }>(`/api/farmers/lookup?phone=${encodeURIComponent(phone)}`);
       if (!farmer) return setMessage("unknown");
       await call("/api/bookings", { body: { farmerId: farmer.id, serviceId, toolKind: form.get("toolKind"), estimatedQuantity: form.get("days"), preferredDate: form.get("date") } });
       element.reset();
+      setPhone("");
       setMessage("added");
     });
   };
@@ -455,7 +466,7 @@ function AddFarmer({ serviceId, today }: { serviceId: number; today: string }) {
   return (
     <form className="grid gap-4" onSubmit={submit} noValidate>
       <Field label={t("auth.phone")} error={errorOf("phone") && t("errors.phone")}>
-        <input name="phone" type="tel" inputMode="numeric" className={ui.input} autoComplete="off" />
+        <FarmerBox name="phone" label={t("auth.phone")} placeholder={t("desk.searchName")} autoComplete="off" className="h-10 bg-surface pointer-coarse:h-11" value={phone} onValue={setPhone} onFound={setPhone} />
       </Field>
       <Field label={t("tools.which")}>
         <select name="toolKind" className={ui.input}>{TOOL_KINDS.map((kind) => <option key={kind} value={kind}>{t(`tools.kind.${kind}`)}</option>)}</select>

@@ -1170,8 +1170,7 @@
       "wantsShort": "wants",
       "maxPriority": "This farmer is already as high as they can go: number {{position}}.",
       "onlyOne": "Only {{name}} is shown.",
-      "showAll": "Show everyone",
-      "handOver": "Hand over"
+      "showAll": "Show everyone"
     },
     "serviceDue": "Service due, not bookable",
     "allDay": "All day",
@@ -1485,7 +1484,8 @@
     "lastContact": "Last contact",
     "callNote": "Call note (e.g. promised tomorrow / not answering)",
     "saveCall": "Save call",
-    "saveReturnGive": "Tool is back, give {{amount}}"
+    "saveReturnGive": "Tool is back, give {{amount}}",
+    "storeTab": "In store"
   },
   "machines": {
     "title": "Service and parts",

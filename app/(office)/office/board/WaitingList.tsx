@@ -94,7 +94,7 @@ export function WaitingList({ rows, linked = null, onBooked, onPlanned }: { rows
                     <td className="wide-only"><span className={row.preferredDate < today ? "text-gold-700" : ""}><Day day={row.preferredDate} /></span></td>
                     <td className="max-md:pl-8!">
                       <span className="flex flex-wrap items-center gap-1.5 max-md:mt-2 md:justify-end">
-                        {row.suggestedHours === null && <Link href={`/office/tools?booking=${row.bookingId}`} className={`${ui.ghost} ${ACTION}`}>{t("board.queue.handOver")}</Link>}
+                        {row.suggestedHours === null && <Link href={`/office/tools?booking=${row.bookingId}`} className={`${ui.ghost} ${ACTION}`}>{t("tools.handOut")}</Link>}
                         {row.suggestedHours !== null && <button type="button" className={`${ui.ghost} ${ACTION}`} onClick={ask(row, "time")}>{t("board.queue.give")}</button>}
                         {row.position > 1 && row.priority < 9 && <button type="button" className={`${ui.quiet} ${ACTION}`} onClick={ask(row, "up")}>{t("board.queue.up")}</button>}
                         <button type="button" className={`${ui.quiet} ${ACTION} hover:bg-danger-50! hover:text-danger!`} onClick={ask(row, "cancel")}>{t("board.queue.cancel")}</button>
