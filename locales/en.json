@@ -1074,5 +1074,14 @@
       "percent": "Enter 1 to 100",
       "notOver": "Choose yesterday or earlier"
     }
+  },
+  "reminders": {
+    "title": "Reminders",
+    "help": "For bills past their date (once a week) and late tools (once a day). They go to the Messages list. This also runs by itself every morning.",
+    "send": "Send reminders now",
+    "done": "Added to Messages: {{bills}} for bills, {{tools}} for tools.",
+    "none": "Nobody needs a reminder right now.",
+    "failed_one": "{{count}} reminder could not be made. Try again.",
+    "failed_other": "{{count}} reminders could not be made. Try again."
   }
 }

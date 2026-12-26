@@ -3,6 +3,7 @@ import { DAYS_TO_PAY, lockFarmer, nextInvoiceNo } from "../billing";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { queueMessage } from "../messages";
+import { dropToolReminder } from "../reminders";
 import { audit, type Actor } from "../scheduling/bookings";
 import { lockSchedule } from "../scheduling/calendar";
 import { indiaDay } from "@/shared/dates";
@@ -123,6 +124,7 @@ export async function takeBack(tx: Tx, id: number, input: TakeBackInput, actor: 
       refund_method = ${refund > 0 ? input.method : null}::payment_method, refund_reference = ${(refund > 0 && input.reference) || null}
     WHERE id = ${id}`);
   await tx.execute(sql`UPDATE tool SET condition = ${input.condition}::tool_condition, is_active = ${input.condition !== "lost"} WHERE id = ${out.tool_id}`);
+  await dropToolReminder(tx, id);
   await audit(tx, actor, "tool.taken_back", "tool_checkout", id, { condition: input.condition, damage: input.damageCharge, refund });
   return billTool(tx, id, actor);
 }
