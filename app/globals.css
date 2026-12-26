@@ -307,16 +307,39 @@ dialog::backdrop {
   font-size: 2.25rem;
 }
 @media (max-width: 47.99rem) {
-  .hero::after {
-    width: calc(100% + 2 * var(--side, 0rem));
-    /* Only the strip under the words, so text never sits on the picture. */
-    mask-image: linear-gradient(to top, #000c 0.5rem, #0001 4.5rem);
+  .hero,
+  .hero.tall {
+    padding-block: 1.125rem 3.5rem;
   }
-  .hero:not(:has(+ .stats)) {
-    padding-bottom: 3.25rem;
+  /* The band melts into the page, as the photo on the login does. */
+  .hero::before {
+    background: linear-gradient(#fbe6b8, #fdf1d6 60%, #fcf9f4);
+  }
+  .hero::after {
+    /* Only the strip under the words, so text never sits on the picture. */
+    top: auto;
+    width: calc(100% + 2 * var(--side, 0rem));
+    height: 5.25rem;
+    background-position: 50% 35%;
+    mask-image: linear-gradient(transparent, #000 45%, #000 65%, transparent);
+  }
+  .hero.hero:has(+ .stats) {
+    padding-bottom: 4.75rem;
+  }
+  /* Lower, so the trees show between the words and the cards. */
+  .hero:has(+ .stats)::after {
+    bottom: -1rem;
+    height: 9rem;
   }
   .hero.tall h1 {
     font-size: 1.875rem;
+  }
+  /* Two or more buttons fill their rows, so their edges line up. */
+  .hero-actions:has(> :nth-child(2)) {
+    width: 100%;
+  }
+  .hero-actions:has(> :nth-child(2)) > * {
+    flex: 1 1 auto;
   }
   .hero :is(p, .text-muted) {
     color: #333c2b;
@@ -442,10 +465,10 @@ dialog::backdrop {
     display: none;
   }
   .workspace:not(.operator) .screen {
-    padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
   html {
-    scroll-padding-bottom: 6.5rem;
+    scroll-padding-bottom: 5.5rem;
   }
   .dock {
     position: fixed;
@@ -537,8 +560,33 @@ dialog::backdrop {
   letter-spacing: -0.02em;
   color: var(--deep);
 }
+.stats dt:has(> svg) {
+  display: flex;
+}
+.stats dt > svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}
 .stats > div:last-child:nth-child(odd) {
   grid-column: 1 / -1;
+}
+@media (max-width: 47.99rem) {
+  .stats > div {
+    padding: 0.875rem;
+  }
+  /* A card alone in its row is one line: its name on the left, its number on the right. */
+  .stats > div:last-child:nth-child(odd) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 1rem;
+  }
+  .stats > div:last-child:nth-child(odd) .value {
+    margin: 0;
+  }
+  .stats > div:last-child:nth-child(odd) .value ~ dd {
+    grid-column: 1 / -1;
+  }
 }
 @media (min-width: 48rem) {
   .stats {
@@ -585,6 +633,15 @@ dialog::backdrop {
 .tabs > :focus-visible {
   outline-offset: -2px;
 }
+@media (max-width: 47.99rem) {
+  /* Up to the edge of the phone, so a tab that is cut off is seen to go on. */
+  .screen .tabs {
+    gap: 1.25rem;
+    margin-inline: calc(-1 * var(--side, 0rem));
+    padding-inline: var(--side, 0rem);
+    scroll-padding-inline: var(--side, 0rem);
+  }
+}
 
 /* Segments: one choice from a few. */
 .segments {
@@ -627,6 +684,30 @@ form .segments button:first-child:nth-last-child(5) ~ button {
 @media (pointer: coarse) {
   .segments button {
     min-height: 2.75rem;
+  }
+}
+@media (max-width: 47.99rem) {
+  /* Many choices slide in one row, instead of filling the screen with uneven ones. */
+  .segments:not(form *):has(> :nth-child(6)) {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .segments:not(form *):has(> :nth-child(6)) button {
+    flex-shrink: 0;
+  }
+  /* Choices with a picture stand side by side, the picture on top. */
+  .segments:has(svg) {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .segments:has(svg) button {
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.5rem 0.25rem;
+    line-height: 1.25;
   }
 }
 
@@ -731,6 +812,10 @@ form .segments button:first-child:nth-last-child(5) ~ button {
   .data td:empty,
   .data td.wide-only {
     display: none;
+  }
+  /* Under the name, not under the round picture beside it. */
+  .data tr:has(> td:first-child [data-face]) > td:not(:first-child, .end) {
+    padding-left: 3rem;
   }
 }
 

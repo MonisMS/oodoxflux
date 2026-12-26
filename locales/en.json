@@ -94,6 +94,13 @@
     "operator": "Operator",
     "farmer": "Farmer"
   },
+  "dock": {
+    "business": "Business",
+    "office": "Office",
+    "board": "Board",
+    "requests": "Requests",
+    "khata": "Bills"
+  },
   "menu": {
     "accounts": "Operator accounts",
     "people": "Logins",

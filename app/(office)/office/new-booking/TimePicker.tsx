@@ -77,7 +77,7 @@ export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, l
           required
           className="w-full p-4 [--cell-size:--spacing(8)]"
           classNames={{
-            nav: "absolute top-0 right-0 flex items-center gap-1",
+            nav: "absolute top-0 right-0 flex items-center gap-1 pointer-coarse:-top-1.5 pointer-coarse:[&_button]:size-11",
             month_caption: "flex h-(--cell-size) items-center",
             caption_label: "text-base font-semibold select-none",
             weekdays: "flex gap-1",
@@ -111,14 +111,14 @@ export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, l
         {!tool && (
           <div className="border-t border-border @[30rem]:border-t-0 @[30rem]:border-l" aria-busy={stale}>
             <div className="flex flex-col gap-3 p-4 @[30rem]:px-3">
-              <div className="flex h-9 shrink-0 items-center justify-between gap-2">
+              <div className="flex h-9 shrink-0 items-center justify-between gap-2 pointer-coarse:h-11">
                 <h3 className="text-base font-semibold whitespace-nowrap" aria-live="polite">
                   {format(toDate(day), "EEE", { locale })} <span className="font-normal text-muted-foreground">{i18n.language === "hi" ? toDate(day).getDate() : format(toDate(day), "do")}</span>
                   <span className="sr-only"> {times && t("desk.freeTimes", { count: free.length })}</span>
                 </h3>
                 <ToggleGroup type="single" size="sm" value={clock} onValueChange={(next) => next && saveClock(next)} aria-label={t("desk.clock")} className="rounded-md bg-secondary p-0.5" spacing={1}>
                   {(["12h", "24h"] as const).map((each) => (
-                    <ToggleGroupItem key={each} value={each} className="h-7 px-1.5 text-xs text-muted-foreground hover:bg-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-xs">{t(`desk.${each}`)}</ToggleGroupItem>
+                    <ToggleGroupItem key={each} value={each} className="h-7 px-1.5 text-xs pointer-coarse:h-10 pointer-coarse:px-3 text-muted-foreground hover:bg-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-xs">{t(`desk.${each}`)}</ToggleGroupItem>
                   ))}
                 </ToggleGroup>
               </div>

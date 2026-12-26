@@ -120,11 +120,11 @@ function Cash({ cash }: { cash: CashWithOperator[] }) {
         <ul className="divide-y divide-line border-y border-line">
           {page.map((row) => (
             <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span>
+              <span className="flex-1 basis-44">
                 <strong className="font-semibold">{rupees(row.amount)}</strong> · {row.operator}
                 <span className="block text-sm text-muted">{t("khata.cash.from", { name: row.farmerName })}, <When at={row.collectedAt} /></span>
               </span>
-              <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call(`/api/field-cash/${row.id}/hand-over`, { method: "POST" }))}>
+              <button type="button" className={`${ui.secondary} shrink-0 max-sm:px-3`} disabled={busy} onClick={() => void run(() => call(`/api/field-cash/${row.id}/hand-over`, { method: "POST" }))}>
                 {t("khata.cash.received", { amount: rupees(row.amount) })}
               </button>
             </li>

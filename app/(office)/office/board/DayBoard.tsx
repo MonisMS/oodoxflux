@@ -120,8 +120,8 @@ export function DayBoard({
       </div>
       {(broken.length > 0 || due.length > 0) && (
         <Notice tone="warn">
-          {broken.length > 0 && <span><strong className="font-semibold">{t("board.underRepair")}:</strong> {broken.map((m) => m.code).join(", ")} <Link href="/office/machines#broken" className="font-semibold underline underline-offset-2">{t("desk.see")}</Link></span>}
-          {due.length > 0 && <span><strong className="font-semibold">{t("board.serviceDue")}:</strong> {due.map((m) => m.code).join(", ")} <Link href="/office/machines#service" className="font-semibold underline underline-offset-2">{t("desk.see")}</Link></span>}
+          {broken.length > 0 && <span><strong className="font-semibold">{t("board.underRepair")}:</strong> {broken.map((m) => m.code).join(", ")} <Link href="/office/machines#broken" className="font-semibold underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:px-1 pointer-coarse:-my-2 pointer-coarse:py-2.5">{t("desk.see")}</Link></span>}
+          {due.length > 0 && <span><strong className="font-semibold">{t("board.serviceDue")}:</strong> {due.map((m) => m.code).join(", ")} <Link href="/office/machines#service" className="font-semibold underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:px-1 pointer-coarse:-my-2 pointer-coarse:py-2.5">{t("desk.see")}</Link></span>}
         </Notice>
       )}
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem] text-muted max-md:hidden" aria-label={t("board.legend")}>
@@ -215,17 +215,13 @@ export function DayBoard({
               </h2>
               <ul className="mt-2 divide-y divide-line border-y border-line">
                 {group.lines.filter((line) => !isFree(line)).map((line) => (
-                  <li key={line.key} className="grid grid-cols-[5.25rem_minmax(0,1fr)] gap-3 py-3">
-                    <span className="pt-1 text-sm font-medium">{line.name}</span>
+                  <li key={line.key} className="grid gap-2 py-3">
+                    <span className="font-medium">{line.name}</span>
                     <div className="grid gap-2">
-                      {line.note && <p className={`pt-1 text-sm ${line.bad ? "text-danger" : "text-gold-700"}`}>{line.note}</p>}
+                      {line.note && <p className={`text-sm ${line.bad ? "text-danger" : "text-gold-700"}`}>{line.note}</p>}
                       {line.blocks.map((block) => (
                         <Block key={block.id} block={block} onOpen={onOpen} className={`flex min-h-12 w-full flex-col justify-center rounded-lg border px-3 py-2 text-left text-sm ${LOOK[lookOf(block)]}`}>
-                          <BlockText block={block} />
-                          <span className="mt-0.5">
-                            {block.kind === "job" && `${t("board.look." + lookOf(block))} · `}
-                            <Times block={block} opens={opens} shuts={shuts} />
-                          </span>
+                          <PhoneJob block={block} opens={opens} shuts={shuts} />
                         </Block>
                       ))}
                     </div>
@@ -270,6 +266,26 @@ function Block({
   );
 }
 
+/** Who and when on the first line, where and with what below, so a day of jobs is quick to run down. */
+function PhoneJob({ block, opens, shuts }: { block: Line["blocks"][number]; opens: number; shuts: number }) {
+  const { t, i18n } = useTranslation();
+  const name = useName();
+  const leaves = Date.parse(block.startsAt);
+  const look = lookOf(block);
+  const row = "flex flex-wrap items-baseline justify-between gap-x-3";
+  if (block.kind !== "job") return <span className={row}><BlockText block={block} /><Times block={block} opens={opens} shuts={shuts} /></span>;
+  return (
+    <>
+      <span className={`${row} font-semibold`}><span>{block.farmerName}</span><Times block={block} opens={opens} shuts={shuts} /></span>
+      <span className={row}>
+        <span>{name(block.villageName, block.villageNameHi)}, {block.machines || name(block.serviceName, block.serviceNameHi)}</span>
+        {look !== "scheduled" ? <span className="font-medium">{t(`board.look.${look}`)}</span>
+          : block.workStart > leaves && leaves > opens && <span>{t("board.leaves", { time: timeText(new Date(leaves), i18n.language) })}</span>}
+      </span>
+    </>
+  );
+}
+
 function Times({ block, opens, shuts }: { block: BoardBlock & { workStart: number }; opens: number; shuts: number }) {
   const { t, i18n } = useTranslation();
   const text = (at: number) => timeText(new Date(at), i18n.language);
@@ -279,12 +295,7 @@ function Times({ block, opens, shuts }: { block: BoardBlock & { workStart: numbe
   if (leaves <= opens && ends >= shuts) return <>{t("board.allDay")}</>;
   if (leaves <= opens) return <>{t("board.until", { time: text(ends) })}</>;
   if (ends > shuts) return <>{t("board.from", { time: text(leaves) })}</>;
-  return (
-    <>
-      {text(block.workStart)} – {text(ends)}
-      {block.workStart > leaves && <span className="font-normal"> · {t("board.leaves", { time: text(leaves) })}</span>}
-    </>
-  );
+  return <>{text(block.workStart)} – {text(ends)}</>;
 }
 
 function BlockText({ block }: { block: Line["blocks"][number] }) {
@@ -300,7 +311,7 @@ function BlockText({ block }: { block: Line["blocks"][number] }) {
   return (
     <>
       <span className="truncate font-semibold">{block.farmerName}</span>
-      <span className="truncate max-md:whitespace-normal">
+      <span className="truncate">
         {name(block.villageName, block.villageNameHi)}, {block.machines || name(block.serviceName, block.serviceNameHi)}
       </span>
     </>

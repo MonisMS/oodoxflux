@@ -103,7 +103,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
     items.find((item) => item.href.split("/").length > 2 && path.startsWith(item.href + "/")) ??
     // An open job belongs to My jobs.
     (role === "operator" ? items[0] : undefined);
-  const link = (item: (typeof items)[number]) => {
+  const link = (item: (typeof items)[number], text = t(item.label)) => {
     const Icon = icons[item.label] ?? House;
     return (
       <Link
@@ -113,7 +113,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
         aria-current={active === item ? "page" : undefined}
       >
         <Icon size={18} strokeWidth={1.9} aria-hidden />
-        {t(item.label)}
+        {text}
         {(item.label === "menu.accounts" || item.label === "menu.myAccount") && <AccountsWaiting />}
       </Link>
     );
@@ -123,7 +123,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
     return links.length ? (
       <div key={group}>
         {group !== "work" && <p>{t("design." + group)}</p>}
-        {links.map(link)}
+        {links.map((item) => link(item))}
       </div>
     ) : null;
   });
@@ -205,8 +205,11 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
         {screen}
         <nav className="dock" aria-label={t("design.menu")}>
           {(role === "owner" ? ["business", "office", "board", "khata"] : ["office", "board", "requests", "khata"])
-            .map((key) => items.find((i) => i.label === "menu." + key))
-            .map((item) => item && link(item))}
+            .map((key) => {
+              const item = items.find((i) => i.label === "menu." + key);
+              // One short word each, so the bar stays one line high.
+              return item && link(item, t("dock." + key));
+            })}
         </nav>
       </div>
     </div>

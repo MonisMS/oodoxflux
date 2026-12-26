@@ -97,8 +97,8 @@ function OneReplan({ replan, busy, onEnd }: { replan: Replan; busy: boolean; onE
                 {page.map((item) => (
                   <li key={item.bookingId} className="flex items-center justify-between gap-3 text-sm">
                     <span className="min-w-0">
-                      <Link href={`/office/farmers/${item.farmerId}`} className="block truncate font-medium hover:underline">{item.farmerName}</Link>
-                      <span className="block text-muted">{item.newStartsAt && <When at={item.newStartsAt} />}{item.answer === "another_time" && <span className="block text-danger">{t(outcome(item))}</span>}</span>
+                      <Link href={`/office/farmers/${item.farmerId}`} className="block truncate font-medium hover:underline pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center">{item.farmerName}</Link>
+                      <span className="block text-muted pointer-coarse:-mt-2">{item.newStartsAt && <When at={item.newStartsAt} />}{item.answer === "another_time" && <span className="block text-danger">{t(outcome(item))}</span>}</span>
                     </span>
                     <a className={`${ui.ghost} shrink-0 tabular-nums`} href={`tel:+91${item.farmerPhone}`} aria-label={`${t("board.callFarmer")}: ${item.farmerName}, ${item.farmerPhone}`}><Phone aria-hidden size={15} /> {item.farmerPhone}</a>
                   </li>
@@ -113,7 +113,7 @@ function OneReplan({ replan, busy, onEnd }: { replan: Replan; busy: boolean; onE
                 <ul className="mt-1 grid gap-1.5">
                   {page.map((item) => (
                     <li key={item.bookingId} className="flex flex-wrap items-baseline justify-between gap-x-3">
-                      <Link href={`/office/farmers/${item.farmerId}`} className="hover:underline">{item.farmerName}</Link>
+                      <Link href={`/office/farmers/${item.farmerId}`} className="hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">{item.farmerName}</Link>
                       <span className={item.answer === "accepted" ? "text-brand-700" : "text-muted"}>{t(outcome(item))}</span>
                     </li>
                   ))}
