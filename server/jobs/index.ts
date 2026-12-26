@@ -10,6 +10,8 @@ import type { Job, JobDispute, JobFinish, JobFuel, JobStage, JobSummary } from "
 // Repeating an action that is already done returns the job as it is, so a second tap or a resend is safe.
 
 export const MAX_PHOTOS = 10;
+/** No fill is this many engine hours past the job's last reading. More is a typing slip. */
+const FUEL_METER_SLIP = 24;
 const notFound = () => new AppError(404, "NOT_FOUND", "Not found.");
 
 const stage = sql`CASE WHEN jc.id IS NULL THEN 'scheduled' WHEN jc.ended_at IS NULL THEN 'started'
@@ -35,13 +37,14 @@ const jobs = sql`booking b
 const worker = sql`coalesce(jc.operator_id, (SELECT os.operator_id FROM operator_schedule os
   WHERE os.booking_id = b.id AND os.kind = 'job' AND NOT os.is_cancelled ORDER BY os.starts_at LIMIT 1))`;
 
-/** An operator's jobs on an India day, and any job from another day that still waits for them or the farmer. */
+/** An operator's jobs on an India day, and any job from an earlier day that still waits for them or the farmer. */
 export const listJobs = (db: Db, operatorId: number, day: string) =>
   rows<JobSummary>(
     db,
     sql`SELECT ${summary} FROM ${jobs}
         WHERE b.status <> 'cancelled' AND ${worker} = ${operatorId}
-          AND ((slot.starts_at AT TIME ZONE 'Asia/Kolkata')::date = ${day}::date OR ${stage} IN ('started', 'finished'))
+          AND ((slot.starts_at AT TIME ZONE 'Asia/Kolkata')::date = ${day}::date OR ${stage} IN ('started', 'finished')
+            OR (${stage} = 'scheduled' AND (slot.starts_at AT TIME ZONE 'Asia/Kolkata')::date < least(${day}::date, (now() AT TIME ZONE 'Asia/Kolkata')::date)))
         ORDER BY slot.starts_at`,
   );
 
@@ -100,11 +103,32 @@ async function checked<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+/** One operator and one machine do one job at a time, on working machines, and no engine hour is recorded twice. */
+async function checkCanStart(tx: Tx, id: number, hourMeterStart: string, job: Job, user: User) {
+  const [now] = await rows<{ broken: boolean; operatorBusy: boolean; machineBusy: boolean; lastEnd: string | null }>(
+    tx,
+    sql`SELECT EXISTS (SELECT 1 FROM machine_schedule ms JOIN machine sm ON sm.id = ms.machine_id
+                 WHERE ms.booking_id = ${id} AND NOT ms.is_cancelled AND sm.status = 'under_repair') AS broken,
+               EXISTS (SELECT 1 FROM job_card jc WHERE jc.ended_at IS NULL AND jc.operator_id = ${user.id}) AS "operatorBusy",
+               EXISTS (SELECT 1 FROM job_card jc WHERE jc.ended_at IS NULL AND jc.machine_id = m.id) AS "machineBusy",
+               (SELECT jc.hour_meter_end::text FROM job_card jc WHERE jc.machine_id = m.id AND jc.hour_meter_end IS NOT NULL
+                ORDER BY jc.ended_at DESC, jc.id DESC LIMIT 1) AS "lastEnd"
+        FROM machine m WHERE m.code = ${job.machineCode}`,
+  );
+  if (now!.broken) throw new AppError(409, "MACHINE_BROKEN", "This machine is under repair. Call the office.");
+  if (now!.operatorBusy) throw new AppError(409, "FINISH_OTHER_JOB", "Finish your other job first.");
+  if (now!.machineBusy) throw new AppError(409, "MACHINE_ON_OTHER_JOB", "This machine is still on another job. Call the office.");
+  // Those hours are on the last farmer's bill already.
+  if (now!.lastEnd !== null && Number(hourMeterStart) < Number(now!.lastEnd))
+    throw new AppError(400, "METER_ALREADY_USED", `The last job on this machine ended at ${now!.lastEnd}. Check the meter.`, { hourMeterStart: "jobs.errors.meterUsed" });
+}
+
 export async function startJob(tx: Tx, id: number, hourMeterStart: string, user: User): Promise<Job> {
   // Also waits for staff who are moving or cancelling this job.
   await lockSchedule(tx);
   const job = await lockJob(tx, id, user);
   if (job.stage !== "scheduled") return job;
+  await checkCanStart(tx, id, hourMeterStart, job, user);
   await checked(() =>
     tx.execute(sql`INSERT INTO job_card (booking_id, machine_id, operator_id, started_at, hour_meter_start)
       SELECT ${id}, m.id, ${user.id}, now(), ${hourMeterStart}::numeric FROM machine m WHERE m.code = ${job.machineCode}`),
@@ -118,6 +142,8 @@ export async function addFuel(tx: Tx, id: number, fill: JobFuel, user: User): Pr
   mustBeStarted(job);
   if (Number(fill.hourMeter) < Number(job.hourMeterStart))
     throw new AppError(400, "METER_ORDER", "The meter cannot be lower than at the start.", { hourMeter: "jobs.errors.meterOrder" });
+  if (Number(fill.hourMeter) > Number(job.hourMeterEnd ?? job.hourMeterStart) + FUEL_METER_SLIP)
+    throw new AppError(400, "METER_TOO_HIGH", "That reading is too high for this job. Check the meter.", { hourMeter: "jobs.errors.meterStart" });
   // The same litres, cost and meter reading on one job is a second tap, not a second fill.
   await tx.execute(sql`INSERT INTO fuel_log (machine_id, job_card_id, litres, amount, engine_hours_at_fill, filled_by)
     SELECT jc.machine_id, jc.id, ${fill.litres}::numeric, ${fill.amount}::numeric, ${fill.hourMeter}::numeric, ${user.id}
@@ -159,12 +185,26 @@ export async function photoPath(db: Db, id: number, photoId: number, user: User)
   return photo.path;
 }
 
+/** The rest of the booked time is free again. A job done before its booked time has no past block to keep. */
+async function freeCalendar(tx: Tx, id: number) {
+  const early = sql`starts_at >= now() - interval '2 minutes'`;
+  await tx.execute(sql`UPDATE machine_schedule SET is_cancelled = ${early},
+      travel_minutes = CASE WHEN ${early} THEN travel_minutes ELSE least(travel_minutes, floor(extract(epoch FROM now() - starts_at) / 60) - 1) END,
+      ends_at = CASE WHEN ${early} THEN ends_at ELSE now() END
+    WHERE booking_id = ${id} AND NOT is_cancelled AND ends_at > now()`);
+  await tx.execute(sql`UPDATE operator_schedule SET is_cancelled = ${early}, ends_at = CASE WHEN ${early} THEN ends_at ELSE now() END
+    WHERE booking_id = ${id} AND NOT is_cancelled AND ends_at > now()`);
+}
+
 export async function finishJob(tx: Tx, id: number, input: JobFinish, user: User): Promise<Job> {
+  await lockSchedule(tx);
   const job = await lockJob(tx, id, user);
   mustBeStarted(job);
   if (past(job, "finished", "agreed", "disputed")) return job;
   if (Number(input.hourMeterEnd) < Number(job.hourMeterStart))
     throw new AppError(400, "METER_ORDER", "The end meter cannot be lower than the start.", { hourMeterEnd: "jobs.errors.meterOrder" });
+  if (Number(input.hourMeterEnd) === Number(job.hourMeterStart))
+    throw new AppError(400, "METER_NOT_MOVED", "The meter has not moved since the start. Read it again.", { hourMeterEnd: "jobs.errors.meterNotMoved" });
   if (job.photos.length === 0) throw new AppError(409, "PHOTO_NEEDED", "Add a photo of the finished field first.");
   const stuck = input.stuckMinutes > 0;
   await checked(() =>
@@ -174,6 +214,7 @@ export async function finishJob(tx: Tx, id: number, input: JobFinish, user: User
       WHERE booking_id = ${id}`),
   );
   await tx.execute(sql`UPDATE booking SET status = 'completed' WHERE id = ${id}`);
+  await freeCalendar(tx, id);
   return getJob(tx, id, user);
 }
 

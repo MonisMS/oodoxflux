@@ -62,7 +62,12 @@
     "METER_START": "Check the meter reading.",
     "METER_ORDER": "The meter cannot be lower than at the start.",
     "METER_TOO_HIGH": "That reading is too high for the time worked. Check the meter.",
-    "STUCK_TOO_LONG": "Check the stuck time."
+    "STUCK_TOO_LONG": "Check the stuck time.",
+    "MACHINE_BROKEN": "This machine is under repair. Call the office.",
+    "FINISH_OTHER_JOB": "Finish your other job first.",
+    "MACHINE_ON_OTHER_JOB": "This machine is still on another job. Call the office.",
+    "METER_ALREADY_USED": "The last job on this machine ended at a higher reading. Check the meter.",
+    "METER_NOT_MOVED": "The meter has not moved since the start. Read it again."
   },
   "soon": "This screen is being built.",
   "link": {
@@ -270,7 +275,9 @@
       "meterStart": "This is far from the machine's last reading. Check the meter.",
       "meterOrder": "This cannot be lower than the start meter.",
       "meterTooHigh": "That is too many hours for this job. Check the meter.",
-      "stuckTooLong": "The stuck time is longer than the engine ran."
+      "stuckTooLong": "The stuck time is longer than the engine ran.",
+      "meterUsed": "This is lower than the last reading.",
+      "meterNotMoved": "This is the same as the start meter."
     }
   }
 }
