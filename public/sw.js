@@ -7,6 +7,7 @@ const PHOTOS = "dharti-photos";
 const FARMER = "dharti-farmer"; // Filled by lib/offline/pages.ts.
 const STATIC = "dharti-static";
 const MOST_FILES = 300;
+const MOST_PHOTOS = 100;
 const WAIT = 3000;
 const FARMER_WAIT = 8000; // Longer, because a farmer's copy does not update itself while it is open.
 
@@ -29,13 +30,23 @@ self.addEventListener("activate", (event) => {
 
 const find = async (name, key) => (await caches.open(name)).match(key, { ignoreSearch: true, ignoreVary: true });
 
+async function trimCache(cache, limit) {
+  const keys = await cache.keys();
+  for (const old of keys.slice(0, Math.max(0, keys.length - limit))) await cache.delete(old);
+}
+
 /** These never change under the same address. */
-async function keepFirst(name, request) {
+async function keepFirst(name, request, options = {}) {
   const cache = await caches.open(name);
   const known = await cache.match(request, { ignoreVary: true });
   if (known) return known;
   const response = await fetch(request);
-  if (response.ok) await cache.put(request, response.clone());
+  const contentType = response.headers.get("content-type") ?? "";
+  const validType = !options.imageOnly || contentType.startsWith("image/");
+  if (response.ok && !response.redirected && validType) {
+    await cache.put(request, response.clone());
+    if (options.maxEntries) await trimCache(cache, options.maxEntries);
+  }
   return response;
 }
 
@@ -88,7 +99,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/_next/static/")) event.respondWith(keepFirst(STATIC, request));
-  else if (/^\/api\/jobs\/\d+\/photos\/\d+$/.test(url.pathname)) event.respondWith(keepFirst(PHOTOS, request));
+  else if (/^\/api\/jobs\/\d+\/photos\/\d+$/.test(url.pathname)) event.respondWith(keepFirst(PHOTOS, request, { imageOnly: true, maxEntries: MOST_PHOTOS }));
   // The picture on the page that says there is no internet.
   else if (url.pathname === "/icons/icon-192.png") event.respondWith(fetch(request).catch(async () => (await find(SHELL, url.pathname)) ?? Response.error()));
   else if (request.mode === "navigate" && isFarmer(url.pathname)) event.respondWith(openFarmerPage(request, url.pathname));

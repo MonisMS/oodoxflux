@@ -25,7 +25,7 @@ export const paymentSchema = z
     amount: amount(10_000_000),
     method: z.enum(PAYMENT_METHODS, { error: "khata.errors.method" }),
     /** Capitals without spaces, so one reference typed two ways is still the same. */
-    reference: z.string().transform((text) => text.replace(/\s/g, "").toUpperCase()).optional(),
+    reference: z.string().max(60, { error: "khata.errors.reference" }).transform((text) => text.replace(/\s/g, "").toUpperCase()).optional(),
     key,
   })
   .refine((payment) => payment.method !== "upi" || /^[A-Z0-9]{6,35}$/.test(payment.reference ?? ""), { error: "khata.errors.reference", path: ["reference"] });
@@ -75,8 +75,11 @@ export type KhataFarmer = {
 };
 export type CashWithOperator = { id: number; amount: string; collectedAt: string; operator: string; farmerId: number; farmerName: string };
 export type KhataList = { farmers: (KhataFarmer & { readyJobs: number })[]; cash: CashWithOperator[] };
+export type InvoiceLineKind = "job" | "minimum" | "stuck" | "tool" | "other";
+export type ToolDepositSummary = { code: string; held: string; fromDeposit: string; extra: string; refunded: string };
 export type InvoiceLine = {
   id: number; description: string; quantity: string; unit: "hour" | "acre" | "day" | "item"; rate: string; amount: string;
+  lineKind: InvoiceLineKind;
   /** Null for tools and other lines that are not a machine job. */
   job: { serviceName: string; serviceNameHi: string | null; fieldLabel: string | null; machineCode: string; doneAt: string; acres: string | null; meterStart: string; meterEnd: string; meterHours: string } | null;
 };
@@ -86,6 +89,7 @@ export type Invoice = {
   /** Payments go to the farmer's account and settle the oldest bill first. */
   paid: string;
   lines: InvoiceLine[];
+  toolDeposits?: ToolDepositSummary[];
 };
 export type KhataPayment = { id: number; amount: string; method: PaymentMethod; reference: string | null; receivedAt: string; receivedBy: string };
 export type FarmerKhata = { farmer: KhataFarmer; jobs: BillJob[]; invoices: Invoice[]; payments: KhataPayment[] };

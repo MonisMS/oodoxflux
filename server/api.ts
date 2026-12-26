@@ -23,11 +23,36 @@ async function respond(work: () => Promise<unknown>): Promise<Response> {
   }
 }
 
+const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/** D11: Same-origin Origin / Sec-Fetch-Site check on mutating API calls (defense-in-depth over SameSite=Lax). */
+function checkSameOrigin(request: Request): void {
+  if (!MUTATING.has(request.method.toUpperCase())) return;
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "same-site" && fetchSite !== "none") {
+    throw new AppError(403, "NOT_ALLOWED", "Cross-site request blocked.");
+  }
+  const origin = request.headers.get("origin");
+  if (!origin) return;
+  const expectedHost = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host).split(",")[0]!.trim();
+  try {
+    if (new URL(origin).host !== expectedHost) {
+      throw new AppError(403, "NOT_ALLOWED", "Cross-site request blocked.");
+    }
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError(403, "NOT_ALLOWED", "Invalid request origin.");
+  }
+}
+
 /** An API anyone may call: login, the public queue and a farmer's private link only. */
 export const publicApi =
   <C>(work: (request: Request, context: C) => Promise<unknown>) =>
   (request: Request, context: C) =>
-    respond(() => work(request, context));
+    respond(async () => {
+      checkSameOrigin(request);
+      return work(request, context);
+    });
 
 /**
  * An API for some logins. Return plain data; throw AppError for a message.
@@ -36,7 +61,10 @@ export const publicApi =
 export const api =
   <C>(allowed: readonly Role[], work: (args: { request: Request; user: User; context: C }) => Promise<unknown>) =>
   (request: Request, context: C) =>
-    respond(async () => work({ request, context, user: await requireUser(allowed) }));
+    respond(async () => {
+      checkSameOrigin(request);
+      return work({ request, context, user: await requireUser(allowed) });
+    });
 
 function check<S extends z.ZodType>(schema: S, value: unknown): z.infer<S> {
   const result = schema.safeParse(value);
@@ -72,11 +100,11 @@ export function doneAgo(request: Request): number {
   return seconds > 0 ? Math.min(seconds, LONGEST_WAIT) : 0;
 }
 
-/** Where the request came from, for counting wrong PINs. Vercel sets these headers. */
+/** Where the request came from, for counting wrong PINs. Vercel sets these headers; opt in via TRUST_PROXY=1 elsewhere. */
 export function callerAddress(request: Request): string {
   const vercelForwarded = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
   if (vercelForwarded) return vercelForwarded;
-  if (process.env.VERCEL) {
+  if (process.env.VERCEL || process.env.TRUST_PROXY === "1") {
     const realIp = request.headers.get("x-real-ip")?.trim();
     if (realIp) return realIp;
     const forwarded = request.headers

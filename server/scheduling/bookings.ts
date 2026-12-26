@@ -6,7 +6,7 @@ import { queueMessage } from "../messages";
 import { rainTotal, SOWING_RAIN_MM } from "../rain";
 import { dateText, indiaDay, indiaHour, timeText } from "@/shared/dates";
 import type { BookingCreate, BookingUpdate, Slot } from "@/shared/schemas/bookings";
-import { checkSlot, loadCalendar, loadServiceNeeds, lockSchedule, villagePlace, type SlotCheck } from "./calendar";
+import { checkSlot, loadCalendar, loadServiceNeeds, lockSchedule, recomputeNextTravel, villagePlace, type SlotCheck } from "./calendar";
 
 // Every function here takes `tx`: call it inside withTransaction, so a half-saved booking can never exist.
 
@@ -75,6 +75,12 @@ export async function placeInSlot(
     await tx.execute(sql`INSERT INTO operator_schedule (operator_id, kind, booking_id, starts_at, ends_at)
       VALUES (${pick.operatorId}, 'job', ${job.bookingId}, ${new Date(pick.departure).toISOString()}, ${end.toISOString()})`);
   }
+  await recomputeNextTravel(tx, {
+    machineIds: pick.machines.map((m) => m.machineId),
+    operatorId: pick.operatorId,
+    day: indiaDay(start),
+    afterMs: end.getTime(),
+  });
   return { machines: pick.machines, operatorId: pick.operatorId, startsAt: start.toISOString(), endsAt: end.toISOString() };
 }
 
@@ -156,7 +162,7 @@ async function seasonFor(tx: Tx, day: string): Promise<number> {
 }
 
 /** Marks the call or message as booked and returns when the farmer first asked, so waiting for a call back costs no place. */
-async function takeRequest(tx: Tx, requestId: number, farmerId: number, actor: Actor): Promise<string> {
+export async function takeRequest(tx: Tx, requestId: number, farmerId: number | null, actor: Actor): Promise<string> {
   const [request] = await rows<{ status: string; farmer_id: number | null; received_at: string }>(
     tx,
     sql`SELECT status, farmer_id, received_at FROM booking_request WHERE id = ${requestId} FOR UPDATE`,
@@ -164,10 +170,10 @@ async function takeRequest(tx: Tx, requestId: number, farmerId: number, actor: A
   if (!request) throw new AppError(404, "NOT_FOUND", "That request does not exist.");
   if (request.status === "booked" || request.status === "declined")
     throw new AppError(409, "REQUEST_HANDLED", "That request has already been handled.");
-  if (request.farmer_id !== null && request.farmer_id !== farmerId)
+  if (farmerId !== null && request.farmer_id !== null && request.farmer_id !== farmerId)
     throw new AppError(409, "REQUEST_OF_OTHER_FARMER", "That request came from another farmer.");
   await tx.execute(sql`UPDATE booking_request
-    SET status = 'booked', farmer_id = ${farmerId}, handled_by = ${actor.id}, handled_at = now() WHERE id = ${requestId}`);
+    SET status = 'booked', farmer_id = coalesce(${farmerId}::bigint, farmer_id), handled_by = ${actor.id}, handled_at = now() WHERE id = ${requestId}`);
   return request.received_at;
 }
 
@@ -180,7 +186,12 @@ export interface BookingResult {
 }
 
 /** Adds a booking to the queue or, when a slot is given, books it. The farmer's message is saved with it. */
-export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor): Promise<BookingResult> {
+export async function createBooking(
+  tx: Tx,
+  input: BookingCreate,
+  actor: Actor,
+  opts?: { queuedAt?: string; skipTakeRequest?: boolean },
+): Promise<BookingResult> {
   await lockSchedule(tx);
   const [farmer] = await rows<{ village_id: number; farmer_group_id: number | null }>(
     tx,
@@ -233,14 +244,15 @@ export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor):
 
   const rate = await rateFor(tx, input.serviceId, farmer.farmer_group_id, input.preferredDate);
   const seasonId = await seasonFor(tx, input.preferredDate);
-  const askedAt = input.requestId ? await takeRequest(tx, input.requestId, input.farmerId, actor) : null;
+  const askedAt = opts?.queuedAt ?? (input.requestId && !opts?.skipTakeRequest ? await takeRequest(tx, input.requestId, input.farmerId, actor) : null);
   const [created] = await rows<{ id: number }>(
     tx,
     sql`INSERT INTO booking (booking_request_id, farmer_id, field_id, rental_service_id, season_id, crop, tool_kind,
-                             preferred_date, queued_at, quoted_rate, estimated_quantity, created_by)
+                             preferred_date, queued_at, quoted_rate, estimated_quantity, created_by, booked_by_name, booked_by_phone)
         VALUES (${input.requestId ?? null}, ${input.farmerId}, ${fieldId}, ${input.serviceId}, ${seasonId},
                 ${service.is_take_home ? null : input.crop!}::crop, ${toolKind}::tool_kind, ${input.preferredDate}::date,
-                coalesce(${askedAt}::timestamptz, now()), ${rate}, ${quantity}, ${actor.id})
+                coalesce(${askedAt}::timestamptz, now()), ${rate}, ${quantity}, ${actor.id},
+                ${input.bookedByName ?? null}, ${input.bookedByPhone ?? null})
         RETURNING id`,
   );
   const id = created!.id;
@@ -274,8 +286,24 @@ export async function lockOpenBooking(tx: Tx, bookingId: number) {
 
 /** Frees the machines and operator of a booking. The old rows stay as history. */
 export async function freeSlot(tx: Tx, bookingId: number) {
+  const prevMachines = await rows<{ machine_id: number; starts_at: string }>(
+    tx,
+    sql`SELECT machine_id, to_json(starts_at) #>> '{}' AS starts_at FROM machine_schedule WHERE booking_id = ${bookingId} AND NOT is_cancelled`,
+  );
+  const [prevOperator] = await rows<{ operator_id: number }>(
+    tx,
+    sql`SELECT operator_id FROM operator_schedule WHERE booking_id = ${bookingId} AND NOT is_cancelled LIMIT 1`,
+  );
   await tx.execute(sql`UPDATE machine_schedule SET is_cancelled = true WHERE booking_id = ${bookingId} AND NOT is_cancelled`);
   await tx.execute(sql`UPDATE operator_schedule SET is_cancelled = true WHERE booking_id = ${bookingId} AND NOT is_cancelled`);
+  if (prevMachines.length > 0) {
+    const day = indiaDay(new Date(prevMachines[0]!.starts_at));
+    await recomputeNextTravel(tx, {
+      machineIds: prevMachines.map((m) => m.machine_id),
+      operatorId: prevOperator?.operator_id ?? null,
+      day,
+    });
+  }
 }
 
 /** Gives a waiting booking a slot, or moves a booked one. If the new slot is refused, the old one stays. */

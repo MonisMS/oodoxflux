@@ -49,10 +49,13 @@ export const getUser = cache(async (): Promise<User | null> => {
   const key = secret();
   const payload = await jwtVerify(token, key, { algorithms: ["HS256"] }).then((r) => r.payload, () => null);
   if (!payload?.sub) return null;
+  const userId = Number(payload.sub);
+  const sessionVersion = Number(payload.v);
+  if (!Number.isSafeInteger(userId) || userId <= 0 || !Number.isSafeInteger(sessionVersion) || sessionVersion < 0) return null;
   const [row] = await rows<{ id: number; full_name: string; role: string }>(
     getDb(),
     sql`SELECT u.id, u.full_name, u.role FROM app_user u
-        WHERE u.id = ${Number(payload.sub)} AND u.is_active AND u.session_version = ${Number(payload.v)}`,
+        WHERE u.id = ${userId} AND u.is_active AND u.session_version = ${sessionVersion}`,
   );
   // The old schema also has partner and farmer logins. This app has neither.
   if (!row || !ROLES.includes(row.role as Role)) return null;

@@ -55,6 +55,28 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
             </p>
           )}
 
+          {b.status === "cancelled" && b.cancelReason && (
+            <p className="rounded-xl bg-canvas p-2 text-sm text-muted">
+              {t("portal.cancelReason", { reason: b.cancelReason })}
+            </p>
+          )}
+
+          {b.photos && b.photos.length > 0 && (
+            <div className="live-only flex flex-wrap gap-2">
+              {b.photos.map((photo) => (
+                <a key={photo.id} href={`/api/f/${encodeURIComponent(token)}/photos/${photo.id}`} target="_blank" rel="noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`/api/f/${encodeURIComponent(token)}/photos/${photo.id}`}
+                    alt={t("portal.fieldPhoto")}
+                    className="size-20 rounded-xl border border-line object-cover"
+                    loading="lazy"
+                  />
+                </a>
+              ))}
+            </div>
+          )}
+
           {b.operatorName && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-canvas p-3 text-sm">
               <span className="font-medium">
@@ -168,7 +190,7 @@ export function FarmerPortalContent({ data, token, farmerId, upi }: { data: Farm
                         </li>
                       ))}
                     </ul>
-                    <p className="text-xs text-muted">{inv.taxNote}</p>
+                    <p className="text-xs text-muted">{t("khata.bill.noGst")}</p>
                   </details>
                   <Link href={`/f/${token}/bill/${inv.id}`} className={ui.secondary}>
                     <Printer aria-hidden className="size-4" /> {t("bill.print")}

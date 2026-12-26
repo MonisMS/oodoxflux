@@ -44,8 +44,17 @@
     "smsText_other": "Short SMS text ({{count}} SMS)",
     "smsHelp": "For a farmer without WhatsApp, open this page on a phone with a SIM and use SMS. Your mobile plan decides if an SMS costs money.",
     "confirm": "Have you sent this message? How?",
-    "sentBy": { "whatsapp": "Sent on WhatsApp", "sms": "Sent by SMS" },
-    "cancel": "Cancel"
+    "sentBy": {
+      "whatsapp": "Sent on WhatsApp",
+      "sms": "Sent by SMS"
+    },
+    "cancel": "Cancel",
+    "urgent": "Urgent",
+    "tab": {
+      "queued": "Queued",
+      "sent": "Sent",
+      "failed": "Failed"
+    }
   },
   "app": {
     "name": "Dharti Agri Rentals",
@@ -318,7 +327,8 @@
     "audioFailedAfterSave": "Request was saved, but the voice note could not be uploaded. Attach it on the request row below.",
     "addToQueue": "Add booking to queue",
     "bookedQueued": "Booking #{{id}} added to queue (#{{pos}} in line).",
-    "bookedOk": "Booking #{{id}} saved."
+    "bookedOk": "Booking #{{id}} saved.",
+    "bookAsGroup": "Book as group"
   },
   "rain": {
     "intro": "Track rainfall since 1 June for each village. Soybean sowing waits until a village reaches 100 mm.",
@@ -360,7 +370,8 @@
     "remove": "Remove",
     "allOrNothing": "All families are saved together. If any row has a mistake, nothing is saved and the wrong row is highlighted.",
     "bookAll": "Book all {{count}} families",
-    "booked": "Saved {{count}} bookings in the queue."
+    "booked": "Saved {{count}} bookings in the queue.",
+    "fromRequest": "Booking for group request #{{id}}. Its original request time will be preserved."
   },
   "publicQueue": {
     "title": "Public Queue",
@@ -424,7 +435,9 @@
       "acre": "acre",
       "day": "day",
       "item": "item"
-    }
+    },
+    "cancelReason": "Cancelled: {{reason}}",
+    "fieldPhoto": "Finished field photo"
   },
   "replan": {
     "title": "Re-plan",
@@ -600,7 +613,10 @@
       "send": "Send to the office",
       "cancel": "Go back",
       "agreed": "The farmer agreed. This job is done.",
-      "disputed": "The office will check this job and call the farmer."
+      "disputed": "The office will check this job and call the farmer.",
+      "signature": "Farmer signature (or tick box below)",
+      "clearSign": "Clear",
+      "confirmBox": "I confirm the meter reading, area, and finished field photo above."
     },
     "errors": {
       "meter": "Enter the meter reading, such as 1204.5",
@@ -618,7 +634,8 @@
       "meterTooHigh": "That is too many hours for this job. Check the meter.",
       "stuckTooLong": "The stuck time is longer than the engine ran.",
       "meterUsed": "This is lower than the last reading.",
-      "meterNotMoved": "This is the same as the start meter."
+      "meterNotMoved": "This is the same as the start meter.",
+      "confirmRequired": "Ask the farmer to sign or tick the confirmation box"
     }
   },
   "khata": {
@@ -689,7 +706,8 @@
       "settled": "Fully paid.",
       "voidHelp": "The bill is cancelled and kept. Its jobs can go on a new bill.",
       "why": "What is wrong?",
-      "voidSave": "Cancel this bill"
+      "voidSave": "Cancel this bill",
+      "minimum": "Minimum charge adjustment"
     },
     "cash": {
       "title": "Cash with operators",
@@ -881,7 +899,8 @@
       "upHelp": "{{name}} goes ahead of everyone in this line. The reason is shown to all staff.",
       "upSave": "Move to the front",
       "saved": "{{name}} is booked. The message is ready to send.",
-      "see": "See on the board"
+      "see": "See on the board",
+      "maxPriority": "Already at top priority (9). Queue position stayed at #{{position}}."
     },
     "serviceDue": "Service due, not bookable",
     "allDay": "All day",
@@ -979,7 +998,12 @@
     "amount": "Amount",
     "total": "Total",
     "left": "Still to pay on this bill",
-    "allDue": "Still to pay on all bills"
+    "allDue": "Still to pay on all bills",
+    "depositTitle": "Tool deposit summary",
+    "depositHeld": "Deposit held",
+    "depositUsed": "Taken for damage",
+    "depositShort": "Damage beyond deposit (billed)",
+    "depositRefund": "Deposit returned"
   },
   "diesel": {
     "title": "Diesel check",
@@ -1070,8 +1094,31 @@
       "days": "Enter 1 to 30 days",
       "condition": "Choose the condition",
       "damage": "Enter the damage in rupees",
-      "note": "Write what is damaged"
-    }
+      "note": "Write what is damaged",
+      "inspectionNote": "Explain the issue on this item",
+      "lostConfirm": "Confirm before returning the deposit for a lost tool"
+    },
+    "lostNote": "What happened to the tool?",
+    "lostConfirmLabel": "I confirm this tool is lost and the full {{amount}} deposit is being returned.",
+    "fromDeposit": "Taken from deposit",
+    "extraDamage": "Damage beyond deposit (added to bill)",
+    "checkOutTitle": "Checkout inspection",
+    "checkInTitle": "Return inspection",
+    "checkOutWas": "At checkout",
+    "checkOk": "OK",
+    "checkIssue": "Issue",
+    "checkNotePlaceholder": "Describe the issue",
+    "check": {
+      "body": "Body / frame",
+      "blade_nozzle": "Blade / nozzle",
+      "tank_hose": "Tank / hose",
+      "accessories": "Accessories / charger",
+      "clean": "Clean"
+    },
+    "logCall": "Log call",
+    "lastContact": "Last contact",
+    "callNote": "Call note (e.g. promised tomorrow / not answering)",
+    "saveCall": "Save call"
   },
   "machines": {
     "title": "Service and parts",
@@ -1137,7 +1184,10 @@
       "partNo": "Enter the part number",
       "name": "Enter the part name",
       "partTaken": "Already saved"
-    }
+    },
+    "laterJobs": "{{count}} waiting job(s) affected",
+    "moveLater": "Re-plan",
+    "inProgress": "In progress"
   },
   "business": {
     "title": "How the business is doing",
@@ -1189,7 +1239,13 @@
     },
     "errors": {
       "days": "Choose 1 to 90 days"
-    }
+    },
+    "payOverhead": "Operator pay (overhead)",
+    "emiTitle": "Loan EMIs (financing)",
+    "emiPaidPeriod": "EMIs paid in period",
+    "emiOverdueLabel": "Overdue EMIs ({{count}})",
+    "emiSeparateNote": "Loan EMIs are tracked separately from machine operating costs.",
+    "pulledNote": "{{count}} pulled implement(s) (rotavators, drills, reapers) are excluded from the idle list because their work is counted on the tractor."
   },
   "rates": {
     "title": "Rates and pay",
@@ -1281,7 +1337,9 @@
       "emiDay": "Choose a day from 1 to 28",
       "percent": "Enter more than 0 up to 100",
       "notOver": "Choose yesterday or earlier"
-    }
+    },
+    "meterStuck": "Meter: {{meter}} h · Stuck: {{stuck}} min",
+    "fromUnpaid": "Jump to unpaid"
   },
   "reminders": {
     "title": "Reminders",

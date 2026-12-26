@@ -10,32 +10,52 @@ import type { PayBoard, PayInput, PayRange, PayRow, Payout } from "@/shared/sche
 
 const yesterday = () => indiaDay(Date.now() - 86_400_000);
 
-/** Hours are rounded once, and the amount is those hours times the wage, so anyone can check it by hand. */
+/** Hours are rounded once, and the amount is those hours times the wage, so anyone can check it by hand.
+ *  D1: Pays by clock hours, and also reports meterHours + stuckMinutes alongside for transparency. */
 const payRows = (range: PayRange, only?: number) => sql`
-  SELECT u.id AS "operatorId", u.full_name AS name, u.hourly_wage::text AS wage, round(w.hours, 1)::float8 AS hours, round(round(w.hours, 1) * u.hourly_wage, 2)::text AS amount,
+  SELECT u.id AS "operatorId", u.full_name AS name, u.hourly_wage::text AS wage,
+         round(w.hours, 1)::float8 AS hours,
+         round(w.meter_hours, 1)::float8 AS "meterHours",
+         w.stuck_minutes::int AS "stuckMinutes",
+         round(round(w.hours, 1) * u.hourly_wage, 2)::text AS amount,
          CASE WHEN EXISTS (SELECT 1 FROM operator_payout p WHERE p.operator_id = u.id AND daterange(p.period_start, p.period_end, '[]') && daterange(${range.from}::date, ${range.to}::date, '[]')) THEN 'paid'
-              WHEN w.working THEN 'working' ELSE 'ready' END AS state
+              WHEN w.working THEN 'working' ELSE 'ready' END AS state,
+         (SELECT min((jc2.started_at AT TIME ZONE 'Asia/Kolkata')::date)::text
+          FROM job_card jc2
+          WHERE jc2.operator_id = u.id AND (jc2.started_at AT TIME ZONE 'Asia/Kolkata')::date <= ${yesterday()}::date
+            AND NOT EXISTS (
+              SELECT 1 FROM operator_payout p2
+              WHERE p2.operator_id = u.id
+                AND (jc2.started_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN p2.period_start AND p2.period_end
+            )) AS "firstUnpaid"
   FROM app_user u JOIN (
-    SELECT operator_id, coalesce(sum(extract(epoch FROM ended_at - started_at) / 3600), 0)::numeric AS hours, bool_or(ended_at IS NULL) AS working
+    SELECT operator_id,
+           coalesce(sum(extract(epoch FROM ended_at - started_at) / 3600), 0)::numeric AS hours,
+           coalesce(sum(greatest(hour_meter_end - hour_meter_start, 0)), 0)::numeric AS meter_hours,
+           coalesce(sum(downtime_minutes), 0)::int AS stuck_minutes,
+           bool_or(ended_at IS NULL) AS working
     FROM job_card WHERE (started_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${range.from}::date AND ${range.to}::date GROUP BY operator_id
   ) w ON w.operator_id = u.id
   WHERE u.role = 'operator' ${only === undefined ? sql`` : sql`AND u.id = ${only}`}
   ORDER BY u.full_name`;
 
-/** Without dates: from the earliest unpaid job day (or after the last payout) to yesterday. */
+/** H9: Without dates, prefer the earliest unpaid window across ready operators (without letting an already-paid range trap another). */
 async function defaultRange(db: Db): Promise<PayRange> {
   const to = yesterday();
   const [unpaid] = await rows<{ first_unpaid: string | null }>(
     db,
-    sql`SELECT min((jc.started_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS first_unpaid
-        FROM job_card jc
-        JOIN app_user u ON u.id = jc.operator_id AND u.role = 'operator'
-        WHERE (jc.started_at AT TIME ZONE 'Asia/Kolkata')::date <= ${to}::date
-          AND NOT EXISTS (
-            SELECT 1 FROM operator_payout p
-            WHERE p.operator_id = jc.operator_id
-              AND (jc.started_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN p.period_start AND p.period_end
-          )`,
+    sql`SELECT min(first_day)::text AS first_unpaid FROM (
+          SELECT jc.operator_id, min((jc.started_at AT TIME ZONE 'Asia/Kolkata')::date) AS first_day
+          FROM job_card jc
+          JOIN app_user u ON u.id = jc.operator_id AND u.role = 'operator'
+          WHERE (jc.started_at AT TIME ZONE 'Asia/Kolkata')::date <= ${to}::date
+            AND NOT EXISTS (
+              SELECT 1 FROM operator_payout p
+              WHERE p.operator_id = jc.operator_id
+                AND (jc.started_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN p.period_start AND p.period_end
+            )
+          GROUP BY jc.operator_id
+        ) per_op`,
   );
   let from = unpaid?.first_unpaid;
   if (!from) {

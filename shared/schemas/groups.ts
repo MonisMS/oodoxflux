@@ -25,6 +25,9 @@ export const groupBookingRowSchema = z.object({
 export const groupBookingSchema = z.object({
   serviceId: idSchema,
   preferredDate: z.iso.date({ error: "Choose the preferred date" }),
+  requestId: idSchema.optional(),
+  bookedByName: z.string().trim().max(120).optional(),
+  bookedByPhone: z.string().trim().max(20).optional(),
   rows: z.array(groupBookingRowSchema).min(1, { error: "Add at least one family" }).max(40, { error: "At most 40 families at once" }),
 });
 

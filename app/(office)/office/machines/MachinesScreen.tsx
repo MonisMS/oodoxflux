@@ -1,6 +1,7 @@
 "use client";
 import { Wrench, Gauge } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
@@ -151,6 +152,12 @@ function Broken({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
         <span>
           <strong>{machine.code}</strong> · {machine.type}
           {machine.problem && <span className="block text-sm text-muted">{machine.problem.note} · <When at={machine.problem.reportedAt} /></span>}
+          {machine.laterJobs > 0 && (
+            <span className="mt-1 inline-flex flex-wrap items-center gap-2 rounded-lg bg-danger-50 px-2.5 py-1 text-sm font-medium text-danger">
+              {t("machines.laterJobs", { count: machine.laterJobs })}
+              <Link href="/office/replan" className="underline">{t("machines.moveLater")}</Link>
+            </span>
+          )}
         </span>
         <button type="button" className={ui.secondary} aria-expanded={open} onClick={() => setOpen(!open)}>{t("machines.repaired")}</button>
       </div>
@@ -186,7 +193,9 @@ function Engine({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
           {machine.plan && (
             <span className="block text-sm">
               {t("machines.planned")} <When at={machine.plan.startsAt} />{" "}
-              <button type="button" className="font-semibold underline" disabled={busy} onClick={() => void run(() => call(`/api/machines/${machine.id}/service-plan`, { method: "DELETE" }))}>{t("machines.cancelPlan")}</button>
+              {machine.plan.canCancel
+                ? <button type="button" className="font-semibold underline" disabled={busy} onClick={() => void run(() => call(`/api/machines/${machine.id}/service-plan`, { method: "DELETE" }))}>{t("machines.cancelPlan")}</button>
+                : <span className="text-muted">({t("machines.inProgress")})</span>}
             </span>
           )}
         </span>

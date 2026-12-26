@@ -14,6 +14,7 @@ export function WaitingList({ rows, onBooked, onPlanned }: { rows: QueueRow[]; o
   const name = useName();
   const [only, setOnly] = useState("");
   const [open, setOpen] = useState<{ id: number; what: "time" | "up" | "cancel" } | null>(null);
+  const [notice, setNotice] = useState("");
   const groups = new Map<string, QueueRow[]>();
   for (const row of rows) {
     const key = `${row.serviceId}-${row.toolKind ?? ""}`;
@@ -23,6 +24,7 @@ export function WaitingList({ rows, onBooked, onPlanned }: { rows: QueueRow[]; o
   return (
     <div className="grid gap-4">
       <QueuePlan onSaved={onPlanned} />
+      {notice && <p role="status" className="rounded-xl bg-gold-50 p-3 text-sm font-medium text-gold-700">{notice}</p>}
       {rows.length === 0 ? <p className={`${ui.card} p-6`}>{t("board.queue.empty")}</p> : <p className="text-sm text-muted">{t("board.queue.help")}</p>}
       <div className="flex flex-wrap gap-2" role="group" aria-label={t("board.queue.filter")}>
         {[["", t("board.queue.all")] as const, ...[...groups].map(([key, list]) => [key, `${title(list[0]!)} (${list.length})`] as const)].map(([key, label]) => (
@@ -62,10 +64,27 @@ export function WaitingList({ rows, onBooked, onPlanned }: { rows: QueueRow[]; o
                       )}
                     </div>
                     {isOpen("time") && (
-                      <SlotForm bookingId={row.bookingId} serviceId={row.serviceId} villageId={row.villageId} day={row.preferredDate} hours={row.suggestedHours ?? 1} button={t("board.queue.save")}
+                      <SlotForm bookingId={row.bookingId} serviceId={row.serviceId} villageId={row.villageId} crop={row.crop} day={row.preferredDate} hours={row.suggestedHours ?? 1} button={t("board.queue.save")}
                         onDone={(day) => { close(); onBooked(day, row.farmerName); }} onClose={close} />
                     )}
-                    {isOpen("up") && <ReasonForm help={t("board.queue.upHelp", { name: row.farmerName })} button={t("board.queue.upSave")} path={`/api/bookings/${row.bookingId}/move-up`} body={{ priority: Math.min(highest + 1, 9) }} onDone={close} onClose={close} />}
+                    {isOpen("up") && (
+                      <ReasonForm
+                        help={t("board.queue.upHelp", { name: row.farmerName })}
+                        button={t("board.queue.upSave")}
+                        path={`/api/bookings/${row.bookingId}/move-up`}
+                        body={{ priority: Math.min(highest + 1, 9) }}
+                        onDone={(res) => {
+                          close();
+                          const moved = res as { from?: number; to?: number } | undefined;
+                          if (moved && moved.from !== undefined && moved.from === moved.to) {
+                            setNotice(t("board.queue.maxPriority", { position: moved.to }));
+                          } else {
+                            setNotice("");
+                          }
+                        }}
+                        onClose={close}
+                      />
+                    )}
                     {isOpen("cancel") && <ReasonForm help={t("board.cancelHelp")} button={t("board.cancelSave")} path={`/api/bookings/${row.bookingId}/cancel`} onDone={close} onClose={close} />}
                   </li>
                 );

@@ -1,7 +1,17 @@
-/** Rupees the Indian way: ₹1,20,000 or ₹950.50. Money is kept as text everywhere else, and never added up here. */
-export const rupees = (amount: string | number) => {
-  const value = Number(amount);
-  return `${value < 0 ? "-" : ""}₹${Math.abs(value).toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 })}`;
+import { formatMoney } from "./format";
+
+export { formatMoney };
+
+/** Rupees the Indian way: ₹1,20,000 or ₹950.50. Uses exact BigInt formatting via formatMoney(). */
+export const rupees = (amount: string | number): string => {
+  if (typeof amount === "number") {
+    return Number.isFinite(amount) ? formatMoney(fromPaise(toPaise(String(amount)))) : "₹0";
+  }
+  const text = amount.trim();
+  if (!/^[+-]?\d*(\.\d*)?$/.test(text) || text === "" || text === "." || text === "+" || text === "-") {
+    return formatMoney(text);
+  }
+  return formatMoney(fromPaise(toPaise(text)));
 };
 
 const ZERO = BigInt(0);

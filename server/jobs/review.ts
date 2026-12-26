@@ -138,7 +138,10 @@ export async function reopenJob(tx: Tx, id: number, reason: string, user: User):
   await tx.execute(sql`SELECT 1 FROM job_card WHERE booking_id = ${id} FOR UPDATE`);
   const [bill] = await rows<{ id: number | null }>(tx, sql`SELECT ${liveBill} AS id FROM job_card jc WHERE jc.booking_id = ${id}`);
   if (bill?.id) throw new AppError(409, "ON_A_BILL", "This job is on a bill. Cancel the bill first.");
-  await tx.execute(sql`UPDATE job_card SET farmer_confirmed_at = NULL, farmer_disputed_at = NULL, farmer_dispute_note = NULL WHERE booking_id = ${id}`);
+  await tx.execute(sql`UPDATE job_card SET farmer_confirmed_at = NULL, farmer_disputed_at = NULL, farmer_dispute_note = NULL, farmer_confirm_method = NULL, farmer_signature_path = NULL WHERE booking_id = ${id}`);
+  // D3: Clear any unhandled straw-reaper follow-up request note so it stays accurate when re-agreed.
+  await tx.execute(sql`UPDATE booking_request SET status = 'declined', note = coalesce(note || E'\n', '') || 'Reopened before billing', handled_by = ${user.id}, handled_at = now()
+    WHERE channel = 'system_followup' AND status = 'new' AND parent_booking_id = ${id}`);
   await audit(tx, user, "job.reopened", "booking", id, { reason });
   return getJob(tx, id, user);
 }

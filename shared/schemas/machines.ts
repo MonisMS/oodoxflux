@@ -46,8 +46,9 @@ export type MachineRow = {
   id: number; code: string; type: string; typeId: number; status: "available" | "under_repair";
   /** Null for a machine without an engine: it is not serviced by hours. */
   meter: number | null; lastService: number | null; interval: number | null; hoursLeft: number | null; hoursBooked: number | null;
-  plan: { startsAt: string; endsAt: string } | null;
+  plan: { startsAt: string; endsAt: string; canCancel: boolean } | null;
   problem: { note: string; reportedAt: string } | null;
+  laterJobs: number;
 };
 export type PartRow = { id: number; partNo: string; name: string; type: string; typeId: number; onHand: number; reorderLevel: number; unitCost: string; low: boolean; toBuy: number; cost: string };
 export type MachineBoard = { machines: MachineRow[]; parts: PartRow[]; buyTotal: string; types: { id: number; name: string }[] };

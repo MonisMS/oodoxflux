@@ -3,8 +3,8 @@ import { Printer } from "lucide-react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { ui } from "@/lib/ui";
-import { dateText } from "@/shared/dates";
-import { rupees } from "@/shared/money";
+import { dateText, indiaDay } from "@/shared/dates";
+import { fromPaise, rupees, toPaise } from "@/shared/money";
 import type { Invoice, KhataFarmer } from "@/shared/schemas/billing";
 import type { UpiAccount } from "@/shared/upi";
 import { LanguageToggle } from "./LanguageToggle";
@@ -15,9 +15,15 @@ import { PayByUpi } from "./PayByUpi";
 export function BillSheet({ bill, farmer, upi, back }: { bill: Invoice; farmer: Pick<KhataFarmer, "id" | "name" | "phone" | "villageName" | "villageNameHi" | "due">; upi: UpiAccount | null; back: string }) {
   const { t, i18n } = useTranslation();
   const hindi = i18n.language === "hi";
-  const day = (value: string) => `${dateText(new Date(value.length > 10 ? value : `${value}T12:00:00+05:30`), i18n.language)} ${value.slice(0, 4)}`;
-  const left = Math.max(Number(bill.total) - Number(bill.paid), 0);
-  const due = Number(farmer.due);
+  const day = (value: string) => {
+    const isoDay = value.length > 10 ? indiaDay(new Date(value)) : value;
+    return `${dateText(new Date(`${isoDay}T12:00:00+05:30`), i18n.language)} ${isoDay.slice(0, 4)}`;
+  };
+  const paidPaise = toPaise(bill.paid);
+  const totalPaise = toPaise(bill.total);
+  const leftPaise = totalPaise > paidPaise ? totalPaise - paidPaise : BigInt(0);
+  const duePaise = toPaise(farmer.due);
+  const deposits = bill.toolDeposits ?? [];
   return (
     <main className="mx-auto grid max-w-3xl gap-4 p-4 print:max-w-none print:p-0">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -58,7 +64,11 @@ export function BillSheet({ bill, farmer, upi, back }: { bill: Invoice; farmer: 
                       <strong>{(hindi && line.job.serviceNameHi) || line.job.serviceName}</strong>{line.job.fieldLabel && `, ${line.job.fieldLabel}`}
                       <span className="block text-muted">
                         {line.job.machineCode}, {day(line.job.doneAt)}.{" "}
-                        {Number(line.rate) === 0 ? t("khata.bill.stuck") : `${t("khata.work", { acres: line.job.acres ?? 0, hours: line.job.meterHours })} (${line.job.meterStart} → ${line.job.meterEnd})`}
+                        {line.lineKind === "stuck"
+                          ? t("khata.bill.stuck")
+                          : line.lineKind === "minimum"
+                            ? t("khata.bill.minimum")
+                            : `${t("khata.work", { acres: line.job.acres ?? 0, hours: line.job.meterHours })} (${line.job.meterStart} → ${line.job.meterEnd})`}
                       </span>
                     </>
                   ) : line.description}
@@ -72,12 +82,26 @@ export function BillSheet({ bill, farmer, upi, back }: { bill: Invoice; farmer: 
         </table>
         <dl className="ml-auto grid w-full max-w-xs gap-1">
           <Sum label={t("bill.total")} value={rupees(bill.total)} strong />
-          {Number(bill.paid) > 0 && <Sum label={t("khata.paid")} value={rupees(bill.paid)} />}
-          <Sum label={t("bill.left")} value={rupees(left)} strong />
-          {due > 0 && Math.round(due * 100) !== Math.round(left * 100) && <Sum label={t("bill.allDue")} value={rupees(due)} />}
+          {paidPaise > BigInt(0) && <Sum label={t("khata.paid")} value={rupees(bill.paid)} />}
+          <Sum label={t("bill.left")} value={rupees(fromPaise(leftPaise))} strong />
+          {duePaise > BigInt(0) && duePaise !== leftPaise && <Sum label={t("bill.allDue")} value={rupees(farmer.due)} />}
         </dl>
+        {deposits.length > 0 && (
+          <section className="break-inside-avoid rounded-xl border border-line bg-canvas p-3 text-sm">
+            <h2 className="font-semibold">{t("bill.depositTitle")}</h2>
+            {deposits.map((dep) => (
+              <dl key={dep.code} className="mt-2 grid gap-1 border-t border-line pt-2 first:mt-1 first:border-t-0 first:pt-0">
+                <div className="font-semibold">{dep.code}</div>
+                <Sum label={t("bill.depositHeld")} value={rupees(dep.held)} />
+                {toPaise(dep.fromDeposit) > BigInt(0) && <Sum label={t("bill.depositUsed")} value={rupees(dep.fromDeposit)} />}
+                {toPaise(dep.extra) > BigInt(0) && <Sum label={t("bill.depositShort")} value={rupees(dep.extra)} />}
+                <Sum label={t("bill.depositRefund")} value={rupees(dep.refunded)} strong />
+              </dl>
+            ))}
+          </section>
+        )}
         <p className="text-sm">{t("khata.bill.noGst")}</p>
-        {upi && due > 0 && <div className="break-inside-avoid border-t border-line pt-4"><PayByUpi account={upi} farmerId={farmer.id} amount={farmer.due} /></div>}
+        {upi && duePaise > BigInt(0) && <div className="break-inside-avoid border-t border-line pt-4"><PayByUpi account={upi} farmerId={farmer.id} amount={farmer.due} /></div>}
       </article>
     </main>
   );

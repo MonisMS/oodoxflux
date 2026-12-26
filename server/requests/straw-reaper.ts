@@ -16,7 +16,8 @@ export async function createStrawReaperRequest(tx: Tx, bookingId: number, actor:
           UNION ALL SELECT b.id, b.continues_booking_id, b.rental_service_id FROM booking b JOIN up ON b.id = up.continues_booking_id
         )
         SELECT up.id FROM up JOIN rental_service rs ON rs.id = up.rental_service_id
-        WHERE up.continues_booking_id IS NULL AND rs.code = 'combine_harvester'`,
+        JOIN booking root ON root.id = up.id
+        WHERE up.continues_booking_id IS NULL AND rs.code = 'combine_harvester' AND root.crop = 'wheat'`,
   );
   if (!first) return null;
   // Two parts agreed at the same moment wait for each other here, so the last one sees both.

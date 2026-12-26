@@ -3,7 +3,7 @@ import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { bookingDetails } from "../messages/details";
 import { queueMessage } from "../messages";
-import { dateText, timeText } from "@/shared/dates";
+import { dateText, indiaDay, timeText } from "@/shared/dates";
 import type { StopJob, StopJobResult } from "@/shared/schemas/jobs";
 import type { User } from "../auth/session";
 import type { RepairDone } from "@/shared/schemas/machines";
@@ -24,7 +24,7 @@ export const JOB_ACRES = sql`CASE rs.billing_unit WHEN 'acre' THEN b.estimated_q
   ) END::float8`;
 
 /** The operator's jobs that are running now. Staff see everyone's. */
-export function runningJobs(db: Db, user: User, jobCardId?: number) {
+export function runningJobs(db: Db, user: User, bookingId?: number) {
   return rows<{
     id: number; bookingId: number; farmerName: string; villageName: string; villageNameHi: string | null; field: string; serviceName: string;
     serviceNameHi: string | null; acres: number; meterStart: number; machines: { id: number; code: string; type: string }[];
@@ -38,37 +38,38 @@ export function runningJobs(db: Db, user: User, jobCardId?: number) {
         FROM job_card jc JOIN booking b ON b.id = jc.booking_id JOIN farmer f ON f.id = b.farmer_id JOIN field fi ON fi.id = b.field_id
         JOIN village v ON v.id = fi.village_id JOIN rental_service rs ON rs.id = b.rental_service_id
         WHERE jc.ended_at IS NULL AND b.status = 'in_progress'
-          AND (${user.role !== "operator"} OR jc.operator_id = ${user.id}) AND (${jobCardId ?? null}::bigint IS NULL OR jc.id = ${jobCardId ?? null}::bigint)
+          AND (${user.role !== "operator"} OR jc.operator_id = ${user.id}) AND (${bookingId ?? null}::bigint IS NULL OR b.id = ${bookingId ?? null}::bigint)
         ORDER BY jc.started_at`,
   );
 }
 
 /**
  * A machine broke down in the middle of a field. In one step: closes this job with what was done, sends the machine
- * for repair, tells the mechanic, and books the rest on another machine at the same price and queue place.
- * The done part is then photographed, agreed by the farmer and billed like any other job.
+ * for repair, tells the mechanic and same-day waiting farmers, and books the rest on another machine at the same price
+ * and queue place. Keyed by `bookingId` (matching every other `/api/jobs/[id]/*` route).
  * `ago`: seconds since the operator saved it, when the phone had no signal. The other machine is still found from now on.
  */
-export async function stopJob(tx: Tx, jobCardId: number, input: StopJob, user: User, ago = 0): Promise<StopJobResult> {
+export async function stopJob(tx: Tx, bookingId: number, input: StopJob, user: User, ago = 0): Promise<StopJobResult> {
   await lockSchedule(tx);
   const [job] = await rows<{
-    booking_id: number; operator_id: number; machine_id: number; ended_at: string | null; started_at: string; meter_start: number; acres: number; billing_unit: string; quantity: number;
+    job_card_id: number; booking_id: number; operator_id: number; machine_id: number; ended_at: string | null; started_at: string; meter_start: number; acres: number; billing_unit: string; quantity: number;
     farmer_id: number; service_id: number; service_code: string; village_id: number; village_name: string; village_name_hi: string | null; crop: string | null; hours: number | null; machine_ids: number[];
   }>(
     tx,
-    sql`SELECT b.id AS booking_id, jc.operator_id, jc.machine_id, jc.ended_at, to_json(jc.started_at) #>> '{}' AS started_at, jc.hour_meter_start::float8 AS meter_start, ${JOB_ACRES} AS acres, rs.billing_unit,
+    sql`SELECT jc.id AS job_card_id, b.id AS booking_id, jc.operator_id, jc.machine_id, jc.ended_at, to_json(jc.started_at) #>> '{}' AS started_at, jc.hour_meter_start::float8 AS meter_start, ${JOB_ACRES} AS acres, rs.billing_unit,
                b.estimated_quantity::float8 AS quantity, b.farmer_id, rs.id AS service_id, rs.code AS service_code, fi.village_id,
                v.name AS village_name, v.name_hi AS village_name_hi, b.crop,
                (SELECT max(schedule_work_hours(ms.starts_at, ms.ends_at, ms.travel_minutes))::float8 FROM machine_schedule ms WHERE ms.booking_id = b.id AND NOT ms.is_cancelled) AS hours,
                ARRAY(SELECT ms.machine_id FROM machine_schedule ms WHERE ms.booking_id = b.id AND NOT ms.is_cancelled) AS machine_ids
         FROM job_card jc JOIN booking b ON b.id = jc.booking_id JOIN field fi ON fi.id = b.field_id JOIN village v ON v.id = fi.village_id JOIN rental_service rs ON rs.id = b.rental_service_id
-        WHERE jc.id = ${jobCardId} FOR UPDATE OF jc, b`,
+        WHERE jc.booking_id = ${bookingId} FOR UPDATE OF jc, b`,
   );
   // Someone else's job looks the same as no job.
   if (!job || (user.role === "operator" && job.operator_id !== user.id)) throw new AppError(404, "NOT_FOUND", "That job does not exist.");
+  const jobCardId = job.job_card_id;
   if (job.ended_at) {
     // A second tap, or a phone that sent it again after losing signal.
-    const before = await stopResult(tx, jobCardId);
+    const before = await stopResult(tx, bookingId);
     if (before) return before;
     throw new AppError(409, "JOB_FINISHED", "This job is already finished.");
   }
@@ -110,6 +111,32 @@ export async function stopJob(tx: Tx, jobCardId: number, input: StopJob, user: U
   );
   await tellMechanic(tx, { eventId: event!.id, machineId: input.machineId, code: machine!.code, engineHours: machine!.engine_hours, note: input.note, at: stoppedAt, village: job.village_name_hi ?? job.village_name });
 
+  // D4: Warn affected same-day farmers waiting behind this broken machine immediately.
+  const todayDay = indiaDay(now);
+  const waitingBehind = await rows<{ booking_id: number; farmer_id: number }>(
+    tx,
+    sql`SELECT DISTINCT later.id AS booking_id, later.farmer_id
+        FROM machine_schedule ms
+        JOIN booking later ON later.id = ms.booking_id
+        WHERE ms.machine_id = ${input.machineId} AND NOT ms.is_cancelled
+          AND later.id <> ${job.booking_id} AND later.status = 'scheduled'
+          AND ms.ends_at > ${now.toISOString()}::timestamptz
+          AND (ms.starts_at AT TIME ZONE 'Asia/Kolkata')::date = ${todayDay}::date
+        ORDER BY later.id`,
+  );
+  for (const waiting of waitingBehind) {
+    await queueMessage(tx, {
+      farmerId: waiting.farmer_id,
+      template: "breakdown_delay",
+      key: `breakdown_delay:${event!.id}:${waiting.booking_id}`,
+      values: (language) => ({
+        machine_name: machine!.code,
+        new_time: language === "hi" ? "जल्द नया समय बताएँगे" : "a new time shortly",
+      }),
+      details: await bookingDetails(tx, waiting.booking_id),
+    });
+  }
+
   // The rest of the field: same farmer, price, crop and place in the queue. The database allows only one.
   const share = left / job.acres;
   const quantity = job.billing_unit === "acre" ? left : Math.max(round(job.quantity * share), 0.01);
@@ -147,11 +174,11 @@ export async function stopJob(tx: Tx, jobCardId: number, input: StopJob, user: U
     details: await bookingDetails(tx, next!.id, ["operator"]),
   });
   await audit(tx, user, "job.stopped_by_breakdown", "job_card", jobCardId, { ...input, acresLeft: left, nextBookingId: next!.id, placed, ...(ago >= 60 && { minutesLate: Math.round(ago / 60) }) });
-  return (await stopResult(tx, jobCardId))!;
+  return (await stopResult(tx, bookingId))!;
 }
 
 /** What happened when this job was stopped, or null if it ended normally. */
-async function stopResult(db: Db, jobCardId: number): Promise<StopJobResult | null> {
+async function stopResult(db: Db, bookingId: number): Promise<StopJobResult | null> {
   const [row] = await rows<{ next_id: number; done: number; acres_left: number; starts_at: string | null; machines: string[]; operator: string | null }>(
     db,
     sql`SELECT b.id AS next_id, coalesce(jc.area_covered_acres, 0)::float8 AS done, ${JOB_ACRES} AS acres_left,
@@ -159,7 +186,7 @@ async function stopResult(db: Db, jobCardId: number): Promise<StopJobResult | nu
                ARRAY(SELECT m.code FROM machine_schedule ms JOIN machine m ON m.id = ms.machine_id WHERE ms.booking_id = b.id AND NOT ms.is_cancelled ORDER BY m.id) AS machines,
                (SELECT u.full_name FROM operator_schedule os JOIN app_user u ON u.id = os.operator_id WHERE os.booking_id = b.id AND NOT os.is_cancelled LIMIT 1) AS operator
         FROM job_card jc JOIN booking b ON b.continues_booking_id = jc.booking_id JOIN field fi ON fi.id = b.field_id JOIN rental_service rs ON rs.id = b.rental_service_id
-        WHERE jc.id = ${jobCardId}`,
+        WHERE jc.booking_id = ${bookingId}`,
   );
   if (!row) return null;
   return {

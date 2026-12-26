@@ -12,12 +12,14 @@ const positive = (places: number, max: number, error: string) =>
   decimal(places, error).refine((value) => Number(value) > 0 && Number(value) <= max, { error });
 const meter = decimal(1, "jobs.errors.meter");
 
+export const FUEL_METER_SLIP = 24;
 export const jobListSchema = z.object({ date: z.iso.date() });
 export const jobStartSchema = z.object({ hourMeterStart: meter });
 export const jobFuelSchema = z.object({
   litres: positive(1, 500, "jobs.errors.litres"),
   amount: positive(2, 99_999, "jobs.errors.amount"),
   hourMeter: meter,
+  key: z.uuid().optional(),
 });
 export const jobFinishSchema = z
   .object({
@@ -43,6 +45,16 @@ export const jobDisputeSchema = z
   })
   .refine((dispute) => dispute.about !== "other" || dispute.note, { error: "jobs.errors.note", path: ["note"] });
 
+export const jobAgreeSchema = z
+  .object({
+    signatureDataUrl: z.string().startsWith("data:image/png;base64,").max(700_000).optional(),
+    confirmed: z.boolean().optional(),
+  })
+  .refine((value) => Boolean(value.signatureDataUrl) || value.confirmed === true, {
+    error: "jobs.errors.confirmRequired",
+  });
+
+export type JobAgree = z.infer<typeof jobAgreeSchema>;
 export type JobFuel = z.infer<typeof jobFuelSchema>;
 export type JobFinish = z.infer<typeof jobFinishSchema>;
 export type JobDispute = z.infer<typeof jobDisputeSchema>;

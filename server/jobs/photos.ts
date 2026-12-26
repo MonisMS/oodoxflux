@@ -53,6 +53,29 @@ export async function storePhoto(jobId: number, request: Request): Promise<strin
   return name;
 }
 
+const MAX_SIGNATURE_BYTES = 500_000;
+const SIGNATURE_PATH = /^signatures\/\d+\/[a-f0-9]+\.png$/;
+
+/** D5: Store a farmer-drawn PNG signature from a data URL. */
+export async function storeSignature(jobId: number, dataUrl: string): Promise<string> {
+  const prefix = "data:image/png;base64,";
+  if (!dataUrl.startsWith(prefix)) throw new AppError(400, "BAD_PHOTO", "Invalid signature image.");
+  const bytes = Buffer.from(dataUrl.slice(prefix.length), "base64");
+  if (bytes.length === 0 || bytes.length > MAX_SIGNATURE_BYTES) {
+    throw new AppError(400, "PHOTO_TOO_LARGE", "Invalid signature size.");
+  }
+  if (imageKind(bytes) !== "png") throw new AppError(400, "BAD_PHOTO", "Signature must be a PNG image.");
+  const name = `signatures/${jobId}/${createHash("sha256").update(bytes).digest("hex")}.png`;
+  if (hasBlobStore()) {
+    await put(name, bytes, { access: "private", contentType: "image/png", addRandomSuffix: false, allowOverwrite: true });
+  } else {
+    const file = localFile(name);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, bytes);
+  }
+  return name;
+}
+
 /** Sends a stored photo. Check first that this login may see the job. */
 export async function photoResponse(name: string): Promise<Response> {
   const body = hasBlobStore()
@@ -70,7 +93,7 @@ export async function photoResponse(name: string): Promise<Response> {
 
 /** Removes a stored photo on a best-effort basis, ignoring missing files and invalid paths. */
 export async function deletePhoto(storedPath: string): Promise<void> {
-  const isRelative = PHOTO_PATH.test(storedPath);
+  const isRelative = PHOTO_PATH.test(storedPath) || SIGNATURE_PATH.test(storedPath);
   if (!isRelative && !isTrustedBlobUrl(storedPath)) return;
   if (hasBlobStore()) {
     try {

@@ -35,16 +35,25 @@ export function GroupsScreen({
   farmers,
   services,
   today,
+  initialGroupId,
+  initialRequestId,
 }: {
   initialGroups: GroupDetailItem[];
   villages: VillageItem[];
   farmers: GroupFarmerOption[];
   services: ServiceOption[];
   today: string;
+  initialGroupId?: number;
+  initialRequestId?: number;
 }) {
   const { t, i18n } = useTranslation();
   const [groups, setGroups] = useState(initialGroups);
-  const [selectedGroupId, setSelectedGroupId] = useState<number | "">(initialGroups[0]?.id ?? "");
+  const [selectedGroupId, setSelectedGroupId] = useState<number | "">(
+    initialGroupId && initialGroups.some((g) => g.id === initialGroupId)
+      ? initialGroupId
+      : (initialGroups[0]?.id ?? ""),
+  );
+  const [linkedRequestId, setLinkedRequestId] = useState<number | undefined>(initialRequestId);
 
   // Create group state
   const [showNew, setShowNew] = useState(initialGroups.length === 0);
@@ -198,6 +207,7 @@ export function GroupsScreen({
       const payload = {
         serviceId: serviceId || undefined,
         preferredDate,
+        ...(linkedRequestId !== undefined ? { requestId: linkedRequestId } : {}),
         rows: rows.map((r) => {
           const trimmedQty = r.estimatedQuantity.trim();
           return {
@@ -217,6 +227,7 @@ export function GroupsScreen({
       };
       const result = await call<GroupBookingResult>(`/api/groups/${selectedGroupId}/book`, { body: payload });
       setRows([emptyRow(`row-${nextRowKeyRef.current++}`)]);
+      setLinkedRequestId(undefined);
       setBanner(t("groups.booked", { count: result.count }));
       try {
         const refreshed = await call<{ items: GroupDetailItem[] }>("/api/groups");
@@ -245,6 +256,11 @@ export function GroupsScreen({
         </button>
       </div>
 
+      {linkedRequestId !== undefined && (
+        <p role="status" className="rounded-xl border border-brand-600 bg-brand-50 p-3 text-sm font-medium text-brand-800">
+          {t("groups.fromRequest", { id: linkedRequestId })}
+        </p>
+      )}
       {banner && (
         <p role="status" className="rounded-xl bg-brand-50 p-3 text-sm font-medium text-brand-800">
           {banner}

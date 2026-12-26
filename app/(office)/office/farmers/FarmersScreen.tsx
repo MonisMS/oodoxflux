@@ -162,9 +162,8 @@ export function FarmersScreen({
               <input
                 type="tel"
                 inputMode="numeric"
-                maxLength={10}
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(-10))}
                 placeholder="9876543210"
                 aria-invalid={Boolean(fields.phone)}
                 className={ui.input}

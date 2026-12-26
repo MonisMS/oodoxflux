@@ -72,8 +72,12 @@ export async function listRecentRainfall(db: Db): Promise<RainfallLogItem[]> {
 
 /** Inserts or updates the rainfall reading for a village and date. */
 export async function recordRainfall(tx: Tx, input: RainEntryInput, actor: Actor): Promise<{ updated: boolean }> {
-  if (input.rainedOn > indiaDay(new Date())) {
+  const today = indiaDay(new Date());
+  if (input.rainedOn > today) {
     throw new AppError(400, "FUTURE_DATE", "Rainfall date cannot be in the future.", { rainedOn: "Cannot be in the future" });
+  }
+  if (input.rainedOn < seasonStart(today)) {
+    throw new AppError(400, "CHECK_FORM", "Choose a date on or after the season start (1 June).", { rainedOn: "Choose a date on or after 1 June" });
   }
   const [village] = await rows<{ id: number }>(tx, sql`SELECT id FROM village WHERE id = ${input.villageId}`);
   if (!village) {

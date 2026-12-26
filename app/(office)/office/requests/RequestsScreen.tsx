@@ -164,7 +164,9 @@ export function RequestsScreen({
         if (rentalServiceId) body.rentalServiceId = rentalServiceId;
         if (channel === "group" && farmerGroupId) body.farmerGroupId = farmerGroupId;
         if (note.trim()) body.note = note.trim();
-      } else if (calledAt) body.calledAt = `${calledAt}:00+05:30`;
+      } else if (calledAt) {
+        body.calledAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(calledAt) ? `${calledAt}:00+05:30` : `${calledAt}+05:30`;
+      }
       const res = await call<{ request: RequestItem; merged: boolean }>("/api/requests", { body });
       let audioFailed = false;
       if (pendingAudio) {
@@ -181,8 +183,10 @@ export function RequestsScreen({
       setNote("");
       setRentalServiceId("");
       setFarmerGroupId("");
-      setAudioFile(null);
-      if (audioInputRef.current) audioInputRef.current.value = "";
+      if (!audioFailed) {
+        setAudioFile(null);
+        if (audioInputRef.current) audioInputRef.current.value = "";
+      }
       setLookup(null);
       setBanner(res.merged ? t("requests.merged") : t("requests.logged"));
       if (audioFailed) setError(t("requests.audioFailedAfterSave"));
@@ -515,20 +519,32 @@ export function RequestsScreen({
                     </button>
                   )}
 
-                  {item.farmerId && (
-                    <button
-                      type="button"
-                      disabled={actionBusy}
+                  {item.channel === "group" ? (
+                    <Link
+                      href={`/office/groups?${new URLSearchParams({
+                        ...(item.farmerGroupId ? { groupId: String(item.farmerGroupId) } : {}),
+                        requestId: String(item.id),
+                      }).toString()}`}
                       className={ui.primary}
-                      onClick={() => {
-                        resetRowActionState();
-                        setBookingId(bookingId === item.id ? null : item.id);
-                        setCallBackId(null);
-                        setDeclineId(null);
-                      }}
                     >
-                      {t("requests.book")}
-                    </button>
+                      {t("requests.bookAsGroup")}
+                    </Link>
+                  ) : (
+                    item.farmerId && (
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        className={ui.primary}
+                        onClick={() => {
+                          resetRowActionState();
+                          setBookingId(bookingId === item.id ? null : item.id);
+                          setCallBackId(null);
+                          setDeclineId(null);
+                        }}
+                      >
+                        {t("requests.book")}
+                      </button>
+                    )
                   )}
 
                   <label className={`${ui.secondary} cursor-pointer`}>

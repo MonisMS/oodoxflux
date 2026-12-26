@@ -296,7 +296,7 @@ const worked = async ({ farmer, service = "tractor_rotavator", code: name = "TR-
   await fetch(`${base}/api/jobs/${job.id}/photos`, { method: "POST", headers: { cookie: driver, "Content-Type": "image/jpeg" }, body: photo });
   const done = await act(job, "finish", { hourMeterEnd: (meter + hours).toFixed(1), acres, stuckMinutes: stuck, ...(stuck ? { stuckReason: "Stuck in wet soil", stuckEngineOn: engineOn } : {}) });
   if (done.status !== 200) throw new Error(`Could not finish: ${JSON.stringify(done.data)}`);
-  if (agree) await act(job, "agree");
+  if (agree) await act(job, "agree", { confirmed: true });
   job.card = Number((await one("SELECT id FROM job_card WHERE booking_id = $1", [job.id])).id);
   return job;
 };
@@ -314,7 +314,7 @@ const pay = (farmer, amount, more = {}) => send("POST", "/api/payments", { farme
   check("they are in the tractor's running cost", paise(cost) - paise(start) === 332550, [start, cost]);
   // "the farmer confirms on the screen, so the bill follows"
   check("no bill before the farmer has agreed", is(await bill(farmer, [job.card]), 409, "NOT_AGREED"));
-  await act(job, "agree");
+  await act(job, "agree", { confirmed: true });
   const taps = await Promise.all([1, 2, 3].map(() => bill(farmer, [job.card])));
   check("three taps make one bill", taps.every((r) => r.status === 200 && r.data.id === taps[0].data.id), taps.map((r) => r.data));
   const [made] = (await khata(farmer)).invoices;
@@ -404,7 +404,7 @@ const pay = (farmer, amount, more = {}) => send("POST", "/api/payments", { farme
     await q("UPDATE booking SET queue_priority = 9, queue_override_reason = 'First for this test', queue_override_by = (SELECT id FROM app_user WHERE phone = '9000000020'), queued_at = now() - interval '900 days' WHERE id = $1", [made.data.id]);
     return { farmerId, phone, bookingId: made.data.id };
   };
-  const give = (who, toolId, days = 1, as) => send("POST", "/api/tools", { bookingId: who.bookingId, toolId, days, method: "cash" }, as);
+  const give = (who, toolId, days = 1, as) => send("POST", "/api/tools", { bookingId: who.bookingId, toolId, condition: "good", days, method: "cash" }, as);
   const back = (id, body = { condition: "good" }, as) => send("POST", `/api/tool-checkouts/${id}/return`, body, as);
   const daysAgo = (id, days) => q("UPDATE tool_checkout SET checked_out_at = checked_out_at - make_interval(days => $2), due_back_at = due_back_at - make_interval(days => $2) WHERE id = $1", [id, days]);
   const pump = async () => (await stock()).store.find((t) => t.kind === "water_pump" && t.condition !== "damaged");

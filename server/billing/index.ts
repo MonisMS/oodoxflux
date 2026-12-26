@@ -6,7 +6,7 @@ import { queueMessage } from "../messages";
 import { dropBillReminder } from "../reminders";
 import { audit, type Actor } from "../scheduling/bookings";
 import { dateText, indiaDay } from "@/shared/dates";
-import { acresLookWrong, fromPaise, toPaise, toScaled } from "@/shared/money";
+import { acresLookWrong, formatMoney, fromPaise, toPaise, toScaled } from "@/shared/money";
 import type { BillJob, BillPart, CashWithOperator, FarmerKhata, Invoice, KhataFarmer, KhataList, KhataPayment, PaymentInput } from "@/shared/schemas/billing";
 
 // The bill follows from the job card: hours or acres the farmer agreed to, at the price fixed when booked.
@@ -142,7 +142,7 @@ export async function createInvoice(tx: Tx, farmerId: number, jobCardIds: number
   await dropBillReminder(tx, farmerId);
   await queueMessage(tx, {
     farmerId, template: "bill_ready", key: `bill_ready:${invoice!.id}`,
-    values: () => ({ amount: Number(total).toLocaleString("en-IN") }),
+    values: () => ({ amount: formatMoney(total).replace(/^₹/, "") }),
     details: await billDetails(tx, invoice!.id),
   });
   await audit(tx, actor, "invoice.created", "invoice", invoice!.id, { jobCardIds: wanted, total });
@@ -162,14 +162,15 @@ export async function voidInvoice(tx: Tx, id: number, reason: string, actor: Act
 /** Saves money from a farmer to their account. The same `key` is saved only once. */
 export async function recordPayment(tx: Tx, input: PaymentInput, actor: Actor): Promise<{ id: number }> {
   await lockFarmer(tx, input.farmerId);
-  const [before] = await rows<{ id: number; farmerId: number; amount: string; method: string }>(
+  const [before] = await rows<{ id: number; farmerId: number; amount: string; method: string; reference: string | null }>(
     tx,
-    sql`SELECT a.entity_id AS id, p.farmer_id AS "farmerId", p.amount::text AS amount, p.method::text AS method
+    sql`SELECT a.entity_id AS id, p.farmer_id AS "farmerId", p.amount::text AS amount, p.method::text AS method, p.reference
         FROM audit_log a JOIN payment p ON p.id = a.entity_id
         WHERE a.action = 'payment.recorded' AND a.entity = 'payment' AND a.details->>'key' = ${input.key}`,
   );
   if (before) {
-    if (Number(before.farmerId) !== input.farmerId || toPaise(before.amount) !== toPaise(input.amount) || before.method !== input.method)
+    const refMatches = (before.reference ?? "") === (input.reference ?? "");
+    if (Number(before.farmerId) !== input.farmerId || toPaise(before.amount) !== toPaise(input.amount) || before.method !== input.method || !refMatches)
       throw new AppError(409, "IDEMPOTENCY_KEY_REUSED", "That payment key was already used for a different payment.");
     return { id: before.id };
   }
@@ -223,13 +224,31 @@ export async function farmerKhata(db: Db, farmerId: number): Promise<FarmerKhata
                bill.void_reason AS "voidReason", bill.total::text,
                CASE WHEN bill.is_void THEN 0 ELSE greatest(least(${farmer.paid}::numeric - (bill.so_far - bill.total), bill.total), 0) END::text AS paid,
                (SELECT json_agg(json_build_object('id', il.id, 'description', il.description, 'quantity', trim_scale(il.quantity)::text, 'unit', il.unit,
-                  'rate', il.rate::text, 'amount', il.amount::text, 'job', CASE WHEN jc.id IS NOT NULL THEN json_build_object(
+                  'rate', il.rate::text, 'amount', il.amount::text,
+                  'lineKind', CASE
+                    WHEN il.tool_checkout_id IS NOT NULL THEN 'tool'
+                    WHEN il.job_card_id IS NOT NULL AND il.rate = 0 THEN 'stuck'
+                    WHEN il.job_card_id IS NOT NULL AND il.unit = 'item' THEN 'minimum'
+                    WHEN il.job_card_id IS NOT NULL THEN 'job'
+                    ELSE 'other'
+                  END,
+                  'job', CASE WHEN jc.id IS NOT NULL THEN json_build_object(
                     'serviceName', rs.name, 'serviceNameHi', rs.name_hi, 'fieldLabel', fi.label, 'machineCode', m.code, 'doneAt', jc.ended_at,
                     'acres', trim_scale(jc.area_covered_acres)::text, 'meterStart', jc.hour_meter_start::text, 'meterEnd', jc.hour_meter_end::text,
                     'meterHours', trim_scale(jc.hour_meter_end - jc.hour_meter_start)::text) END) ORDER BY il.id)
                 FROM invoice_line il LEFT JOIN job_card jc ON jc.id = il.job_card_id LEFT JOIN machine m ON m.id = jc.machine_id
                 LEFT JOIN booking b ON b.id = jc.booking_id LEFT JOIN rental_service rs ON rs.id = b.rental_service_id LEFT JOIN field fi ON fi.id = b.field_id
-                WHERE il.invoice_id = bill.id) AS lines
+                WHERE il.invoice_id = bill.id) AS lines,
+               coalesce((SELECT json_agg(json_build_object(
+                  'code', t.code,
+                  'held', tc.deposit_amount::text,
+                  'fromDeposit', least(tc.damage_charge, tc.deposit_amount)::text,
+                  'extra', greatest(tc.damage_charge - tc.deposit_amount, 0)::text,
+                  'refunded', coalesce(tc.deposit_refunded, 0)::text
+                ) ORDER BY tc.id)
+                FROM (SELECT DISTINCT tool_checkout_id FROM invoice_line WHERE invoice_id = bill.id AND tool_checkout_id IS NOT NULL) link
+                JOIN tool_checkout tc ON tc.id = link.tool_checkout_id
+                JOIN tool t ON t.id = tc.tool_id), '[]'::json) AS "toolDeposits"
         FROM (SELECT i.*, t.total, sum(CASE WHEN i.is_void THEN 0 ELSE t.total END) OVER (ORDER BY i.issued_on, i.id) AS so_far
               FROM invoice i CROSS JOIN LATERAL (SELECT coalesce(sum(amount), 0) AS total FROM invoice_line WHERE invoice_id = i.id) t
               WHERE i.farmer_id = ${farmerId}) bill
@@ -240,7 +259,7 @@ export async function farmerKhata(db: Db, farmerId: number): Promise<FarmerKhata
     sql`SELECT p.id, p.amount::text, p.method, p.reference, to_json(p.received_at) #>> '{}' AS "receivedAt", u.full_name AS "receivedBy"
         FROM payment p JOIN app_user u ON u.id = p.received_by WHERE p.farmer_id = ${farmerId} ORDER BY p.received_at DESC, p.id DESC`,
   );
-  return { farmer, jobs: await jobsToBill(db, farmerId), invoices: invoices.map((bill) => ({ ...bill, lines: bill.lines ?? [] })), payments };
+  return { farmer, jobs: await jobsToBill(db, farmerId), invoices: invoices.map((bill) => ({ ...bill, lines: bill.lines ?? [], toolDeposits: bill.toolDeposits ?? [] })), payments };
 }
 
 /** One bill to print. With `farmerId` it must be that farmer's own bill. A cancelled bill is never printed. */

@@ -43,6 +43,8 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       operatorPhone: string | null;
       queuePosition: number | null;
       rainMm: number;
+      cancelReason: string | null;
+      photoIds: number[];
     }>(
       db,
       sql`SELECT b.id, rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", rs.code AS "serviceCode",
@@ -58,6 +60,8 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
                  op.full_name AS "operatorName",
                  op.phone AS "operatorPhone",
                  bq.queue_position AS "queuePosition",
+                 b.cancel_reason AS "cancelReason",
+                 coalesce((SELECT array_agg(p.id::int ORDER BY p.id) FROM job_card jc JOIN job_card_photo p ON p.job_card_id = jc.id WHERE jc.booking_id = b.id), '{}'::int[]) AS "photoIds",
                  (SELECT coalesce(sum(rf.mm), 0)::float8
                   FROM rainfall rf
                   WHERE rf.village_id = v.id
@@ -76,11 +80,11 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
             ORDER BY os.starts_at ASC
             LIMIT 1
           ) op ON true
-          WHERE b.farmer_id = ${farmerId} AND b.status <> 'cancelled'
+          WHERE b.farmer_id = ${farmerId}
           ORDER BY
-            CASE b.status WHEN 'in_progress' THEN 0 WHEN 'scheduled' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,
-            CASE WHEN b.status = 'completed' THEN b.preferred_date END DESC,
-            CASE WHEN b.status <> 'completed' THEN b.preferred_date END ASC,
+            CASE b.status WHEN 'in_progress' THEN 0 WHEN 'scheduled' THEN 1 WHEN 'queued' THEN 2 WHEN 'completed' THEN 3 ELSE 4 END,
+            CASE WHEN b.status IN ('completed', 'cancelled') THEN b.preferred_date END DESC,
+            CASE WHEN b.status NOT IN ('completed', 'cancelled') THEN b.preferred_date END ASC,
             b.id DESC
           LIMIT 25`,
     ),
@@ -174,6 +178,8 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       queuePosition: row.queuePosition,
       waitingForRain,
       rainMm: waitingForRain ? Math.round(row.rainMm * 10) / 10 : null,
+      cancelReason: row.cancelReason,
+      photos: (row.photoIds ?? []).map((photoId) => ({ id: photoId, url: "" })),
     };
   });
 

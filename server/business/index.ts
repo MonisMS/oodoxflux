@@ -1,6 +1,7 @@
 import "server-only";
 import { rows, sql, type Db } from "../db";
 import { indiaDay } from "@/shared/dates";
+import { fromPaise, toPaise } from "@/shared/money";
 import type { BusinessReport, MachineMoney, Period } from "@/shared/schemas/business";
 
 // Income is what was billed, on the day the work was done. Money received is a different number: farmers often pay months later.
@@ -21,23 +22,66 @@ async function range(db: Db, period: Period): Promise<{ from: string; to: string
   return { from: season?.from ?? `${to.slice(0, 4)}-01-01`, to, season: season?.name ?? null };
 }
 
-/** Rupees added in paise, so nothing is lost to decimals. */
-const add = (amounts: string[]) => (amounts.reduce((sum, amount) => sum + Math.round(Number(amount) * 100), 0) / 100).toFixed(2);
+/** Rupees added in exact BigInt paise, so nothing is lost to floating-point math. */
+const add = (amounts: string[]) => fromPaise(amounts.reduce((sum, amount) => sum + toPaise(amount), BigInt(0)));
 
 export async function businessReport(db: Db, period: Period): Promise<BusinessReport> {
   const { from, to, season } = await range(db, period);
+  const today = indiaDay(new Date());
   const within = (at: ReturnType<typeof sql>) => sql`(${at} AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${from}::date AND ${to}::date`;
+  // D8: Separate operating costs (diesel, repairs including expense.category='repair', other) from financing (loan_emi),
+  // and compute daysWorked / idle strictly from completed job_card activity.
   const machines = await rows<MachineMoney>(
     db,
-    sql`SELECT p.code, mt.name AS type, m.status, NOT mt.has_engine AS pulled, p.income::text, p.diesel_cost::text AS diesel, p.repair_cost::text AS repairs,
-               p.other_cost::text AS other, p.profit::text AS left, greatest(p.hours_worked, p.booked_hours)::float8 AS hours, p.jobs,
-               (SELECT count(DISTINCT (ms.starts_at AT TIME ZONE 'Asia/Kolkata')::date)::int FROM machine_schedule ms
-                WHERE ms.machine_id = m.id AND ms.kind = 'job' AND NOT ms.is_cancelled AND ${within(sql`ms.starts_at`)}) AS "daysWorked"
-        FROM machine_profit_between(${from}::date, ${to}::date) p JOIN machine m ON m.id = p.machine_id JOIN machine_type mt ON mt.id = m.machine_type_id
+    sql`WITH worked AS (
+          SELECT jc.machine_id,
+                 count(DISTINCT (jc.ended_at AT TIME ZONE 'Asia/Kolkata')::date)::int AS days_worked,
+                 coalesce(sum(jc.hour_meter_end - jc.hour_meter_start), 0)::float8 AS meter_hours,
+                 count(*)::int AS jobs
+          FROM job_card jc
+          WHERE jc.ended_at IS NOT NULL AND ${within(sql`jc.ended_at`)}
+          GROUP BY jc.machine_id
+        ),
+        exp AS (
+          SELECT e.machine_id,
+                 coalesce(sum(e.amount) FILTER (WHERE e.category = 'repair'), 0)::text AS exp_repairs,
+                 coalesce(sum(e.amount) FILTER (WHERE e.category = 'loan_emi'), 0)::text AS exp_emi,
+                 coalesce(sum(e.amount) FILTER (WHERE e.category NOT IN ('repair', 'loan_emi')), 0)::text AS exp_other
+          FROM expense e
+          WHERE e.machine_id IS NOT NULL AND e.spent_on BETWEEN ${from}::date AND ${to}::date
+          GROUP BY e.machine_id
+        ),
+        maint AS (
+          SELECT me.machine_id,
+                 coalesce(sum(me.labour_cost), 0)
+                   + coalesce((SELECT sum(abs(spm.quantity) * spm.unit_cost) FROM spare_part_movement spm WHERE spm.maintenance_event_id = me.id AND spm.kind = 'used'), 0) AS cost
+          FROM maintenance_event me
+          WHERE ${within(sql`me.reported_at`)}
+          GROUP BY me.id, me.machine_id
+        ),
+        maint_sum AS (
+          SELECT machine_id, coalesce(sum(cost), 0)::text AS repair_cost FROM maint GROUP BY machine_id
+        )
+        SELECT p.code, mt.name AS type, m.status, NOT mt.has_engine AS pulled,
+               p.income::text,
+               p.diesel_cost::text AS diesel,
+               (coalesce(ms.repair_cost::numeric, 0) + coalesce(ex.exp_repairs::numeric, 0))::text AS repairs,
+               coalesce(ex.exp_emi, '0.00') AS emi,
+               coalesce(ex.exp_other, '0.00') AS other,
+               (p.income - p.diesel_cost - coalesce(ms.repair_cost::numeric, 0) - coalesce(ex.exp_repairs::numeric, 0) - coalesce(ex.exp_other::numeric, 0))::text AS left,
+               coalesce(w.days_worked, 0)::int AS "daysWorked",
+               coalesce(w.meter_hours, 0)::float8 AS hours,
+               coalesce(w.jobs, 0)::int AS jobs
+        FROM machine_profit_between(${from}::date, ${to}::date) p
+        JOIN machine m ON m.id = p.machine_id
+        JOIN machine_type mt ON mt.id = m.machine_type_id
+        LEFT JOIN worked w ON w.machine_id = m.id
+        LEFT JOIN exp ex ON ex.machine_id = m.id
+        LEFT JOIN maint_sum ms ON ms.machine_id = m.id
         WHERE m.status <> 'retired' OR p.income <> 0 OR p.profit <> 0
-        ORDER BY p.income DESC, p.booked_hours DESC, p.code`,
+        ORDER BY p.income DESC, coalesce(w.meter_hours, 0) DESC, p.code`,
   );
-  const [money] = await rows<{ tools: string; other: string; received: string; pay: string; shared: string }>(
+  const [money] = await rows<{ tools: string; other: string; received: string; pay: string; shared: string; emiOverdueCount: number; emiOverdueAmount: string }>(
     db,
     sql`SELECT (SELECT coalesce(sum(il.amount), 0) FROM invoice_line il JOIN invoice i ON i.id = il.invoice_id AND NOT i.is_void
                 JOIN tool_checkout tc ON tc.id = il.tool_checkout_id WHERE ${within(sql`tc.returned_at`)})::text AS tools,
@@ -45,7 +89,13 @@ export async function businessReport(db: Db, period: Period): Promise<BusinessRe
                 WHERE il.tool_checkout_id IS NULL AND il.job_card_id IS NULL AND i.issued_on BETWEEN ${from}::date AND ${to}::date)::text AS other,
                (SELECT coalesce(sum(amount), 0) FROM payment WHERE ${within(sql`received_at`)})::text AS received,
                (SELECT coalesce(sum(amount), 0) FROM operator_payout WHERE ${within(sql`paid_at`)})::text AS pay,
-               (SELECT coalesce(sum(amount), 0) FROM expense WHERE machine_id IS NULL AND spent_on BETWEEN ${from}::date AND ${to}::date)::text AS shared`,
+               (SELECT coalesce(sum(amount), 0) FROM expense WHERE machine_id IS NULL AND category <> 'loan_emi' AND spent_on BETWEEN ${from}::date AND ${to}::date)::text AS shared,
+               (SELECT count(*)::int FROM machine_loan l
+                  CROSS JOIN LATERAL generate_series(l.first_tracked_due_on::timestamp, least(l.ends_on, ${today}::date - 1)::timestamp, interval '1 month') gs
+                  WHERE NOT EXISTS (SELECT 1 FROM expense e WHERE e.machine_loan_id = l.id AND e.category = 'loan_emi' AND e.emi_due_on = gs::date)) AS "emiOverdueCount",
+               (SELECT coalesce(sum(l.emi_amount), 0)::text FROM machine_loan l
+                  CROSS JOIN LATERAL generate_series(l.first_tracked_due_on::timestamp, least(l.ends_on, ${today}::date - 1)::timestamp, interval '1 month') gs
+                  WHERE NOT EXISTS (SELECT 1 FROM expense e WHERE e.machine_loan_id = l.id AND e.category = 'loan_emi' AND e.emi_due_on = gs::date)) AS "emiOverdueAmount"`,
   );
   const villages = await rows<BusinessReport["owed"]["villages"][number]>(
     db,
@@ -54,6 +104,7 @@ export async function businessReport(db: Db, period: Period): Promise<BusinessRe
   );
   const machineIncome = add(machines.map((machine) => machine.income));
   const machineCost = add(machines.flatMap((machine) => [machine.diesel, machine.repairs, machine.other]));
+  const emiCost = add(machines.map((machine) => machine.emi));
   const income = add([machineIncome, money!.tools, money!.other]);
   const cost = add([machineCost, money!.pay, money!.shared]);
   return {
@@ -61,7 +112,10 @@ export async function businessReport(db: Db, period: Period): Promise<BusinessRe
     days: Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1,
     income, machineIncome, toolIncome: money!.tools, otherIncome: money!.other,
     cost, machineCost, operatorPay: money!.pay, otherCost: money!.shared,
-    left: add([income, `-${cost}`]), received: money!.received,
+    emiCost,
+    emiOverdueCount: money!.emiOverdueCount,
+    emiOverdueAmount: money!.emiOverdueAmount,
+    left: fromPaise(toPaise(income) - toPaise(cost)), received: money!.received,
     machines,
     owed: { total: add(villages.map((village) => village.amount)), farmers: villages.reduce((sum, village) => sum + village.farmers, 0), villages },
   };

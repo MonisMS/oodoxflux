@@ -1,7 +1,9 @@
 "use client";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ArrowUpRight, CalendarDays, ListOrdered, Sprout, Plus } from "lucide-react";
 import Link from "next/link";
+import { call } from "@/lib/api-client";
 import { dateText } from "@/shared/dates";
 import type { OfficeToday } from "@/shared/schemas/office";
 import type { VillageRainSummary } from "@/shared/schemas/rain";
@@ -9,21 +11,29 @@ import { ui } from "@/lib/ui";
 import { TodayList } from "./TodayList";
 import { VillageMap } from "./VillageMap";
 
+const REFRESH = 30_000;
+
 export function Overview({
   villages,
   today,
-  counts,
   todo,
 }: {
   villages: VillageRainSummary[];
   today: string;
-  counts: { jobs: number; waiting: number };
   todo: OfficeToday;
 }) {
   const { t, i18n } = useTranslation();
+  const live = useQuery({
+    queryKey: ["office", "today"],
+    queryFn: () => call<OfficeToday>("/api/office/today"),
+    initialData: todo,
+    refetchInterval: REFRESH,
+  });
+  const data = live.data;
+  const totalJobs = data.jobs.booked + data.jobs.working + data.jobs.done;
   const metrics = [
-    { icon: CalendarDays, label: "jobs", value: counts.jobs, path: "board" },
-    { icon: ListOrdered, label: "waiting", value: counts.waiting, path: "board?view=queue" },
+    { icon: CalendarDays, label: "jobs", value: totalJobs, path: "board" },
+    { icon: ListOrdered, label: "waiting", value: data.waiting.count, path: "board?view=queue" },
     {
       icon: Sprout,
       label: "ready",
@@ -55,7 +65,7 @@ export function Overview({
           </Link>
         ))}
       </div>
-      <TodayList first={todo} />
+      <TodayList first={data} />
       <VillageMap villages={villages} />
     </div>
   );

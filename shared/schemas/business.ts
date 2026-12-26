@@ -10,7 +10,7 @@ export type MachineMoney = {
   code: string; type: string; status: "available" | "under_repair" | "retired";
   /** A rotavator or drill works behind a tractor, and its income is counted there, once. */
   pulled: boolean;
-  income: string; diesel: string; repairs: string; other: string; left: string;
+  income: string; diesel: string; repairs: string; emi: string; other: string; left: string;
   daysWorked: number; hours: number; jobs: number;
 };
 /** Nothing here names a farmer: the same numbers are shown on a shared link. */
@@ -18,6 +18,10 @@ export type BusinessReport = {
   period: Period; from: string; to: string; days: number; season: string | null;
   income: string; machineIncome: string; toolIncome: string; otherIncome: string;
   cost: string; machineCost: string; operatorPay: string; otherCost: string;
+  /** Financing (loan EMIs) reported separately from operating cost. */
+  emiCost: string;
+  emiOverdueCount: number;
+  emiOverdueAmount: string;
   left: string; received: string;
   machines: MachineMoney[];
   owed: { total: string; farmers: number; villages: { name: string; nameHi: string | null; farmers: number; amount: string }[] };

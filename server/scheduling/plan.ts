@@ -110,20 +110,26 @@ const NEAR = 30;
 const WORTH = 15;
 
 /** Times when a machine this farmer needs has just finished close by, in the three days from the day asked for. */
-export async function machinesNearby(db: Db, input: { serviceId: number; villageId: number; day: string; hours: number }): Promise<Nearby[]> {
+export async function machinesNearby(db: Db, input: { serviceId: number; villageId: number; day: string; hours: number; crop?: string }): Promise<Nearby[]> {
   const from = new Date(Math.max(fromIndia(input.day, 0).getTime(), Date.now()));
   const until = new Date(from.getTime() + 3 * DAY);
+  const [svcMeta] = await rows<{ code: string }>(db, sql`SELECT code FROM rental_service WHERE id = ${input.serviceId}`);
+  if (svcMeta?.code === "seed_drill" && input.crop === "soybean") {
+    const mm = await rainTotal(db, input.villageId, indiaDay(new Date()));
+    if (mm < SOWING_RAIN_MM) return [];
+  }
   const [search, service, place] = await Promise.all([loadSearch(db, from, until), loadServiceNeeds(db, input.serviceId), villagePlace(db, input.villageId)]);
   const types = sql.join([...service.machines.map((need) => sql`${need.typeId}`), sql`-1`], sql`, `);
   const jobs = await rows<{ machine_ids: number[]; code: string; ends_at: string; operator_id: number | null; name: string; name_hi: string | null; latitude: number; longitude: number }>(
     db,
-    sql`SELECT array_agg(m.id ORDER BY m.id) AS machine_ids, string_agg(m.code, ' + ' ORDER BY mt.has_engine DESC, m.code) AS code, max(ms.ends_at) AS ends_at,
+    sql`SELECT array_agg(m.id ORDER BY m.id) FILTER (WHERE m.machine_type_id IN (${types})) AS machine_ids,
+               string_agg(m.code, ' + ' ORDER BY mt.has_engine DESC, m.code) AS code, max(ms.ends_at) AS ends_at,
                (SELECT os.operator_id FROM operator_schedule os WHERE os.booking_id = b.id AND NOT os.is_cancelled LIMIT 1) AS operator_id,
                v.name, v.name_hi, v.latitude::float8 AS latitude, v.longitude::float8 AS longitude
         FROM machine_schedule ms JOIN machine m ON m.id = ms.machine_id JOIN machine_type mt ON mt.id = m.machine_type_id
         JOIN booking b ON b.id = ms.booking_id JOIN farmer f ON f.id = b.farmer_id LEFT JOIN field fi ON fi.id = b.field_id
         JOIN village v ON v.id = coalesce(fi.village_id, f.village_id)
-        WHERE ms.kind = 'job' AND NOT ms.is_cancelled AND b.status IN ('scheduled', 'in_progress') AND m.machine_type_id IN (${types})
+        WHERE ms.kind = 'job' AND NOT ms.is_cancelled AND b.status IN ('scheduled', 'in_progress') AND m.status = 'available' AND m.machine_type_id IN (${types})
           AND ms.ends_at > ${from.toISOString()}::timestamptz AND ms.ends_at < ${until.toISOString()}::timestamptz
         GROUP BY b.id, v.id ORDER BY max(ms.ends_at)`,
   );

@@ -19,6 +19,8 @@ export interface PortalBooking {
   queuePosition: number | null;
   waitingForRain: boolean;
   rainMm: number | null;
+  cancelReason?: string | null;
+  photos?: { id: number; url: string }[];
 }
 
 export interface PortalInvoiceLine {

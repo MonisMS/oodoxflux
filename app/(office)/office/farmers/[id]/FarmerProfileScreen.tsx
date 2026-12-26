@@ -133,9 +133,10 @@ export function FarmerProfileScreen({
             <label className="block text-sm font-medium">
               <span className="mb-1 block">{t("auth.phone")}</span>
               <input
+                type="tel"
+                inputMode="numeric"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                maxLength={10}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(-10))}
                 aria-invalid={Boolean(fields.phone)}
                 className={ui.input}
               />

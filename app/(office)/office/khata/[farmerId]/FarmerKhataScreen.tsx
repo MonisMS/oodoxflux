@@ -8,7 +8,7 @@ import { PayByUpi } from "@/components/PayByUpi";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
-import { rupees } from "@/shared/money";
+import { fromPaise, rupees, toPaise } from "@/shared/money";
 import { PAYMENT_METHODS, paymentSchema, voidSchema, type BillJob, type FarmerKhata, type Invoice, type PaymentMethod } from "@/shared/schemas/billing";
 import type { UpiAccount } from "@/shared/upi";
 import { Day, Problem, useErrorText, useKhataAction } from "../parts";
@@ -34,7 +34,7 @@ export function FarmerKhataScreen({ farmerId, today, upi }: { farmerId: number; 
             </p>
             <dl className="balance-summary mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
               {[[t("khata.billed"), rupees(data.farmer.billed)], [t("khata.paid"), rupees(data.farmer.paid)],
-                Number(data.farmer.due) < 0 ? [t("khata.advanceLabel"), rupees(-Number(data.farmer.due))] : [t("khata.due"), rupees(data.farmer.due)]].map(([label, value]) => (
+                toPaise(data.farmer.due) < BigInt(0) ? [t("khata.advanceLabel"), rupees(fromPaise(-toPaise(data.farmer.due)))] : [t("khata.due"), rupees(data.farmer.due)]].map(([label, value]) => (
                 <div key={label} className="rounded-xl border border-line p-3">
                   <dt className="text-sm text-muted">{label}</dt>
                   <dd className="text-xl font-bold">{value}</dd>
@@ -73,7 +73,7 @@ function JobsToBill({ farmerId, jobs }: { farmerId: number; jobs: BillJob[] }) {
   const hindi = i18n.language === "hi";
   const keyOf = (job: BillJob) => job.parts[0]!.bookingId;
   const chosen = jobs.filter((job) => job.ready && !left.includes(keyOf(job)));
-  const total = chosen.reduce((sum, job) => sum + Math.round(Number(job.total) * 100), 0) / 100;
+  const total = fromPaise(chosen.reduce((sum, job) => sum + toPaise(job.total), BigInt(0)));
   const make = () =>
     run(() => call("/api/invoices", { body: { farmerId, jobCardIds: chosen.flatMap((job) => job.parts.filter((part) => part.invoiceId === null).map((part) => part.jobCardId)) } }));
   return (
@@ -201,8 +201,9 @@ function Bill({ bill, today, open }: { bill: Invoice; today: string; open: boole
   const { t, i18n } = useTranslation();
   const hindi = i18n.language === "hi";
   const isVoid = bill.voidReason !== null;
-  const left = Number(bill.total) - Number(bill.paid);
-  const state = isVoid ? "void" : left <= 0 ? "paid" : bill.dueOn < today ? "late" : Number(bill.paid) > 0 ? "part" : "unpaid";
+  const paidPaise = toPaise(bill.paid);
+  const leftPaise = toPaise(bill.total) - paidPaise;
+  const state = isVoid ? "void" : leftPaise <= BigInt(0) ? "paid" : bill.dueOn < today ? "late" : paidPaise > BigInt(0) ? "part" : "unpaid";
   const look = { void: "bg-canvas text-muted", paid: "bg-brand-100 text-brand-800", late: "bg-danger-50 text-danger", part: "bg-gold-50 text-gold-700", unpaid: "bg-gold-50 text-gold-700" }[state];
   return (
     <details className="rounded-xl border border-line" open={open}>
@@ -220,9 +221,11 @@ function Bill({ bill, today, open }: { bill: Invoice; today: string; open: boole
                     <span className="font-semibold">{(hindi && line.job.serviceNameHi) || line.job.serviceName}</span>
                     {line.job.fieldLabel && `, ${line.job.fieldLabel}`}, {line.job.machineCode}, <Day day={line.job.doneAt} />
                     <span className="block text-sm text-muted">
-                      {Number(line.rate) === 0
+                      {line.lineKind === "stuck"
                         ? t("khata.bill.stuck")
-                        : `${t("khata.work", { acres: line.job.acres ?? 0, hours: line.job.meterHours })} (${line.job.meterStart} → ${line.job.meterEnd})`}
+                        : line.lineKind === "minimum"
+                          ? t("khata.bill.minimum")
+                          : `${t("khata.work", { acres: line.job.acres ?? 0, hours: line.job.meterHours })} (${line.job.meterStart} → ${line.job.meterEnd})`}
                     </span>
                   </>
                 ) : (
@@ -240,7 +243,7 @@ function Bill({ bill, today, open }: { bill: Invoice; today: string; open: boole
         ) : (
           <>
             <p className="text-sm">
-              {t("khata.bill.dueOn")} <Day day={bill.dueOn} />. {left > 0 ? t("khata.bill.left", { paid: rupees(bill.paid), left: rupees(left) }) : t("khata.bill.settled")}
+              {t("khata.bill.dueOn")} <Day day={bill.dueOn} />. {leftPaise > BigInt(0) ? t("khata.bill.left", { paid: rupees(bill.paid), left: rupees(fromPaise(leftPaise)) }) : t("khata.bill.settled")}
             </p>
             <div className="flex flex-wrap items-start gap-2">
               <Link href={`/bill/${bill.id}`} className={ui.secondary}><Printer aria-hidden className="size-4" /> {t("bill.print")}</Link>

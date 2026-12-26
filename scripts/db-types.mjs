@@ -9,6 +9,12 @@ const pulled = readFileSync(`${out}/schema.ts`, "utf8");
 // Tables that point at each other break TypeScript. The database still enforces every link.
 const links = /\n\t*foreignKey\(\{[\s\S]*?\}\)(?:\.\w+\([^)]*\))*,/g;
 const header = "// Written by `npm run db:types`. Do not edit. The master copy is db/migrations.\n/* eslint-disable @typescript-eslint/no-unused-vars */\n";
-writeFileSync("server/db/schema.ts", header + pulled.replace(links, "").replace(/\bforeignKey, /, ""));
+const cleaned = pulled
+  .replace(links, "")
+  .replace(/\bforeignKey, /, "")
+  // Repair two known drizzle-kit pull truncations so server/db/schema.ts remains valid TypeScript.
+  .replace(/regexp_replace\(reference, '\\s'::text, ''::text, 'g'::text\\`/, "regexp_replace(reference, '\\\\s'::text, ''::text, 'g'::text))\\`")
+  .replace(/check\("app_settings_id_check", sql\`CHECK \(id\)\`\)/, 'check("app_settings_id_check", sql`id`)');
+writeFileSync("server/db/schema.ts", header + cleaned);
 rmSync(out, { recursive: true, force: true });
 console.log("Wrote server/db/schema.ts");

@@ -128,7 +128,7 @@ FROM (VALUES
 ) AS v(district, name, name_hi, latitude, longitude)
 JOIN district d ON d.name = v.district;
 
--- ---------- People: owner, staff, partner and operators ----------
+-- ---------- People: owner, staff, and operators ----------
 -- Operators 30-37 drive TR-01 to TR-08; 38 and 39 drive CH-01 and CH-02.
 INSERT INTO app_user (full_name, phone, role, password_hash, hourly_wage, is_active, created_at)
 SELECT u.full_name, u.phone, u.role::user_role,
@@ -138,7 +138,6 @@ FROM (VALUES
     ('Dharmendra Patidar', '9000000020', 'owner',    NULL, true),
     ('Sunita Verma',       '9000000021', 'staff',    NULL, true),
     ('Rakesh Malviya',     '9000000022', 'staff',    NULL, true),
-    ('Mahesh Patidar',     '9000000023', 'partner',  NULL, true),
     ('Anil Joshi',         '9000000024', 'staff',    NULL, false),   -- left in September
     ('Bhagirath Yadav',    '9000000030', 'operator', 150,  true),
     ('Lakhan Chouhan',     '9000000031', 'operator', 150,  true),
@@ -151,16 +150,6 @@ FROM (VALUES
     ('Prem Singh Thakur',  '9000000038', 'operator', 180,  true),
     ('Harish Mukati',      '9000000039', 'operator', 180,  true)
 ) AS u(full_name, phone, role, wage, active);
-
--- The partner Mahesh lends his tractor through us; it waits for the office to approve it (migration 0010).
-INSERT INTO partner (user_id, village_id, upi_id)
-SELECT pg_temp.demo_user('9000000023'), v.id, 'mahesh.patidar@upi' FROM village v WHERE v.name = 'Rau';
-
-INSERT INTO partner_equipment (partner_id, machine_type_id, make_model, quantity, purchase_year, registration_no,
-                               condition, engine_hours, last_service_on, last_service_engine_hours, notes)
-SELECT pg_temp.demo_user('9000000023'), mt.id, 'Mahindra 575 DI', 1, 2021, 'MP09 AB 4521',
-       'good', 2150.0, pg_temp.demo_today() - 20, 2010.0, 'Comes with a trolley hitch'
-FROM machine_type mt WHERE mt.code = 'tractor';
 
 -- ---------- Farmers ----------
 -- The demo script's farmers first, by name and field.
@@ -752,10 +741,10 @@ FROM paid p
 WHERE p.amount > 0
 ORDER BY p.paid_on, p.farmer_id;
 
--- Operators are paid monthly by meter hours; the first half of December is not paid yet.
+-- D1: Operators are paid monthly by clock hours; the first half of December is not paid yet.
 INSERT INTO operator_payout (operator_id, period_start, period_end, hours, amount, paid_at)
-SELECT oh.operator_id, p.period_start, p.period_end, sum(oh.meter_hours),
-       round(sum(oh.meter_hours) * u.hourly_wage, 2), p.paid_at
+SELECT oh.operator_id, p.period_start, p.period_end, round(sum(oh.clock_hours), 1),
+       round(round(sum(oh.clock_hours), 1) * u.hourly_wage, 2), p.paid_at
 FROM operator_hours oh
 JOIN app_user u ON u.id = oh.operator_id
 JOIN (VALUES
@@ -768,38 +757,39 @@ GROUP BY oh.operator_id, u.hourly_wage, p.period_start, p.period_end, p.paid_at
 ORDER BY p.period_start, oh.operator_id;
 
 -- ASSUMPTION: loans, EMIs, insurance, salaries and subsidies, for the owner's numbers.
-INSERT INTO machine_loan (machine_id, lender, principal, emi_amount, emi_day, starts_on, ends_on)
-SELECT m.id, x.lender, x.principal, x.emi, x.emi_day, x.starts_on, x.ends_on
+INSERT INTO machine_loan (machine_id, lender, principal, emi_amount, emi_day, starts_on, ends_on, first_tracked_due_on)
+SELECT m.id, x.lender, x.principal, x.emi, x.emi_day, x.starts_on, x.ends_on, x.first_tracked_due_on
 FROM (VALUES
-    ('CH-01', 'Cooperative bank, Indore', 1800000.00, 38500.00, 5,  DATE '2024-10-05', DATE '2029-09-05'),
-    ('TR-01', 'Regional rural bank, Rau', 600000.00,  13200.00, 10, DATE '2022-04-10', DATE '2027-03-10')
-) AS x(machine_code, lender, principal, emi, emi_day, starts_on, ends_on)
+    ('CH-01', 'Cooperative bank, Indore', 1800000.00, 38500.00, 5,  DATE '2024-10-05', DATE '2029-09-05', DATE '2026-07-05'),
+    ('TR-01', 'Regional rural bank, Rau', 600000.00,  13200.00, 10, DATE '2022-04-10', DATE '2027-03-10', DATE '2026-07-10')
+) AS x(machine_code, lender, principal, emi, emi_day, starts_on, ends_on, first_tracked_due_on)
 JOIN machine m ON m.code = x.machine_code;
 
-INSERT INTO expense (machine_id, machine_loan_id, category, amount, spent_on, note, recorded_by)
+INSERT INTO expense (machine_id, machine_loan_id, category, amount, spent_on, emi_due_on, note, recorded_by)
 SELECT l.machine_id, l.id, 'loan_emi'::expense_category, l.emi_amount, make_date(2026, month, l.emi_day),
+       make_date(2026, month, l.emi_day),
        format('EMI for %s', to_char(make_date(2026, month, 1), 'Mon YYYY')), pg_temp.demo_user('9000000020')
 FROM machine_loan l CROSS JOIN generate_series(7, 12) AS month
 WHERE make_date(2026, month, l.emi_day) <= pg_temp.demo_today()
 UNION ALL
-SELECT m.id, NULL, 'insurance', 38000.00, DATE '2026-07-15', 'Yearly machine insurance', pg_temp.demo_user('9000000020')
+SELECT m.id, NULL, 'insurance', 38000.00, DATE '2026-07-15', NULL, 'Yearly machine insurance', pg_temp.demo_user('9000000020')
 FROM machine m WHERE m.code IN ('CH-01', 'CH-02')
 UNION ALL
 SELECT NULL, NULL, 'salary', 12000.00, make_date(2026, month, 1) + interval '1 month' - interval '1 day',
-       format('Office salary, %s', to_char(make_date(2026, month, 1), 'Mon YYYY')), pg_temp.demo_user('9000000020')
+       NULL, format('Office salary, %s', to_char(make_date(2026, month, 1), 'Mon YYYY')), pg_temp.demo_user('9000000020')
 FROM generate_series(7, 11) AS month
 UNION ALL
-SELECT m.id, NULL, 'repair', 450.00, DATE '2026-11-21', 'Tyre puncture on the road to Betma', pg_temp.demo_user('9000000022')
+SELECT m.id, NULL, 'repair', 450.00, DATE '2026-11-21', NULL, 'Tyre puncture on the road to Betma', pg_temp.demo_user('9000000022')
 FROM machine m WHERE m.code = 'TR-03'
 UNION ALL
-SELECT NULL, NULL, 'other', 6800.00, DATE '2026-06-05', 'Tarpaulin covers for the yard', pg_temp.demo_user('9000000021');
+SELECT NULL, NULL, 'other', 6800.00, DATE '2026-06-05', NULL, 'Tarpaulin covers for the yard', pg_temp.demo_user('9000000021');
 
 INSERT INTO subsidy_claim (machine_id, scheme_name, subsidy_percent, eligible_cost, status, submitted_on,
                            approved_on, received_amount, received_on)
 SELECT m.id, x.scheme, x.percent, x.cost, x.status::subsidy_status, x.submitted_on, x.approved_on, x.received,
        x.received_on
 FROM (VALUES
-    ('CH-02', 'Farm machinery bank subsidy',      40.00, 2800000.00, 'received',  DATE '2024-10-01', DATE '2025-01-20', 1120000.00, DATE '2025-03-15'),
+    ('CH-02', 'Farm machinery bank subsidy',      40.00, 2800000.00, 'approved',  DATE '2024-10-01', DATE '2025-01-20', NULL,       NULL),
     ('SR-01', 'Crop residue management scheme',   50.00,  340000.00, 'approved',  DATE '2025-10-10', DATE '2026-02-12', NULL,       NULL),
     ('SR-02', 'Crop residue management scheme',   50.00,  340000.00, 'submitted', DATE '2026-09-20', NULL,              NULL,       NULL),
     ('TR-08', 'State tractor subsidy',            25.00,  780000.00, 'rejected',  DATE '2026-06-15', NULL,              NULL,       NULL),
@@ -826,7 +816,7 @@ INSERT INTO maintenance_event (machine_id, kind, reported_at, reported_by, engin
                                mechanic_contact, resolved_at, labour_cost)
 SELECT ms.machine_id, 'scheduled_service', ms.starts_at + interval '15 minutes', pg_temp.demo_user('9000000022'),
        m.last_service_engine_hours, '250-hour service: oil, filters, greasing',
-       'Iqbal Khan, workshop mechanic, 7000009500', ms.ends_at - interval '30 minutes',
+       'Iqbal Mistri, workshop mechanic, 9000000050', ms.ends_at - interval '30 minutes',
        CASE WHEN m.code LIKE 'CH-%' THEN 3500 ELSE 1500 END
 FROM machine_schedule ms
 JOIN machine m ON m.id = ms.machine_id
@@ -846,7 +836,7 @@ INSERT INTO maintenance_event (machine_id, kind, reported_at, reported_by, engin
 SELECT b.machine_id, 'breakdown', b.starts_at, pg_temp.demo_user('9000000033'),
        coalesce((SELECT max(jc.hour_meter_end) FROM job_card jc
                  WHERE jc.machine_id = b.machine_id AND jc.ended_at <= b.starts_at), 1000),
-       'Hydraulic hose burst while lifting the rotavator', 'Iqbal Khan, workshop mechanic, 7000009500',
+       'Hydraulic hose burst while lifting the rotavator', 'Iqbal Mistri, workshop mechanic, 9000000050',
        b.ends_at, 800
 FROM block b;
 
@@ -856,7 +846,7 @@ INSERT INTO maintenance_event (machine_id, kind, reported_at, reported_by, engin
 SELECT m.id, 'repair', pg_temp.demo_at(DATE '2026-10-09', TIME '15:00'), pg_temp.demo_user('9000000039'),
        coalesce((SELECT max(jc.hour_meter_end) FROM job_card jc
                  WHERE jc.machine_id = m.id AND jc.ended_at <= pg_temp.demo_at(DATE '2026-10-09', TIME '15:00')), 875),
-       'Thresher drum belt worn; replaced both belts', 'Iqbal Khan, workshop mechanic, 7000009500',
+       'Thresher drum belt worn; replaced both belts', 'Iqbal Mistri, workshop mechanic, 9000000050',
        pg_temp.demo_at(DATE '2026-10-09', TIME '18:30'), 1200
 FROM machine m WHERE m.code = 'CH-02';
 
@@ -871,7 +861,7 @@ FROM machine WHERE code = 'SD-05';
 INSERT INTO maintenance_event (machine_id, kind, reported_at, reported_by, engine_hours, description,
                                mechanic_contact, labour_cost)
 SELECT id, 'repair', pg_temp.demo_at(pg_temp.demo_today() - 1, TIME '10:00'), pg_temp.demo_user('9000000021'),
-       0, 'Seed tubes blocked and one coulter bent', 'Iqbal Khan, workshop mechanic, 7000009500', 0
+       0, 'Seed tubes blocked and one coulter bent', 'Iqbal Mistri, workshop mechanic, 9000000050', 0
 FROM machine WHERE code = 'SD-05';
 
 -- ASSUMPTION: part numbers, prices and reorder levels.
@@ -978,6 +968,11 @@ FROM (
            pg_temp.demo_at(pg_temp.demo_today() - 2, TIME '09:00'),
            pg_temp.demo_at(pg_temp.demo_today() + 1, TIME '18:00')
     FROM generate_series(1, 3) AS i
+    UNION ALL
+    -- PMP-04: water pump kept for a week, not answering (Whitefly scene)
+    SELECT 'PMP-04', '7000000690',
+           pg_temp.demo_at(pg_temp.demo_today() - 10, TIME '09:00'),
+           pg_temp.demo_at(pg_temp.demo_today() - 6, TIME '00:00') - interval '1 minute'
 ) AS x
 JOIN tool t ON t.code = x.code
 JOIN farmer f ON f.phone = x.farmer_phone;

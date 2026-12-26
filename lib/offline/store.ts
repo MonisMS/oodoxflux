@@ -180,17 +180,7 @@ type Answer = Job | FieldCash[] | StopJobResult;
 
 async function deliver(entry: Omit<Entry, "seq">, late: boolean): Promise<Answer> {
   const { jobId, action } = entry;
-  let path = `/api/jobs/${jobId}/${action}`;
-  if (action === "breakdown") {
-    // This address uses the job card's id, which exists once the start has arrived.
-    const job = await call<Job>(`/api/jobs/${jobId}`, { timeout: QUICK }).catch((error) => {
-      // A job stopped with no work done is cancelled, so its card is only in the phone's copy.
-      if (error instanceof ApiError && error.status === 404) return kept.get<Copy<Job>>(`job:${jobId}`).then((copy) => copy?.value);
-      throw error;
-    });
-    if (!job?.cardId) throw new ApiError(409, "JOB_NOT_STARTED", "Start the job first.");
-    path = `/api/jobs/${job.cardId}/breakdown`;
-  }
+  const path = `/api/jobs/${jobId}/${action}`;
   const answer = await call<Answer>(path, {
     method: "POST",
     body: entry.photo ?? entry.body,
@@ -273,15 +263,19 @@ export async function flush(): Promise<void> {
   try {
     const work = async () => {
       await reload();
-      for (let entry = state.entries[0]; entry && !entry.refused; entry = state.entries[0]) {
+      const blockedJobs = new Set<number>(state.entries.filter((entry) => entry.refused).map((entry) => entry.jobId));
+      while (true) {
+        const entry = state.entries.find((item) => !item.refused && !blockedJobs.has(item.jobId));
+        if (!entry) return;
         set({ sending: true });
         try {
           await remember(entry, await deliver(entry, true));
         } catch (error) {
           if (!(error instanceof ApiError)) throw error;
           if (canWait(error) || error.status >= 500 || error.status === 429 || error.code === "TRY_AGAIN") return;
+          blockedJobs.add(entry.jobId);
           await change({ ...entry, refused: { code: error.code, message: error.message, fields: error.fields } });
-          return;
+          continue;
         }
         await drop([entry]);
         sent += 1;

@@ -22,11 +22,12 @@ const UNITS: Record<string, { hi: string; en: string }> = {
 export async function bookingDetails(tx: Tx, bookingId: number, skip: ("field" | "operator")[] = []): Promise<Lines> {
   const [row] = await rows<{
     field: string | null; acres: string | null; operator: string | null; phone: string | null;
-    rate: string; unit: string; cost: string; rest: boolean;
+    rate: string; unit: string; cost: string; rest: boolean; toolKind: string | null; deposit: string;
   }>(
     tx,
     sql`SELECT fi.label AS field, trim_scale(fi.area_acres)::text AS acres, u.full_name AS operator, u.phone, b.quoted_rate::text AS rate, rs.billing_unit AS unit,
-               greatest(round(b.quoted_rate * b.estimated_quantity, 2), b.minimum_charge)::text AS cost, b.continues_booking_id IS NOT NULL AS rest
+               greatest(round(b.quoted_rate * b.estimated_quantity, 2), b.minimum_charge)::text AS cost, b.continues_booking_id IS NOT NULL AS rest,
+               b.tool_kind::text AS "toolKind", rs.deposit_amount::text AS deposit
         FROM booking b JOIN rental_service rs ON rs.id = b.rental_service_id
         LEFT JOIN field fi ON fi.id = b.field_id
         LEFT JOIN operator_schedule os ON os.booking_id = b.id AND NOT os.is_cancelled
@@ -38,10 +39,17 @@ export async function bookingDetails(tx: Tx, bookingId: number, skip: ("field" |
     const hi = language === "hi";
     const unit = UNITS[row.unit]?.[language] ?? row.unit;
     const rate = hi ? `${money(row.rate)} प्रति ${unit}` : `${money(row.rate)} per ${unit}`;
+    const toolLabel = row.toolKind === "water_pump"
+      ? (hi ? "वॉटर पंप" : "Water pump")
+      : row.toolKind === "battery_sprayer"
+        ? (hi ? "बैटरी स्प्रेयर" : "Battery sprayer")
+        : null;
     return [
+      toolLabel && (hi ? `औज़ार: ${toolLabel}` : `Tool: ${toolLabel}`),
       !skip.includes("field") && row.field && (hi ? `खेत: ${row.field} (${row.acres} एकड़)` : `Field: ${row.field} (${row.acres} acres)`),
       !skip.includes("operator") && row.operator && (hi ? `ऑपरेटर: ${row.operator}, ${row.phone}` : `Operator: ${row.operator}, ${row.phone}`),
       hi ? `रेट: ${rate}` : `Rate: ${rate}`,
+      row.toolKind && Number(row.deposit) > 0 && (hi ? `जमा राशि (वापसी योग्य): ${money(row.deposit)}` : `Refundable deposit: ${money(row.deposit)}`),
       // The rest of a field is billed together with its first part, so its own total would mislead.
       !row.rest && (hi ? `अंदाज़न खर्च: ${money(row.cost)}। असली बिल ${row.unit === "day" ? "दिनों" : "काम"} के हिसाब से बनेगा।` : `Likely cost: ${money(row.cost)}. The bill depends on ${row.unit === "day" ? "the days you keep it" : "the work done"}.`),
       `${hi ? "बुकिंग नंबर" : "Booking number"}: DHR-${String(bookingId).padStart(4, "0")}`,

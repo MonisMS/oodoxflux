@@ -24,7 +24,7 @@ const running = async ({ tractor = "TR-05", operator = free, acres = 10, hours =
   );
   return { ...farmer, id, day, card: card.id, meter: card.meter, engine, machines: booked.data.placed.machines.map((m) => m.machineId) };
 };
-const stop = (job, more = {}, as) => send("POST", `/api/jobs/${job.card}/breakdown`, { machineId: job.engine, meterEnd: job.meter + 1, acresDone: 4, note: "Belt broke", ...more }, as);
+const stop = (job, more = {}, as) => send("POST", `/api/jobs/${job.id}/breakdown`, { machineId: job.engine, meterEnd: job.meter + 1, acresDone: 4, note: "Belt broke", ...more }, as);
 const booking = (id) => one("SELECT *, estimated_quantity::float8 AS quantity FROM booking WHERE id = $1", [id]);
 const repair = (id) => send("POST", `/api/machines/${id}/repaired`, {});
 const bill = async (id) => {

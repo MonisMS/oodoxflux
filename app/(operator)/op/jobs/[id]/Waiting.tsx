@@ -61,7 +61,7 @@ function Refused({ entry }: { entry: Entry }) {
   }
   const errorOf = (name: string) => {
     const key = errors[name] ?? fields[name];
-    return key && t(key.startsWith("jobs.") || key.startsWith("stop.") ? key : `stop.err.${name}`, key);
+    return key && t(key.startsWith("jobs.") || key.startsWith("stop.") || key.startsWith("khata.") ? key : `stop.err.${name}`, key);
   };
   return (
     <Panel title={`${t(`offline.step.${entry.action}`)} · ${hours(entry.doneAt)}`}>

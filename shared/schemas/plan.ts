@@ -32,4 +32,10 @@ export type Nearby = {
   villageName: string; villageNameHi: string | null;
   travelMinutes: number; fromDepotMinutes: number;
 };
-export const nearbySchema = z.object({ serviceId: idSchema, villageId: idSchema, day: z.iso.date(), hours: z.coerce.number().min(0.5).max(12) });
+export const nearbySchema = z.object({
+  serviceId: idSchema,
+  villageId: idSchema,
+  day: z.iso.date(),
+  hours: z.coerce.number().min(0.5).max(12),
+  crop: z.enum(["soybean", "wheat", "other"]).optional(),
+});

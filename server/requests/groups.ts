@@ -2,7 +2,7 @@ import "server-only";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { isUniqueViolation } from "../farmers/pg-errors";
-import { audit, createBooking, type Actor } from "../scheduling/bookings";
+import { audit, createBooking, takeRequest, type Actor } from "../scheduling/bookings";
 import { lockSchedule } from "../scheduling/calendar";
 import type {
   GroupBookingInput,
@@ -150,6 +150,20 @@ export async function bookGroup(
     }
   }
 
+  // If this batch answers a group request, consume it once and preserve its received_at as queued_at for every family.
+  let queuedAt: string | undefined;
+  let bookedByName = input.bookedByName;
+  let bookedByPhone = input.bookedByPhone;
+  if (input.requestId !== undefined) {
+    const [reqMeta] = await rows<{ caller_name: string | null; caller_phone: string | null }>(
+      tx,
+      sql`SELECT caller_name, caller_phone FROM booking_request WHERE id = ${input.requestId}`,
+    );
+    queuedAt = await takeRequest(tx, input.requestId, null, actor);
+    bookedByName ??= reqMeta?.caller_name ?? undefined;
+    bookedByPhone ??= reqMeta?.caller_phone ?? undefined;
+  }
+
   const bookings: GroupBookingResult["bookings"] = [];
   for (let i = 0; i < input.rows.length; i++) {
     const row = input.rows[i]!;
@@ -180,8 +194,12 @@ export async function bookGroup(
           toolKind: row.toolKind,
           preferredDate: input.preferredDate,
           estimatedQuantity: row.estimatedQuantity,
+          requestId: input.requestId,
+          bookedByName,
+          bookedByPhone,
         },
         actor,
+        input.requestId !== undefined ? { queuedAt, skipTakeRequest: true } : undefined,
       );
       bookings.push({
         rowIndex: i,
@@ -209,6 +227,7 @@ export async function bookGroup(
     serviceId: input.serviceId,
     preferredDate: input.preferredDate,
     count: bookings.length,
+    ...(input.requestId !== undefined ? { requestId: input.requestId } : {}),
   });
 
   return { groupId, count: bookings.length, bookings };

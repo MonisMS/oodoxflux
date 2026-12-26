@@ -102,6 +102,11 @@ await post(`/api/loans/${added.data.id}/pay`, { dueOn: first10 });
 check("paid late, it still counts for its own month", (await mineLoan()).dueOn === lastOn, await mineLoan());
 await post(`/api/loans/${added.data.id}/pay`, { dueOn: lastOn });
 check("after the last EMI nothing is due", (await mineLoan()).dueOn === null && !(await mineLoan()).late);
+// Regression (C4): paying the first EMI 3+ months late must NOT skip the missed months in between.
+const oldLoan = await post("/api/loans", { machineId, lender: "Late bank", principal: 100000, emi: 5000, firstOn: "2026-01-05", lastOn: "2026-06-05" });
+await post(`/api/loans/${oldLoan.data.id}/pay`, { dueOn: "2026-01-05" });
+const afterLatePay = (await board()).loans.find((l) => l.id === oldLoan.data.id);
+check("paying an old EMI late does not erase missed EMIs", afterLatePay?.dueOn === "2026-02-05" && afterLatePay?.late === true, afterLatePay);
 check("an EMI on the 31st is refused, and so is a loan that ends before it starts", (await post("/api/loans", { machineId, lender: "Test bank", principal: 1000, emi: 100, firstOn: "2027-01-31", lastOn: "2028-01-10" })).status === 400 && (await post("/api/loans", { machineId, lender: "Test bank", principal: 1000, emi: 100, firstOn: "2027-01-10", lastOn: "2026-01-10" })).status === 400);
 
 // ---------- Subsidies ----------

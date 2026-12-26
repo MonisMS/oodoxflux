@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Camera, Phone } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { JobPhotos } from "@/components/JobPhotos";
 import { project } from "@/lib/offline/project";
@@ -176,6 +176,51 @@ function FarmerPanel({ job }: { job: Job }) {
   const { busy, problem, errorOf, submit, run } = useJobAction(job);
   const [wrong, setWrong] = useState(false);
   const [about, setAbout] = useState<JobDispute["about"] | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [hasStroke, setHasStroke] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const drawingRef = useRef(false);
+  const clearCanvas = () => {
+    const canvas = canvasRef.current;
+    canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    setHasStroke(false);
+  };
+  const point = (canvas: HTMLCanvasElement, clientX: number, clientY: number) => {
+    const rect = canvas.getBoundingClientRect();
+    return { x: ((clientX - rect.left) / rect.width) * canvas.width, y: ((clientY - rect.top) / rect.height) * canvas.height };
+  };
+  const startDraw = (e: PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    canvas.setPointerCapture(e.pointerId);
+    const p = point(canvas, e.clientX, e.clientY);
+    ctx.strokeStyle = "#111827";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    drawingRef.current = true;
+  };
+  const moveDraw = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (!drawingRef.current) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const p = point(canvas, e.clientX, e.clientY);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    if (!hasStroke) setHasStroke(true);
+  };
+  const endDraw = () => { drawingRef.current = false; };
+  const agreeWithProof = () => {
+    if (hasStroke && canvasRef.current) {
+      void run("agree", { signatureDataUrl: canvasRef.current.toDataURL("image/png"), confirmed: true });
+    } else if (confirmed) {
+      void run("agree", { confirmed: true });
+    }
+  };
   // Meters have one decimal, so count in tenths.
   const hours = (Math.round(Number(job.hourMeterEnd) * 10) - Math.round(Number(job.hourMeterStart) * 10)) / 10;
   const facts = [
@@ -201,8 +246,37 @@ function FarmerPanel({ job }: { job: Job }) {
       {job.stage === "finished" && job.photos.length > 0 && !wrong && (
         <>
           <p className="text-xl font-semibold">{t("jobs.farmer.question", { name: job.farmerName })}</p>
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between text-sm font-medium">
+              <span>{t("jobs.farmer.signature")}</span>
+              {hasStroke && (
+                <button type="button" className="text-brand-700 underline" onClick={clearCanvas}>
+                  {t("jobs.farmer.clearSign")}
+                </button>
+              )}
+            </div>
+            <canvas
+              ref={canvasRef}
+              width={560}
+              height={160}
+              className="h-36 w-full touch-none rounded-xl border border-line bg-white"
+              onPointerDown={startDraw}
+              onPointerMove={moveDraw}
+              onPointerUp={endDraw}
+              onPointerCancel={endDraw}
+            />
+          </div>
+          <label className="flex items-start gap-3 rounded-xl bg-canvas p-3 text-base">
+            <input
+              type="checkbox"
+              className="mt-1 size-5 shrink-0 accent-brand-600"
+              checked={confirmed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+            />
+            <span>{t("jobs.farmer.confirmBox")}</span>
+          </label>
           <Problem text={problem} />
-          <button type="button" className={big} disabled={busy} onClick={() => void run("agree")}>
+          <button type="button" className={big} disabled={busy || (!hasStroke && !confirmed)} onClick={agreeWithProof}>
             {t(busy ? "auth.wait" : "jobs.farmer.agree")}
           </button>
           <button type="button" className={`${ui.secondary} min-h-16 text-xl text-danger`} disabled={busy} onClick={() => setWrong(true)}>

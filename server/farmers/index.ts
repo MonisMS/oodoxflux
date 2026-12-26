@@ -72,7 +72,7 @@ export async function listFarmers(
     query.q
       ? (() => {
           const text = escapeLike(query.q);
-          return sql`(f.full_name ILIKE ${`%${text}%`} OR f.phone LIKE ${`${text}%`} OR v.name ILIKE ${`%${text}%`} OR coalesce(v.name_hi, '') ILIKE ${`%${text}%`})`;
+          return sql`(f.full_name ILIKE ${`%${text}%`} OR f.phone LIKE ${`%${text}%`} OR v.name ILIKE ${`%${text}%`} OR coalesce(v.name_hi, '') ILIKE ${`%${text}%`})`;
         })()
       : null,
   ].filter((part): part is NonNullable<typeof part> => part !== null);

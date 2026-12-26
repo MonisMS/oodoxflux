@@ -115,6 +115,9 @@ async function saveEvent(tx: Tx, event: ReplanEvent, actor: Actor, key: string |
           VALUES (${event.machineId}, 'breakdown', ${from}, ${event.endsAt}, ${event.note}) RETURNING id`,
     );
     machineBlock = block!.id;
+    if (Date.parse(from) <= Date.now()) {
+      await tx.execute(sql`UPDATE machine SET status = 'under_repair' WHERE id = ${event.machineId}`);
+    }
     if (!known) await tellMechanic(tx, { eventId: maintenance, machineId: event.machineId, code: machine.code, engineHours: machine.engine_hours, note: event.note, at: event.startsAt });
   }
   if (event.cause === "leave") {

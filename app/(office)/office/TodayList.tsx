@@ -22,7 +22,7 @@ export function TodayList({ first }: { first: OfficeToday }) {
   const since = (at: string | null) => at && <>{t("home.since")} <When at={at} /></>;
   const cards = [
     { key: "disputes", href: "/office/review", count: data.disputes.count, more: since(data.disputes.since), urgent: true },
-    { key: "broken", href: "/office/machines", count: data.broken.count, more: names(data.broken.names), urgent: true },
+    { key: "broken", href: "/office/replan", count: data.broken.count, more: names(data.broken.names), urgent: true },
     { key: "requests", href: "/office/requests", count: data.requests.count, more: since(data.requests.since), urgent: true },
     { key: "lateTools", href: "/office/tools", count: data.lateTools.count, more: names(data.lateTools.names) },
     { key: "waiting", href: "/office/board?view=queue", count: data.waiting.count, more: t("home.planHint") },

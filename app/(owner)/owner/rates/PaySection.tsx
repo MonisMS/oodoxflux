@@ -41,7 +41,17 @@ export function PaySection() {
       {pay.data && !pay.isError && (
         <>
           {pay.data.rows.length === 0 && <p>{t("rates.noWork")}</p>}
-          <ul className="divide-y divide-line">{pay.data.rows.map((row) => <Operator key={`${row.operatorId}-${pay.data.range.from}-${pay.data.range.to}`} row={row} range={pay.data.range} stale={pay.isPlaceholderData} />)}</ul>
+          <ul className="divide-y divide-line">
+            {pay.data.rows.map((row) => (
+              <Operator
+                key={`${row.operatorId}-${pay.data.range.from}-${pay.data.range.to}`}
+                row={row}
+                range={pay.data.range}
+                stale={pay.isPlaceholderData}
+                onSelectRange={(nextFrom) => setChosen({ from: nextFrom, to: maxTo < nextFrom ? nextFrom : maxTo })}
+              />
+            ))}
+          </ul>
           <h3 className="mt-5 font-bold">{t("rates.payouts")}</h3>
           <ul className="divide-y divide-line">{pay.data.payouts.map((payout) => <PayoutLine key={payout.id} payout={payout} />)}</ul>
         </>
@@ -50,7 +60,7 @@ export function PaySection() {
   );
 }
 
-function Operator({ row, range, stale }: { row: PayRow; range: PayRange; stale: boolean }) {
+function Operator({ row, range, stale, onSelectRange }: { row: PayRow; range: PayRange; stale: boolean; onSelectRange: (from: string) => void }) {
   const { t } = useTranslation();
   const { busy, problem, run, errorOf } = useAction(KEY);
   const toError = errorOf("to");
@@ -60,13 +70,23 @@ function Operator({ row, range, stale }: { row: PayRow; range: PayRange; stale: 
         <span>
           <strong>{row.name}</strong>
           <span className="block text-sm text-muted">{t("rates.sum", { hours: row.hours, wage: rupees(row.wage) })}</span>
+          <span className="block text-xs text-muted">{t("rates.meterStuck", { meter: row.meterHours, stuck: row.stuckMinutes })}</span>
         </span>
         <span className="flex flex-wrap items-center gap-3">
           <strong>{rupees(row.amount)}</strong>
           {row.state === "ready" ? (
             <button type="button" className={ui.primary} disabled={busy || stale || row.hours <= 0}
               onClick={() => void run(() => call("/api/pay", { body: { operatorId: row.operatorId, ...range, amount: row.amount } }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>
-          ) : <span className="text-sm text-muted">{t(`rates.payState.${row.state}`)}</span>}
+          ) : (
+            <span className="flex items-center gap-2 text-sm text-muted">
+              {t(`rates.payState.${row.state}`)}
+              {row.state === "paid" && row.firstUnpaid && row.firstUnpaid > range.from && (
+                <button type="button" className="font-semibold text-brand-700 underline" onClick={() => onSelectRange(row.firstUnpaid!)}>
+                  {t("rates.fromUnpaid")}
+                </button>
+              )}
+            </span>
+          )}
         </span>
       </div>
       <Problem text={problem} />

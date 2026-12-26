@@ -46,7 +46,7 @@ export function BookingDialog({ id, onClose, onMoved }: { id: number; onClose: (
           </dl>
           {!b.canChange && <p className="mt-4 rounded-xl bg-canvas p-3 text-sm">{t("board.started")}</p>}
           {change === "move" && b.startsAt && b.endsAt && (
-            <SlotForm bookingId={b.id} serviceId={b.serviceId} villageId={b.villageId} day={indiaDay(new Date(b.startsAt))}
+            <SlotForm bookingId={b.id} serviceId={b.serviceId} villageId={b.villageId} crop={b.crop} day={indiaDay(new Date(b.startsAt))}
               hours={Math.round((Date.parse(b.endsAt) - Date.parse(b.startsAt)) / 1_800_000) / 2} now={b} button={t("board.saveMove")} onDone={onMoved} onClose={() => setChange(null)} />
           )}
           {change === "cancel" && <ReasonForm help={t("board.cancelHelp")} button={t("board.cancelSave")} path={`/api/bookings/${b.id}/cancel`} onDone={onClose} onClose={() => setChange(null)} />}

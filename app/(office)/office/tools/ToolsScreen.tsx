@@ -8,10 +8,80 @@ import { Field } from "@/components/Field";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
-import { rupees } from "@/shared/money";
+import { fromPaise, rupees, toPaise } from "@/shared/money";
 import { PAYMENT_METHODS } from "@/shared/schemas/billing";
-import { TOOL_KINDS, type Settlement, type StoreTool, type ToolBoard, type ToolKind, type ToolOut, type ToolWaiting } from "@/shared/schemas/tools";
+import { TOOL_CHECK_ITEMS, TOOL_KINDS, type Settlement, type StoreTool, type ToolBoard, type ToolCheckItem, type ToolInspectionEntry, type ToolKind, type ToolOut, type ToolWaiting } from "@/shared/schemas/tools";
 import { Day, Problem, useErrorText } from "../khata/parts";
+
+const defaultInspection = (): Record<ToolCheckItem, { ok: boolean; note: string }> =>
+  Object.fromEntries(TOOL_CHECK_ITEMS.map((item) => [item, { ok: true, note: "" }])) as Record<ToolCheckItem, { ok: boolean; note: string }>;
+
+const toInspectionPayload = (checks: Record<ToolCheckItem, { ok: boolean; note: string }>): ToolInspectionEntry[] =>
+  TOOL_CHECK_ITEMS.map((item) => ({ item, ok: checks[item].ok, ...(checks[item].ok ? {} : { note: checks[item].note.trim() }) }));
+
+function InspectionChecklist({
+  title,
+  value,
+  onChange,
+  previous,
+  errorFor,
+}: {
+  title: string;
+  value: Record<ToolCheckItem, { ok: boolean; note: string }>;
+  onChange: (item: ToolCheckItem, next: { ok: boolean; note: string }) => void;
+  previous?: ToolInspectionEntry[];
+  errorFor?: (item: ToolCheckItem) => string | undefined;
+}) {
+  const { t } = useTranslation();
+  const prevByItem = new Map((previous ?? []).map((entry) => [entry.item, entry]));
+  return (
+    <fieldset className="grid gap-2 rounded-xl border border-line bg-surface p-3 sm:col-span-2">
+      <legend className="px-1 text-sm font-semibold">{title}</legend>
+      <ul className="grid gap-2">
+        {TOOL_CHECK_ITEMS.map((item) => {
+          const state = value[item];
+          const prev = prevByItem.get(item);
+          const itemError = errorFor?.(item);
+          return (
+            <li key={item} className="grid gap-1.5 border-b border-line pb-2 last:border-b-0 last:pb-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-sm font-medium">{t(`tools.check.${item}`)}</span>
+                  {prev && (
+                    <span className={`ml-2 text-xs ${prev.ok ? "text-brand-700" : "text-danger"}`}>
+                      ({t("tools.checkOutWas")}: {prev.ok ? t("tools.checkOk") : `${t("tools.checkIssue")}${prev.note ? ` — ${prev.note}` : ""}`})
+                    </span>
+                  )}
+                </div>
+                <div className="flex gap-1.5">
+                  <button type="button" aria-pressed={state.ok} onClick={() => onChange(item, { ok: true, note: "" })}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${state.ok ? "border-brand-600 bg-brand-100 text-brand-800" : "border-line bg-surface"}`}>
+                    {t("tools.checkOk")}
+                  </button>
+                  <button type="button" aria-pressed={!state.ok} onClick={() => onChange(item, { ok: false, note: state.note })}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${!state.ok ? "border-danger bg-danger-50 text-danger" : "border-line bg-surface"}`}>
+                    {t("tools.checkIssue")}
+                  </button>
+                </div>
+              </div>
+              {!state.ok && (
+                <input
+                  className={ui.input}
+                  maxLength={200}
+                  value={state.note}
+                  placeholder={t("tools.checkNotePlaceholder")}
+                  aria-invalid={Boolean(itemError)}
+                  onChange={(event) => onChange(item, { ok: false, note: event.target.value })}
+                />
+              )}
+              {itemError && <span className="text-xs text-danger">{itemError}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </fieldset>
+  );
+}
 
 function PayFields({ label, method, setMethod, error }: { label: string; method: string; setMethod: (method: string) => void; error?: string }) {
   const { t } = useTranslation();
@@ -61,7 +131,7 @@ export function ToolsScreen({ today }: { today: string }) {
           </details>
           <OutList out={data.out} onSettled={(name, result) => setSettled({ name, result })} />
           <WaitingList board={data} today={today} />
-          <Unbilled rows={data.unbilled} />
+          <Unbilled rows={data.unbilled} onSettled={(name, result) => setSettled({ name, result })} />
           <Damaged store={data.store} />
         </>
       )}
@@ -95,6 +165,7 @@ function OutList({ out, onSettled }: { out: ToolOut[]; onSettled: (name: string,
   const { t } = useTranslation();
   const village = useVillage();
   const [open, setOpen] = useState<number | null>(null);
+  const [contactOpen, setContactOpen] = useState<number | null>(null);
   return (
     <section className={`${ui.card} p-4 sm:p-6`}>
       <h2 className="text-lg font-bold">{t("tools.outTitle")}</h2>
@@ -106,19 +177,73 @@ function OutList({ out, onSettled }: { out: ToolOut[]; onSettled: (name: string,
               <span>
                 <strong>{row.code}</strong> · {row.farmerName}
                 <span className="block text-sm text-muted">{village(row)}, <a className="underline" href={`tel:${row.phone}`}>{row.phone}</a></span>
+                {row.lastContactAt && (
+                  <span className="block text-xs text-muted">
+                    {t("tools.lastContact")}: {row.lastContactNote}
+                  </span>
+                )}
               </span>
-              <span className="flex flex-wrap items-center gap-3 text-sm">
+              <span className="flex flex-wrap items-center gap-2 text-sm">
                 {row.lateDays > 0
                   ? <span className="rounded-full bg-danger-50 px-3 py-1 font-semibold text-danger">{t("tools.lateBy", { count: row.lateDays })}, {rupees(row.lateFee)}</span>
                   : <span className="text-muted">{t("tools.due")} <Day day={row.dueOn} /></span>}
+                {row.lateDays > 0 && (
+                  <button
+                    type="button"
+                    className={ui.secondary}
+                    aria-expanded={contactOpen === row.id}
+                    onClick={() => setContactOpen(contactOpen === row.id ? null : row.id)}
+                  >
+                    {t("tools.logCall")}
+                  </button>
+                )}
                 <button type="button" className={ui.secondary} aria-expanded={open === row.id} onClick={() => setOpen(open === row.id ? null : row.id)}>{t("tools.takeBack")}</button>
               </span>
             </div>
+            {contactOpen === row.id && <ContactForm row={row} close={() => setContactOpen(null)} />}
             {open === row.id && <ReturnForm row={row} done={(result) => { setOpen(null); onSettled(`${row.code}, ${row.farmerName}`, result); }} />}
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+function ContactForm({ row, close }: { row: ToolOut; close: () => void }) {
+  const { t } = useTranslation();
+  const { busy, problem, run } = useAction("tools");
+  const [note, setNote] = useState("");
+  const reminderText = encodeURIComponent(
+    `${t("app.name")}: ${t(`tools.kind.${row.kind}`)} ${row.code} — ${t("tools.lateBy", { count: row.lateDays })} (${rupees(row.lateFee)}).`,
+  );
+  return (
+    <form
+      className="mt-3 grid gap-3 rounded-xl border border-line bg-canvas p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (note.trim().length < 2) return;
+        void run(() => call(`/api/tool-checkouts/${row.id}/contact`, { body: { note: note.trim() } }), close);
+      }}
+    >
+      <div className="flex flex-wrap gap-2">
+        <a href={`https://wa.me/91${row.phone}?text=${reminderText}`} target="_blank" rel="noreferrer" className={ui.secondary}>
+          {t("messages.open")}
+        </a>
+        <a href={`sms:+91${row.phone}?body=${reminderText}`} className={ui.secondary}>
+          {t("messages.openSms")}
+        </a>
+      </div>
+      <Field label={t("tools.callNote")}>
+        <input className={ui.input} maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} />
+      </Field>
+      <Problem text={problem} />
+      <div className="flex gap-2">
+        <button type="submit" className={ui.primary} disabled={busy || note.trim().length < 2}>
+          {busy ? t("auth.wait") : t("tools.saveCall")}
+        </button>
+        <button type="button" className={ui.secondary} onClick={close}>{t("tools.close")}</button>
+      </div>
+    </form>
   );
 }
 
@@ -128,18 +253,51 @@ function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) =>
   const [condition, setCondition] = useState<string>(row.conditionOut);
   const [damage, setDamage] = useState("");
   const [method, setMethod] = useState("cash");
-  const refund = Math.max(Number(row.deposit) - (Number(damage) || 0), 0);
+  const [confirmLostRefund, setConfirmLostRefund] = useState(false);
+  const [checks, setChecks] = useState(defaultInspection);
+  const depositPaise = toPaise(row.deposit);
+  const damagePaise = damage.trim() ? toPaise(damage) : BigInt(0);
+  const clampedDamagePaise = damagePaise > BigInt(0) ? damagePaise : BigInt(0);
+  const fromDepositPaise = clampedDamagePaise < depositPaise ? clampedDamagePaise : depositPaise;
+  const extraDamagePaise = clampedDamagePaise > depositPaise ? clampedDamagePaise - depositPaise : BigInt(0);
+  const refundPaise = depositPaise > clampedDamagePaise ? depositPaise - clampedDamagePaise : BigInt(0);
+  const refund = fromPaise(refundPaise);
+  const inspectionError = (item: ToolCheckItem) => {
+    const index = TOOL_CHECK_ITEMS.indexOf(item);
+    return errorOf(`inspection.${index}.note`) ?? errorOf(`inspection.${index}`);
+  };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim() || undefined;
-    void run(() => call<Settlement>(`/api/tool-checkouts/${row.id}/return`, { body: { condition, damageCharge: damage || 0, damageNote: text("damageNote"), method, reference: text("reference") } }), done);
+    void run(() => call<Settlement>(`/api/tool-checkouts/${row.id}/return`, {
+      body: {
+        condition,
+        damageCharge: damage || 0,
+        damageNote: text("damageNote"),
+        confirmLostRefund: condition === "lost" && clampedDamagePaise === BigInt(0) ? confirmLostRefund : undefined,
+        method,
+        reference: text("reference"),
+        inspection: toInspectionPayload(checks),
+      },
+    }), done);
   };
   return (
     <form className="mt-3 grid gap-3 rounded-xl bg-brand-50 p-4 sm:grid-cols-2" onSubmit={submit} noValidate>
       <p className="sm:col-span-2">{t("tools.conditionOut")} · {t(`tools.condition.${row.conditionOut}`)}</p>
+      <InspectionChecklist
+        title={t("tools.checkInTitle")}
+        value={checks}
+        previous={row.inspectionOut}
+        onChange={(item, next) => setChecks((old) => ({ ...old, [item]: next }))}
+        errorFor={inspectionError}
+      />
       <Field label={t("tools.conditionNow")} error={errorOf("condition")}>
-        <select className={ui.input} value={condition} onChange={(event) => { setCondition(event.target.value); if (event.target.value === "good") setDamage(""); }}>
+        <select className={ui.input} value={condition} onChange={(event) => {
+          setCondition(event.target.value);
+          setConfirmLostRefund(false);
+          if (event.target.value === "good") setDamage("");
+        }}>
           {["good", "worn", "damaged", "lost"].map((name) => <option key={name} value={name}>{t(`tools.condition.${name}`)}</option>)}
         </select>
       </Field>
@@ -148,13 +306,28 @@ function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) =>
           <Field label={t("tools.damage")} error={errorOf("damageCharge")}>
             <input inputMode="decimal" className={ui.input} value={damage} aria-invalid={Boolean(errorOf("damageCharge"))} onChange={(event) => setDamage(event.target.value)} />
           </Field>
-          <Field label={t("tools.damageNote")} error={errorOf("damageNote")}>
+          <Field label={condition === "lost" ? t("tools.lostNote") : t("tools.damageNote")} error={errorOf("damageNote")}>
             <input name="damageNote" className={ui.input} maxLength={200} aria-invalid={Boolean(errorOf("damageNote"))} />
           </Field>
         </>
       )}
-      {refund > 0 && <PayFields label={t("tools.refundHow")} method={method} setMethod={setMethod} error={errorOf("reference")} />}
-      <Lines rows={[[t("tools.rentLine", { count: row.rentDays }), row.rent], ...(row.lateDays > 0 ? [[t("tools.lateLine", { count: row.lateDays }), row.lateFee] as [string, string]] : []), [t("tools.refund"), refund]]} />
+      {condition === "lost" && clampedDamagePaise === BigInt(0) && (
+        <label className="grid gap-1 rounded-xl border border-danger bg-danger-50 p-3 text-sm sm:col-span-2">
+          <span className="flex items-start gap-2">
+            <input type="checkbox" className="mt-1 size-4 accent-danger" checked={confirmLostRefund} onChange={(event) => setConfirmLostRefund(event.target.checked)} />
+            <span>{t("tools.lostConfirmLabel", { amount: rupees(refund) })}</span>
+          </span>
+          {errorOf("confirmLostRefund") && <span className="text-danger">{errorOf("confirmLostRefund")}</span>}
+        </label>
+      )}
+      {refundPaise > BigInt(0) && <PayFields label={t("tools.refundHow")} method={method} setMethod={setMethod} error={errorOf("reference")} />}
+      <Lines rows={[
+        [t("tools.rentLine", { count: row.rentDays }), row.rent],
+        ...(row.lateDays > 0 ? [[t("tools.lateLine", { count: row.lateDays }), row.lateFee] as [string, string]] : []),
+        ...(fromDepositPaise > BigInt(0) ? [[t("tools.fromDeposit"), fromPaise(fromDepositPaise)] as [string, string]] : []),
+        ...(extraDamagePaise > BigInt(0) ? [[t("tools.extraDamage"), fromPaise(extraDamagePaise)] as [string, string]] : []),
+        [t("tools.refund"), refund],
+      ]} />
       <div className="sm:col-span-2">
         <Problem text={problem} />
         <button type="submit" className={`${ui.primary} mt-2`} disabled={busy}>{busy ? t("auth.wait") : t("tools.saveReturn")}</button>
@@ -173,13 +346,17 @@ const Lines = ({ rows }: { rows: [string, string | number][] }) => (
 
 function Receipt({ name, result, close }: { name: string; result: Settlement; close: () => void }) {
   const { t } = useTranslation();
+  const damagePaise = toPaise(result.damage);
+  const fromDepositPaise = toPaise(result.fromDeposit);
+  const extraPaise = damagePaise > fromDepositPaise ? damagePaise - fromDepositPaise : BigInt(0);
   return (
     <section role="status" className={`${ui.card} grid gap-3 p-4 sm:p-6`}>
       <h2 className="text-lg font-bold">{t("tools.isBack", { name })}</h2>
       <Lines rows={[
         [t("tools.rentLine", { count: result.rentDays }), result.rent],
         ...(result.lateDays > 0 ? [[t("tools.lateLine", { count: result.lateDays }), result.lateFee] as [string, string]] : []),
-        ...(Number(result.damage) > 0 ? [[t("tools.damage"), result.damage] as [string, string]] : []),
+        ...(fromDepositPaise > BigInt(0) ? [[t("tools.fromDeposit"), result.fromDeposit] as [string, string]] : []),
+        ...(extraPaise > BigInt(0) ? [[t("tools.extraDamage"), fromPaise(extraPaise)] as [string, string]] : []),
         [t("tools.refund"), result.refund],
         [t("tools.onBill"), result.billed],
       ]} />
@@ -234,6 +411,11 @@ function HandOutForm({ row, store, deposit, done }: { row: ToolWaiting; store: S
   const selected = available.find((tool) => tool.id === toolId);
   const { busy, problem, run, errorOf } = useAction("tools");
   const [method, setMethod] = useState("cash");
+  const [checks, setChecks] = useState(defaultInspection);
+  const inspectionError = (item: ToolCheckItem) => {
+    const index = TOOL_CHECK_ITEMS.indexOf(item);
+    return errorOf(`inspection.${index}.note`) ?? errorOf(`inspection.${index}`);
+  };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -241,6 +423,7 @@ function HandOutForm({ row, store, deposit, done }: { row: ToolWaiting; store: S
     void run(() => call("/api/tools", { body: {
       bookingId: row.bookingId, toolId: selected.id, condition: form.get("condition"),
       days: form.get("days"), method, reference: form.get("reference") ?? undefined,
+      inspection: toInspectionPayload(checks),
     } }), done);
   };
   return (
@@ -251,7 +434,7 @@ function HandOutForm({ row, store, deposit, done }: { row: ToolWaiting; store: S
           {available.map((tool) => <option key={tool.id} value={tool.id}>{tool.code}, {t(`tools.condition.${tool.condition}`)}</option>)}
         </select>
       </Field>
-      <Field label={t("tools.conditionNow")}>
+      <Field label={t("tools.conditionNow")} error={errorOf("condition")}>
         <select key={selected?.id} name="condition" className={ui.input} defaultValue={selected?.condition}>
           <option value="good">{t("tools.condition.good")}</option>
           <option value="worn">{t("tools.condition.worn")}</option>
@@ -261,6 +444,12 @@ function HandOutForm({ row, store, deposit, done }: { row: ToolWaiting; store: S
         <input name="days" type="number" min={1} max={30} defaultValue={row.days} className={ui.input} aria-invalid={Boolean(errorOf("days"))} />
       </Field>
       <PayFields label={t("tools.depositHow", { amount: rupees(deposit) })} method={method} setMethod={setMethod} error={errorOf("reference")} />
+      <InspectionChecklist
+        title={t("tools.checkOutTitle")}
+        value={checks}
+        onChange={(item, next) => setChecks((old) => ({ ...old, [item]: next }))}
+        errorFor={inspectionError}
+      />
       <div className="sm:col-span-2">
         <Problem text={problem} />
         <button type="submit" className={`${ui.primary} mt-2`} disabled={busy || !selected}>{busy ? t("auth.wait") : t("tools.saveOut")}</button>
@@ -323,7 +512,7 @@ function AddFarmer({ serviceId, today }: { serviceId: number; today: string }) {
   );
 }
 
-function Unbilled({ rows }: { rows: ToolBoard["unbilled"] }) {
+function Unbilled({ rows, onSettled }: { rows: ToolBoard["unbilled"]; onSettled: (name: string, result: Settlement) => void }) {
   const { t } = useTranslation();
   const { busy, problem, run } = useAction("tools");
   if (rows.length === 0) return null;
@@ -334,7 +523,7 @@ function Unbilled({ rows }: { rows: ToolBoard["unbilled"] }) {
         {rows.map((row) => (
           <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
             <span><strong>{row.code}</strong> · {row.farmerName}</span>
-            <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call(`/api/tool-checkouts/${row.id}/bill`, { method: "POST" }))}>{t("tools.makeBill")}</button>
+            <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call<Settlement>(`/api/tool-checkouts/${row.id}/bill`, { method: "POST" }), (result) => onSettled(`${row.code}, ${row.farmerName}`, result))}>{t("tools.makeBill")}</button>
           </li>
         ))}
       </ul>

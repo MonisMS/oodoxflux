@@ -57,6 +57,9 @@ export const bookingCreateSchema = z.object({
   slot: slotSchema.optional(),
   /** The call or message this booking answers. The farmer keeps the time they first asked. */
   requestId: idSchema.optional(),
+  /** Person who called or booked on behalf of the farmer (e.g., sarpanch / group leader). */
+  bookedByName: z.string().trim().max(120).optional(),
+  bookedByPhone: z.string().trim().max(20).optional(),
 });
 
 export const bookingUpdateSchema = z
@@ -72,6 +75,7 @@ export const availabilitySchema = z.object({
   villageId: idSchema,
   startsAt: time("Enter the start time"),
   hours: hoursSchema,
+  excludeBookingId: idSchema.optional(),
 });
 export const cancelSchema = z.object({ reason });
 export const rescheduleSchema = z.object({ slot: slotSchema, reason: reason.optional() });
