@@ -1,4 +1,5 @@
 "use client";
+import { CalendarClock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,14 +33,14 @@ export function NewTimes({ token, times }: { token: string; times: NewTime[] }) 
     <>
       {problem && <p role="alert" className="mb-4 rounded-xl bg-danger-50 p-3 text-danger">{problem}</p>}
       {times.map((time) => (
-        <section key={time.id} className={`${ui.card} mb-4 p-5`}>
-          <h2 className="text-xl font-bold">{t("link.newTime")}</h2>
+        <section key={time.id} className={`${ui.card} mb-4 border-amber-200 bg-gold-50! p-5`}>
+          <h2 className="flex items-center gap-2 text-xl font-bold"><CalendarClock/>{t("link.newTime")}</h2>
           <p className="mt-1 text-muted">{[(i18n.language === "hi" && time.serviceNameHi) || time.serviceName, time.field].filter(Boolean).join(", ")}</p>
           <p className="mt-3">{t(`link.why.${time.cause}`)}</p>
           <p className="mt-3 text-muted">{t("link.before")}: <s><When at={time.oldStartsAt} /></s></p>
           {time.answer !== "another_time" && <p className="mt-1 text-xl font-bold text-brand-700">{t("link.now")}: <When at={time.newStartsAt} /></p>}
           {time.answer === "waiting" ? (
-            <div className="mt-5 grid grid-cols-2 gap-3">
+            <div className="mt-5 grid sm:grid-cols-2 gap-3">
               <button type="button" className={`${ui.primary} min-h-14 text-lg`} disabled={busy} onClick={() => send(time.id, "accepted")}>{t("link.ok")}</button>
               <button type="button" className={`${ui.secondary} min-h-14 text-lg`} disabled={busy} onClick={() => send(time.id, "another_time")}>{t("link.other")}</button>
             </div>

@@ -135,6 +135,7 @@ export async function createInvoice(tx: Tx, farmerId: number, jobCardIds: number
     if (part.stuckMinutes) await line(`${work}: ${hindi ? "फँसा समय, पैसे नहीं लगे" : "stuck time, not charged"}`, (part.stuckMinutes / 60).toFixed(2), "hour", "0");
   }
   const [{ total }] = (await rows<{ total: string }>(tx, sql`SELECT sum(amount)::text AS total FROM invoice_line WHERE invoice_id = ${invoice!.id}`)) as [{ total: string }];
+  await dropBillReminder(tx, farmerId);
   await queueMessage(tx, {
     farmerId, template: "bill_ready", key: `bill_ready:${invoice!.id}`,
     values: () => ({ amount: Number(total).toLocaleString("en-IN") }),

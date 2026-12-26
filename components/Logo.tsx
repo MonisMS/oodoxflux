@@ -11,7 +11,7 @@ export function Logo() {
         <path d="M23 6.5c1.6-4.4 6.8-6.2 12-5-1.3 4.9-6.7 7.4-12 5Z" fill="#4f9a3a" />
         <path d="M21.4 9.3c-3-3.7-7.6-4.4-11.2-2.8 2 4 6.9 5.3 11.2 2.8Z" fill="#78b94f" />
       </svg>
-      <span className="font-semibold leading-tight text-brand-800">{t("app.name")}</span>
+      <span className="text-lg font-bold leading-tight text-brand-800">{t("app.name")}</span>
     </span>
   );
 }

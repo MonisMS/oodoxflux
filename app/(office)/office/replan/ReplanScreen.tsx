@@ -1,4 +1,5 @@
 "use client";
+import { CloudRain, Wrench, UserRoundMinus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -95,8 +96,8 @@ export function ReplanScreen({ villages, machines, operators, from, to, broken }
           <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label={t("replan.title")}>
             {CAUSES.map((c) => (
               <button key={c} type="button" aria-pressed={cause === c} onClick={() => { setCause(c); setErrors({}); }}
-                className={`min-h-12 rounded-xl border px-3 font-medium ${cause === c ? "border-brand-600 bg-brand-100" : "border-line bg-surface hover:bg-brand-50"}`}>
-                {t(`replan.cause.${c}`)}
+                className={`flex min-h-16 items-center justify-center gap-3 rounded-xl border px-3 font-medium ${cause === c ? "border-brand-600 bg-brand-100" : "border-line bg-surface hover:bg-brand-50"}`}>
+                {c==="rain"?<CloudRain/>:c==="breakdown"?<Wrench/>:<UserRoundMinus/>} {t(`replan.cause.${c}`)}
               </button>
             ))}
           </div>

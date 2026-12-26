@@ -38,7 +38,7 @@ export function StopJobForm({ job }: { job: Awaited<ReturnType<typeof runningJob
 
   if (result)
     return (
-      <section className={`${ui.card} p-5`} role="status">
+      <section className={`${ui.card} border-t-4 border-t-gold p-5`} role="status">
         <h1 className="text-2xl font-bold">{result.acresDone > 0 ? t("stop.saved", { done: result.acresDone }) : t("stop.none")}</h1>
         <p className="mt-3 text-lg font-semibold">{t("stop.left", { left: result.acresLeft })}</p>
         {result.next ? (
@@ -54,7 +54,7 @@ export function StopJobForm({ job }: { job: Awaited<ReturnType<typeof runningJob
 
   const field = (name: string) => ({ name, error: wrong.includes(name) ? t(`stop.err.${name}`) : undefined });
   return (
-    <section className={`${ui.card} p-5`}>
+    <section className={`${ui.card} border-t-4 border-t-gold p-5`}>
       <h1 className="text-2xl font-bold">{t("stop.title")}</h1>
       <p className="mt-1 text-muted">{t("stop.intro")}</p>
       <p className="mt-3 font-semibold">{`${job.farmerName}, ${job.field}`}</p>

@@ -1,4 +1,5 @@
 "use client";
+import { Phone, PhoneMissed, Mic, Users, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -273,7 +274,7 @@ export function RequestsScreen({
 
       <form onSubmit={submitRequest} className={`${ui.card} space-y-4 p-5`} noValidate>
         <h2 className="text-lg font-semibold">{t("requests.logTitle")}</h2>
-        <div className="flex flex-wrap gap-2">
+        <div className="channels grid grid-cols-2 gap-2 md:grid-cols-5">
           {LOGGABLE_CHANNELS.map((ch) => (
             <button
               key={ch}
@@ -288,6 +289,7 @@ export function RequestsScreen({
               }}
               className={channel === ch ? ui.primary : ui.secondary}
             >
+              {ch==="missed_call"?<PhoneMissed/>:ch==="group"?<Users/>:ch==="whatsapp_voice"?<Mic/>:ch==="call"?<Phone/>:<UserRound/>}
               {t(`requests.channels.${ch}`)}
             </button>
           ))}

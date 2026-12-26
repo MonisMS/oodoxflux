@@ -1,4 +1,5 @@
 "use client";
+import { Search, SlidersHorizontal, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
@@ -226,7 +227,7 @@ export function FarmersScreen({
         </form>
       )}
 
-      <form onSubmit={handleSearch} className={`${ui.card} grid gap-3 p-4 sm:grid-cols-[1fr_220px_150px_auto] sm:items-end`}>
+      <form onSubmit={handleSearch} className={`${ui.card} grid grid-cols-[1fr_auto] gap-2 p-4`}>
         <label className="block text-sm font-medium">
           <span className="mb-1 block">{t("farmers.search")}</span>
           <input
@@ -237,6 +238,9 @@ export function FarmersScreen({
             className={ui.input}
           />
         </label>
+        <details className="col-span-full">
+          <summary className="flex min-h-11 items-center gap-2 font-semibold text-brand-700"><SlidersHorizontal size={18}/>{t("farmers.village")} · {t("farmers.sort")}</summary>
+          <div className="grid gap-3 sm:grid-cols-2">
         <div className="text-sm font-medium">
           <label htmlFor="filter-village" className="mb-1 block">
             {t("farmers.village")}
@@ -269,7 +273,10 @@ export function FarmersScreen({
             <option value="newest">{t("farmers.sortNewest")}</option>
           </select>
         </label>
-        <button type="submit" disabled={loading} className={`${ui.primary} min-h-12`}>
+          </div>
+        </details>
+        <button type="submit" disabled={loading} className={`${ui.primary} col-start-2 row-start-1 min-h-12 self-end px-3!`}>
+          <Search size={17}/>
           {loading ? t("auth.wait") : t("farmers.find")}
         </button>
       </form>
@@ -277,14 +284,15 @@ export function FarmersScreen({
       {items.length === 0 ? (
         <p className={`${ui.card} p-6 text-center text-muted`}>{t("farmers.none")}</p>
       ) : (
-        <ul className="grid gap-3">
+        <ul className="grid gap-3 xl:grid-cols-2">
           {items.map((farmer) => (
             <li key={farmer.id}>
               <Link
                 href={`/office/farmers/${farmer.id}`}
                 className={`${ui.card} flex flex-wrap items-center justify-between gap-3 p-4 hover:border-brand-600 hover:bg-brand-50/40`}
               >
-                <div>
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-700"><UserRound size={20}/></span>
+                <div className="min-w-32 flex-1">
                   <p className="text-lg font-semibold text-ink">{farmer.fullName}</p>
                   <p className="text-sm text-muted">
                     {farmer.phone} · {villageLabel({ name: farmer.villageName, nameHi: farmer.villageNameHi }, i18n.language)}

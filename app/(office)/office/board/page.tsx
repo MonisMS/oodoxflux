@@ -3,7 +3,7 @@ import { indiaDay } from "@/shared/dates";
 import { OFFICE } from "@/shared/roles";
 import { BoardScreen } from "./BoardScreen";
 
-export default async function BoardPage({ searchParams }: PageProps<"/office/board">) {
+export default async function BoardPage({searchParams}: {searchParams: Promise<{view?: string}>}) {
   await requirePage(OFFICE);
-  return <BoardScreen today={indiaDay(new Date())} first={(await searchParams).tab === "queue" ? "queue" : "board"} />;
+  return <BoardScreen initialQueue={(await searchParams).view==="queue"} today={indiaDay(new Date())} />;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { Users, CalendarPlus } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -318,7 +319,7 @@ export function GroupsScreen({
                 className="w-full text-left"
                 onClick={() => handleSelectGroup(g.id)}
               >
-                <p className="font-semibold">{g.name}</p>
+                <p className="flex items-center gap-2 font-semibold"><Users size={19}/>{g.name}</p>
                 <p className="text-sm text-muted">
                   {villageLabel({ name: g.villageName, nameHi: g.villageNameHi }, i18n.language)}
                   {g.leaderName ? ` · ${g.leaderName} (${g.leaderPhone})` : ""}
@@ -333,7 +334,7 @@ export function GroupsScreen({
       )}
 
       <form onSubmit={handleBookGroup} className={`${ui.card} space-y-4 p-5`} noValidate>
-        <h2 className="text-lg font-semibold">{t("groups.bookTitle")}</h2>
+        <h2 className="flex items-center gap-2 text-lg font-semibold"><CalendarPlus/>{t("groups.bookTitle")}</h2>
         <div className="grid gap-4 sm:grid-cols-3">
           <label className="block text-sm font-medium">
             <span className="mb-1 block">{t("groups.selectGroup")}</span>

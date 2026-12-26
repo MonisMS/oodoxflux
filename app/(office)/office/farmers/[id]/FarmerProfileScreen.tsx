@@ -1,4 +1,5 @@
 "use client";
+import { LandPlot } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -192,7 +193,7 @@ export function FarmerProfileScreen({
         </form>
       )}
 
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section className="balance-summary grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className={`${ui.card} p-4`}>
           <p className="text-sm text-muted">{t("farmers.billed")}</p>
           <p className="mt-1 text-xl font-bold">{formatMoney(profile.khata.totalBilled)}</p>
@@ -217,7 +218,7 @@ export function FarmerProfileScreen({
           <ul className="grid gap-3 sm:grid-cols-2">
             {profile.fields.map((field) => (
               <li key={field.id} className={`${ui.card} p-4`}>
-                <p className="font-semibold">{field.label}</p>
+                <p className="flex items-center gap-2 font-semibold"><LandPlot size={19} className="text-brand-600"/>{field.label}</p>
                 <p className="text-sm text-muted">
                   {villageLabel({ name: field.villageName, nameHi: field.villageNameHi }, i18n.language)} · {field.districtName}
                 </p>

@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
+import { Languages } from "lucide-react";
 import { ui } from "@/lib/ui";
 
 export function LanguageToggle() {
@@ -15,7 +16,7 @@ export function LanguageToggle() {
   }
   return (
     <button type="button" className={ui.secondary} onClick={change}>
-      {t("app.otherLanguage")}
+      <Languages size={18} aria-hidden /> {t("app.otherLanguage")}
     </button>
   );
 }

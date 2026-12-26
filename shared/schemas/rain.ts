@@ -20,6 +20,8 @@ export const rainDayQuerySchema = z.object({
 export type RainEntryInput = z.infer<typeof rainEntrySchema>;
 
 export interface VillageRainSummary {
+  latitude: number;
+  longitude: number;
   villageId: number;
   villageName: string;
   villageNameHi: string | null;

@@ -23,6 +23,7 @@ export async function listVillageRain(db: Db, asOfDay: string): Promise<VillageR
     villageId: number;
     villageName: string;
     villageNameHi: string | null;
+    latitude: number; longitude: number;
     districtName: string;
     totalMm: number;
     readyForSowing: boolean;
@@ -31,7 +32,7 @@ export async function listVillageRain(db: Db, asOfDay: string): Promise<VillageR
   }>(
     db,
     sql`SELECT v.id AS "villageId", v.name AS "villageName", v.name_hi AS "villageNameHi",
-               d.name AS "districtName",
+               d.name AS "districtName", v.latitude::float8 AS latitude, v.longitude::float8 AS longitude,
                round(coalesce(sum(r.mm), 0), 1)::float8 AS "totalMm",
                (coalesce(sum(r.mm), 0) >= ${SOWING_RAIN_MM}) AS "readyForSowing",
                last_r."lastRainedOn",

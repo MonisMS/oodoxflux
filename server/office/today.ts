@@ -1,12 +1,14 @@
 import "server-only";
 import { rows, sql, type Db } from "../db";
+import { pendingMessages } from "../messages/pending";
 import type { OfficeToday } from "@/shared/schemas/office";
 
 const today = sql`(now() AT TIME ZONE 'Asia/Kolkata')::date`;
 
 /** What waits for the office right now. Every number is counted from the same records the linked screen shows. */
 export async function officeToday(db: Db): Promise<OfficeToday> {
-  const [row] = await rows<OfficeToday & Record<string, unknown>>(
+  const [[row], messages] = await Promise.all([
+    rows<Omit<OfficeToday, "messages">>(
     db,
     sql`SELECT
       (SELECT json_build_object('count', count(*), 'since', min(received_at)) FROM booking_request WHERE status = 'new') AS requests,
@@ -19,7 +21,6 @@ export async function officeToday(db: Db): Promise<OfficeToday> {
         JOIN machine m ON m.id = due.machine_id WHERE due.is_due AND m.status = 'available') AS service,
       (SELECT json_build_object('count', count(*), 'amount', coalesce(sum(amount), 0)::text, 'since', min(collected_at)) FROM field_cash WHERE handed_over_at IS NULL) AS cash,
       (SELECT json_build_object('count', count(*), 'names', coalesce(json_agg(name ORDER BY name), '[]')) FROM spare_part_stock WHERE needs_reorder) AS parts,
-      (SELECT json_build_object('count', count(*)) FROM notification_outbox WHERE status = 'queued') AS messages,
       (SELECT json_build_object('count', count(*)) FROM booking b JOIN rental_service rs ON rs.id = b.rental_service_id WHERE b.status = 'queued' AND NOT rs.is_take_home) AS waiting,
       (SELECT json_build_object(
           'booked', count(DISTINCT b.id) FILTER (WHERE b.status = 'scheduled'),
@@ -27,6 +28,9 @@ export async function officeToday(db: Db): Promise<OfficeToday> {
           'done', count(DISTINCT b.id) FILTER (WHERE b.status = 'completed'))
         FROM machine_schedule ms JOIN booking b ON b.id = ms.booking_id
         WHERE ms.kind = 'job' AND NOT ms.is_cancelled AND (ms.ends_at AT TIME ZONE 'Asia/Kolkata')::date = ${today}) AS jobs`,
-  );
-  return row!;
+    ),
+    // The messages screen leaves out the ones that no longer apply, so count the same list.
+    pendingMessages(db),
+  ]);
+  return { ...row!, messages: { count: messages.length } };
 }

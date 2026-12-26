@@ -1,4 +1,5 @@
 "use client";
+import { MapPin, Tractor, CalendarClock } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "@/lib/api-client";
@@ -20,15 +21,15 @@ export function JobFacts({ job }: { job: JobSummary }) {
   const hindi = i18n.language === "hi";
   const starts = new Date(job.startsAt);
   return (
-    <div className="grid gap-1">
+    <div className="grid gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="text-xl font-bold">
+        <p className="flex items-center gap-2 text-xl font-bold text-brand-700"><CalendarClock size={22}/>
           {dateText(starts, i18n.language)}, {timeText(starts, i18n.language)}
         </p>
         <span className={`rounded-full border px-3 py-1 text-sm font-semibold ${STAGE_LOOK[job.stage]}`}>{t(`jobs.stage.${job.stage}`)}</span>
       </div>
-      <p className="text-lg font-semibold">{(hindi && job.serviceNameHi) || job.serviceName}</p>
-      <p className="text-lg">
+      <p className="flex items-center gap-2 text-lg font-semibold"><Tractor size={20}/>{(hindi && job.serviceNameHi) || job.serviceName}</p>
+      <p className="flex items-center gap-2 text-lg"><MapPin size={20}/>
         {job.farmerName}, {(hindi && job.villageNameHi) || job.villageName}
       </p>
       <p>
@@ -76,7 +77,7 @@ export function Choice<V extends string>({ label, name, value, options, error, o
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className={`${ui.card} grid gap-4 p-4`}>
-      <h2 className="text-xl font-bold">{title}</h2>
+      <h2 className="flex items-center gap-2 text-xl font-bold text-brand-700"><CalendarClock size={22}/>{title}</h2>
       {children}
     </section>
   );

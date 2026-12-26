@@ -1,4 +1,5 @@
 "use client";
+import * as Tabs from "@radix-ui/react-tabs";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,10 +27,15 @@ export function RatesScreen() {
       </header>
       <Problem text={board.isError ? errorText(board.error) : undefined} />
       {board.isPending && <p>{t("jobs.loading")}</p>}
-      {board.data && <Prices board={board.data} />}
-      <PaySection />
-      {board.data && <LoansAndClaims board={board.data} />}
-      {board.data && <Bigha board={board.data} />}
+      <Tabs.Root defaultValue="prices" className="grid gap-4">
+        <Tabs.List aria-label={t("rates.title")} className="segments sm:grid-cols-4!">
+          {["prices","pay","loans","bigha"].map(key=><Tabs.Trigger className="px-2 py-2 text-sm" key={key} value={key}>{t("rates."+key)}{key==="loans" && " / "+t("rates.claims")}</Tabs.Trigger>)}
+        </Tabs.List>
+        <Tabs.Content value="prices">{board.data && <Prices board={board.data}/>}</Tabs.Content>
+        <Tabs.Content value="pay"><PaySection/></Tabs.Content>
+        <Tabs.Content value="loans" className="grid gap-4">{board.data && <LoansAndClaims board={board.data}/>}</Tabs.Content>
+        <Tabs.Content value="bigha">{board.data && <Bigha board={board.data}/>}</Tabs.Content>
+      </Tabs.Root>
     </div>
   );
 }

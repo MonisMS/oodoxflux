@@ -34,7 +34,7 @@ export function WaitingList({ rows, onBooked, onPlanned }: { rows: QueueRow[]; o
         return (
           <section key={key} className={`${ui.card} p-4 sm:p-6`}>
             <h2 className="text-lg font-bold">{title(list[0]!)}</h2>
-            <ol className="mt-2 divide-y divide-line">
+            <ol className="mt-2 divide-y divide-line [&>li]:py-5">
               {list.map((row) => {
                 const isOpen = (what: string) => open?.id === row.bookingId && open.what === what;
                 const close = () => setOpen(null);
@@ -42,7 +42,7 @@ export function WaitingList({ rows, onBooked, onPlanned }: { rows: QueueRow[]; o
                   <li key={row.bookingId} className="py-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-start gap-3">
-                        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-100 font-bold text-brand-800">{row.position}</span>
+                        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-100 font-bold text-brand-800">{row.position}</span>
                         <div>
                           <p className="font-semibold">{row.farmerName}</p>
                           <p className="text-sm text-muted">

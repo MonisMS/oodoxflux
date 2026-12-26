@@ -14,6 +14,7 @@ import { Day, Problem, useErrorText, useKhataAction } from "./parts";
 export function KhataList() {
   const { t, i18n } = useTranslation();
   const errorText = useErrorText();
+  const [overdue, setOverdue] = useState(false);
   const [search, setSearch] = useState("");
   const list = useQuery({
     queryKey: ["khata", "list", search],
@@ -43,8 +44,12 @@ export function KhataList() {
         <Problem text={list.isError ? errorText(list.error) : undefined} />
         {list.isPending && <p className="mt-4">{t("jobs.loading")}</p>}
         {list.data?.farmers.length === 0 && <p className="mt-4">{t("khata.nobody")}</p>}
-        <ul className="mt-4 divide-y divide-line">
-          {list.data?.farmers.map((farmer) => (
+        {list.data && <label className="flex min-h-12 items-center gap-2 font-medium">
+          <input type="checkbox" checked={overdue} onChange={e=>setOverdue(e.target.checked)} className="size-5" />
+          {t("khata.overdue")} · {list.data.farmers.filter(f=>f.overdueSince).length}
+        </label>}
+        <ul className="mt-2 divide-y divide-line">
+          {list.data?.farmers.filter(f=>!overdue||f.overdueSince).map((farmer) => (
             <li key={farmer.id}>
               <Link href={`/office/khata/${farmer.id}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg px-1 py-3 hover:bg-brand-50">
                 <span>
@@ -68,7 +73,7 @@ export function KhataList() {
 function Due({ due }: { due: string }) {
   const { t } = useTranslation();
   const value = Number(due);
-  return <strong className="min-w-28 text-right text-base">{value < 0 ? t("khata.advance", { amount: rupees(-value) }) : rupees(due)}</strong>;
+  return <strong className="text-right text-lg text-brand-800">{value < 0 ? t("khata.advance", { amount: rupees(-value) }) : rupees(due)}</strong>;
 }
 
 function Cash({ cash }: { cash: CashWithOperator[] }) {

@@ -43,7 +43,7 @@ export function JobScreen({ id }: { id: number }) {
         <>
           <section className={`${ui.card} grid gap-3 p-4`}>
             <JobFacts job={job} />
-            <a href={`tel:${job.farmerPhone}`} className={`${ui.secondary} text-lg`}>
+            <a href={`tel:${job.farmerPhone}`} className={`${ui.secondary} min-h-14 bg-brand-50! text-lg text-brand-700!`}>
               <Phone aria-hidden className="size-5" /> {t("jobs.call")}
             </a>
           </section>
@@ -54,7 +54,7 @@ export function JobScreen({ id }: { id: number }) {
           {job.stage !== "scheduled" && job.stage !== "started" && <CashPanel jobId={job.id} />}
           {job.stage !== "scheduled" && <Fuel job={job} />}
           {job.stage === "started" && (
-            <Link href={`/op/jobs/${job.cardId}/breakdown`} className={`${ui.secondary} min-h-14 text-lg text-danger`}>
+            <Link href={`/op/jobs/${job.cardId}/breakdown`} className={`${ui.secondary} min-h-14 border-red-200! bg-danger-50! text-lg text-danger!`}>
               {t("stop.broke")}
             </Link>
           )}

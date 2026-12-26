@@ -102,13 +102,13 @@ async function tellQueued(tx: Tx, bookingId: number) {
 export async function tellScheduled(tx: Tx, bookingId: number) {
   const [row] = await rows<{
     farmer_id: number; name: string; name_hi: string | null; field: string | null; acres: string | null;
-    starts_at: string; operator_id: number | null; operator_name: string | null; operator_phone: string | null;
+    starts_at: string; slot_id: number; operator_name: string | null; operator_phone: string | null;
   }>(
     tx,
     sql`SELECT b.farmer_id, rs.name, rs.name_hi, fi.label AS field, trim_scale(fi.area_acres)::text AS acres,
                (SELECT min(ms.starts_at + make_interval(mins => ms.travel_minutes::int)) FROM machine_schedule ms
                 WHERE ms.booking_id = b.id AND NOT ms.is_cancelled) AS starts_at,
-               u.id AS operator_id, u.full_name AS operator_name, u.phone AS operator_phone
+               os.id AS slot_id, u.full_name AS operator_name, u.phone AS operator_phone
         FROM booking b JOIN rental_service rs ON rs.id = b.rental_service_id
         LEFT JOIN field fi ON fi.id = b.field_id
         LEFT JOIN operator_schedule os ON os.booking_id = b.id AND NOT os.is_cancelled
@@ -119,7 +119,8 @@ export async function tellScheduled(tx: Tx, bookingId: number) {
   await queueMessage(tx, {
     farmerId: row!.farmer_id,
     template: "booking_confirmed",
-    key: `booking_confirmed:${bookingId}:${start.toISOString()}:${row!.operator_id ?? "none"}`,
+    // Moving back to the same time and operator still creates a new assignment.
+    key: `booking_confirmed:${bookingId}:slot:${row!.slot_id}`,
     values: (language) => ({
       service_name: (language === "hi" && row!.name_hi) || row!.name,
       date: dateText(start, language),

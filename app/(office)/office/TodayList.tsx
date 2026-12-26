@@ -12,8 +12,8 @@ import { Problem, useErrorText } from "./khata/parts";
 
 const REFRESH = 30_000;
 
-/** The first screen of the day: only what waits for someone in the office, the most pressing first. */
-export function TodayScreen({ first }: { first: OfficeToday }) {
+/** On the office home: only what waits for someone in the office, the most pressing first. */
+export function TodayList({ first }: { first: OfficeToday }) {
   const { t } = useTranslation();
   const errorText = useErrorText();
   const today = useQuery({ queryKey: ["office", "today"], queryFn: () => call<OfficeToday>("/api/office/today"), initialData: first, refetchInterval: REFRESH });
@@ -25,7 +25,7 @@ export function TodayScreen({ first }: { first: OfficeToday }) {
     { key: "broken", href: "/office/machines", count: data.broken.count, more: names(data.broken.names), urgent: true },
     { key: "requests", href: "/office/requests", count: data.requests.count, more: since(data.requests.since), urgent: true },
     { key: "lateTools", href: "/office/tools", count: data.lateTools.count, more: names(data.lateTools.names) },
-    { key: "waiting", href: "/office/board?tab=queue", count: data.waiting.count, more: t("home.planHint") },
+    { key: "waiting", href: "/office/board?view=queue", count: data.waiting.count, more: t("home.planHint") },
     { key: "service", href: "/office/machines", count: data.service.count, more: names(data.service.names) },
     { key: "cash", href: "/office/khata", count: data.cash.count, more: <>{rupees(data.cash.amount)}, {since(data.cash.since)}</> },
     { key: "parts", href: "/office/machines", count: data.parts.count, more: names(data.parts.names) },
@@ -34,10 +34,10 @@ export function TodayScreen({ first }: { first: OfficeToday }) {
   const open = cards.filter((card) => card.count > 0);
   const clear = cards.filter((card) => card.count === 0);
   return (
-    <div className="grid gap-5">
+    <section className="grid gap-3">
       <header>
-        <h1 className="text-2xl font-bold">{t("home.title")}</h1>
-        <p className="mt-1 text-muted">{t("home.jobs", data.jobs)}</p>
+        <h2 className="text-xl font-bold">{t("home.title")}</h2>
+        <p className="text-muted">{t("home.jobs", data.jobs)}</p>
       </header>
       <Problem text={today.isError ? errorText(today.error) : undefined} />
       {open.length === 0 && <p className={`${ui.card} p-6 font-medium`}>{t("home.nothing")}</p>}
@@ -61,6 +61,6 @@ export function TodayScreen({ first }: { first: OfficeToday }) {
           <span>{t("home.clear")} {clear.map((card) => t(`home.name.${card.key}`)).join(", ")}</span>
         </p>
       )}
-    </div>
+    </section>
   );
 }
