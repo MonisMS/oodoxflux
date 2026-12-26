@@ -1,15 +1,18 @@
 "use client";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Empty, Segments, Sheet } from "@/components/kit";
+import { Empty, Sheet } from "@/components/kit";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { timeText } from "@/shared/dates";
 import type { DaySchedule } from "@/shared/schemas/board";
 import { useName } from "./board/parts";
 import { useDay } from "./day";
 
-const COLOUR = { free: "bg-brand-100 text-brand-800", working: "bg-gold text-[#3b2503]", booked: "bg-brand-600 text-white", broken: "bg-clay text-white" };
-type Look = keyof typeof COLOUR;
-const LOOKS = Object.keys(COLOUR) as Look[];
+const DOT = { free: "bg-emerald-500", working: "bg-gold", booked: "bg-brand-600", broken: "bg-destructive" };
+type Look = keyof typeof DOT;
+const LOOKS = Object.keys(DOT) as Look[];
 
 function lookAt(day: DaySchedule, now: number) {
   return day.machines.map((machine) => {
@@ -34,31 +37,34 @@ export function MachinesNow({ today }: { today: string }) {
   const types = [...new Set(shown.map((machine) => machine.type))];
   const time = (at: string) => timeText(new Date(at), i18n.language);
   return (
-    <section aria-label={t("home.machinesNow")} className="flex flex-wrap items-center gap-x-5 gap-y-3">
-      <h2>{t("home.machinesNow")}</h2>
-      <div className="flex flex-wrap gap-2">
+    <section aria-label={t("home.machinesNow")}>
+      <h2 className="mb-3">{t("home.machinesNow")}</h2>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {LOOKS.map((look) => (
-          <button key={look} type="button" aria-haspopup="dialog" onClick={() => setOpen(look)}
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line-strong bg-surface py-1 pr-3 pl-1.5 text-sm font-medium hover:bg-canvas pointer-coarse:min-h-11">
-            <span className={`grid h-7 min-w-7 place-items-center rounded-md px-1.5 font-bold ${COLOUR[look]}`}>{count(look)}</span>
+          <Button key={look} type="button" variant="outline" aria-haspopup="dialog" onClick={() => setOpen(look)} className="h-12 justify-start border-border px-4">
+            <span aria-hidden className={`size-2 rounded-full ${DOT[look]}`} />
             {t(`home.machine.${look}`)}
-          </button>
+            <span className="ml-auto text-base font-semibold tabular-nums">{count(look)}</span>
+          </Button>
         ))}
       </div>
       <Sheet title={t("home.machinesNow")} open={open !== null} onClose={() => setOpen(null)}>
         {open && (
-          <div className="grid gap-6">
-            <Segments label={t("home.state")} value={open} onSelect={setOpen} items={LOOKS.map((look) => ({ value: look, label: `${t(`home.machine.${look}`)} ${count(look)}` }))} />
+          <Tabs value={open} onValueChange={(next) => setOpen(next as Look)} className="gap-6">
+            <TabsList className="grid h-auto! w-full grid-cols-2 bg-secondary sm:grid-cols-4">
+              {LOOKS.map((look) => <TabsTrigger key={look} value={look} className="h-9 text-xs">{t(`home.machine.${look}`)} {count(look)}</TabsTrigger>)}
+            </TabsList>
+            <TabsContent value={open} className="grid gap-6">
             {shown.length === 0 && <Empty>{t("home.noMachines")}</Empty>}
             {types.map((type) => {
               const list = shown.filter((machine) => machine.type === type);
               return (
                 <section key={type}>
                   <h3 className="mb-2">{t(`board.type.${type}`, type)} <span className="font-normal text-muted">{list.length}</span></h3>
-                  <ul className={open === "free" || open === "broken" ? "flex flex-wrap gap-2" : "divide-y divide-line border-y border-line"}>
+                  <ul className={open === "free" || open === "broken" ? "flex flex-wrap gap-x-2" : "divide-y divide-line border-y border-line"}>
                     {list.map(({ id, code, block, hoursLeft }) => (
                       <li key={id} className="flex items-center gap-3 py-1.5">
-                        <span className={`rounded-md px-2.5 py-1 text-sm font-semibold ${COLOUR[open]}`}>{code}</span>
+                        <Badge variant="outline" className="gap-1.5 rounded-md px-2.5 py-1 text-sm"><span aria-hidden className={`size-2 rounded-full ${DOT[open]}`} />{code}</Badge>
                         {/* No new job can be put on it until the service is done. */}
                         {open === "free" && hoursLeft !== null && hoursLeft <= 0 && <span className="text-sm font-medium text-danger">{t("home.serviceFirst")}</span>}
                         {block && open !== "free" && open !== "broken" && (
@@ -73,7 +79,8 @@ export function MachinesNow({ today }: { today: string }) {
                 </section>
               );
             })}
-          </div>
+            </TabsContent>
+          </Tabs>
         )}
       </Sheet>
     </section>

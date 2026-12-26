@@ -276,7 +276,7 @@ function Form({ request, phone: startPhone, farmer: startFarmer, services, villa
       <PageHeader title={t(request ? "desk.checkTitle" : "desk.title")} note={t(request ? "desk.checkNote" : "desk.note")}
         {...(request ? { back: { href: "/office/requests", label: t("menu.requests") } } : {})} />
       <FormProvider {...form}>
-      <form noValidate className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_31rem] xl:gap-8" onSubmit={(event) => { event.preventDefault(); void save(isTool ? "wait" : "approve"); }}>
+      <form noValidate className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_33rem] xl:gap-8 min-[90rem]:grid-cols-[minmax(0,1fr)_39rem]" onSubmit={(event) => { event.preventDefault(); void save(isTool ? "wait" : "approve"); }}>
         <div className="grid content-start gap-7">
           {request ? (
             <Section title={t("desk.said")}>

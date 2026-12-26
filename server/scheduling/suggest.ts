@@ -74,7 +74,8 @@ export async function listTimes(db: Db, input: TimesQuery): Promise<Times> {
   const result: Times = { hours, why: dryMm === null ? null : "RAIN", rainMm: dryMm, rainNeeded: SOWING_RAIN_MM, days: {}, slots: [], next: null };
   if (dryMm !== null) return result;
   const today = indiaDay(new Date());
-  const month = Array.from({ length: 31 }, (_, i) => addDays(`${input.month}-01`, i)).filter((day) => day.startsWith(input.month));
+  // Six weeks: the calendar also shows the first days of the next month.
+  const month = Array.from({ length: 42 }, (_, i) => addDays(`${input.month}-01`, i));
   const after = Array.from({ length: NEXT_DAYS + 1 }, (_, i) => addDays(input.day, i));
   const days = [...new Set([...month, ...after])].filter((day) => day >= today).sort();
   if (days.length === 0) return result;
