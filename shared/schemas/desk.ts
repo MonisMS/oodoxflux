@@ -24,10 +24,13 @@ export interface Suggestion {
   rainNeeded: number;
 }
 
-/** The calendar on the booking form: which days of `month` still have a free time, and every time on `day`. */
+/**
+ * The calendar on the booking form: which days of `month` still have a free time, and every time on `day`.
+ * The work, village and amount may be missing, because the calendar shows before the form is filled in.
+ */
 export const timesSchema = z
   .object({
-    ...suggestSchema.omit({ preferredDate: true, after: true }).shape,
+    ...suggestSchema.pick({ serviceId: true, villageId: true, crop: true, quantity: true }).partial().shape,
     day: bookingCreateSchema.shape.preferredDate,
     month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, { error: "Choose the month" }),
   })
@@ -36,6 +39,8 @@ export type TimesQuery = z.infer<typeof timesSchema>;
 
 export interface Times {
   hours: number;
+  /** Something about the job is not known yet: a time is free for some machine, for a short job. */
+  rough: boolean;
   /** Set when no day can work yet, because the seed waits for rain. */
   why: "RAIN" | null;
   rainMm: number | null;

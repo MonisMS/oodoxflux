@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { CloudRain, Eye, EyeOff, Leaf, ListOrdered, LockKeyhole, ReceiptText, ShieldCheck, Sprout, UserRound } from "lucide-react";
+import { CloudRain, Eye, EyeOff, Leaf, ListOrdered, LockKeyhole, ReceiptText, Sprout, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState, type ComponentProps, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,7 +8,7 @@ import { InstallButton } from "@/components/InstallApp";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { LogoMark } from "@/components/Logo";
 import { ApiError, call } from "@/lib/api-client";
-import { ui } from "@/lib/ui";
+import { Input } from "@/components/ui/input";
 import { loginSchema } from "@/shared/schemas/auth";
 import { DemoLogin } from "./DemoLogin";
 
@@ -64,9 +64,9 @@ export function LoginForm({ demo }: { demo: boolean }) {
   const [first, ...rest] = t("app.name").split(" ");
   return (
     <main className="grid min-h-dvh max-lg:grid-rows-[auto_1fr] lg:grid-cols-2">
-      <section className="relative isolate m-3 flex min-h-60 flex-col overflow-hidden rounded-3xl border border-line p-6 pt-14 lg:sticky lg:top-4 lg:m-4 lg:min-h-[calc(100dvh-2rem)] lg:self-start lg:rounded-[2rem] lg:p-9 xl:p-12">
-        <Image src="/login-rows.webp" alt="" fill sizes="(min-width: 1024px) 50vw, 100vw" preload className="-z-10 object-cover object-[50%_45%] lg:object-center" />
-        <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-2/5 bg-linear-to-t from-[#101c0ccc] to-transparent max-lg:hidden" />
+      <section className="relative isolate flex min-h-44 flex-col overflow-hidden p-6 pt-16 lg:sticky lg:top-0 lg:min-h-dvh lg:self-start lg:p-9 xl:p-12">
+        <Image src="/login-rows.webp" alt="" fill sizes="(min-width: 1024px) 50vw, 100vw" preload className="-z-10 object-cover opacity-90 [mask-image:linear-gradient(to_bottom,black_65%,transparent)] lg:[mask-image:linear-gradient(to_right,black_70%,transparent)] object-[50%_45%] lg:object-center" />
+        <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-2/5 [mask-image:linear-gradient(to_right,black_70%,transparent)] bg-linear-to-t from-[#101c0ccc] to-transparent max-lg:hidden" />
         <span aria-hidden className="mb-5 grid size-14 place-items-center rounded-full bg-[#f6f8d8] text-brand-700 max-lg:hidden"><Sprout size={26} strokeWidth={1.7} /></span>
         <p className="max-w-[13ch] font-serif text-[1.75rem] lg:max-w-[11ch] leading-[1.150] font-semibold tracking-tight text-brand-800 lg:text-[3.250rem] [html:lang(hi)_&]:max-w-[14ch] [html:lang(hi)_&]:leading-[1.350]">{t("auth.headline")}</p>
         <span aria-hidden className="mt-4 h-[3px] w-14 rounded-full bg-leaf lg:mt-6" />
@@ -84,16 +84,16 @@ export function LoginForm({ demo }: { demo: boolean }) {
       <div className="absolute top-6 right-6 z-10 rounded-lg border border-line bg-surface/90 lg:right-8 [&_button]:text-ink">
         <LanguageToggle />
       </div>
-      <div className="flex justify-center px-6 py-7 lg:items-center lg:px-10 lg:py-8">
-        <div className="grid w-full max-w-md content-start gap-5">
+      <div className="flex justify-center px-6 pb-4 lg:items-center lg:px-10 lg:pt-16">
+        <div className="grid w-full max-w-sm content-start gap-2.5">
           <div className="grid justify-items-center text-center">
-            <LogoMark className="size-14 lg:size-[4.250rem]" />
-            <p className="mt-2.5 font-serif text-[1.750rem] leading-tight font-semibold tracking-tight lg:text-[2.125rem]">{first} <span className="text-leaf">{rest.join(" ")}</span></p>
-            <span aria-hidden className="mt-3 h-[3px] w-12 rounded-full bg-leaf" />
-            <h1 className="mt-5 text-2xl text-brand-800">{t("auth.welcome")}</h1>
+            <LogoMark className="size-11 lg:size-12" />
+            <p className="mt-1 font-serif text-[1.750rem] leading-tight font-semibold tracking-tight lg:text-[2.125rem]">{first} <span className="text-leaf">{rest.join(" ")}</span></p>
+            <span aria-hidden className="mt-2 h-[3px] w-12 rounded-full bg-leaf" />
+            <h1 className="mt-2 text-xl text-brand-800">{t("auth.welcome")}</h1>
             <p className="text-muted">{t("auth.subtitle")}</p>
           </div>
-          <form className="login-form grid gap-3.5" noValidate onSubmit={send}>
+          <form className="login-form grid gap-2.5" noValidate onSubmit={send}>
             <Field
               {...field("phone")}
               label={t("auth.phone")}
@@ -118,7 +118,7 @@ export function LoginForm({ demo }: { demo: boolean }) {
               suffix={
                 <button
                   type="button"
-                  className="absolute top-0 right-1 grid size-[3.25rem] place-items-center text-muted"
+                  className="absolute top-0 right-1 grid size-11 place-items-center text-muted"
                   aria-label={t(visible ? "design.hide" : "design.show")}
                   onClick={() => setVisible(!visible)}
                 >
@@ -133,7 +133,7 @@ export function LoginForm({ demo }: { demo: boolean }) {
                 {problem}
               </p>
             )}
-            <button type="submit" className="relative mt-1 inline-flex min-h-[3.25rem] items-center justify-center rounded-xl bg-[#263d21] px-4 text-base font-semibold text-white hover:bg-brand-600 disabled:opacity-55" disabled={busy}>
+            <button type="submit" className="relative mt-1 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#263d21] px-4 text-base font-semibold text-white hover:bg-brand-600 disabled:opacity-55" disabled={busy}>
               {t(busy ? "auth.wait" : "auth.signIn")}
               <Leaf size={20} strokeWidth={1.6} aria-hidden className="absolute right-5" />
             </button>
@@ -145,11 +145,6 @@ export function LoginForm({ demo }: { demo: boolean }) {
             </Link>
           </p>
           <InstallButton />
-          <div className="relative flex items-center gap-4 overflow-hidden rounded-2xl bg-[#f1f3e6] px-5 py-3.5">
-            <ShieldCheck size={30} strokeWidth={1.6} aria-hidden className="shrink-0 text-brand-700" />
-            <p className="pr-12 text-sm text-muted"><strong className="block font-semibold text-ink">{t("auth.safe")}</strong>{t("auth.safeNote")}</p>
-            <Sprout size={92} strokeWidth={0.9} aria-hidden className="absolute -right-3 -bottom-4 text-[#c9d6b5]" />
-          </div>
         </div>
       </div>
     </main>
@@ -163,17 +158,17 @@ function Field({
   ...input
 }: { suffix?: React.ReactNode; label: string; error?: string } & ComponentProps<"input">) {
   return (
-    <div className="grid gap-1.5">
+    <div className="grid gap-1">
       <label htmlFor={input.name} className="text-[0.9375rem] font-medium">{label}</label>
       <div className="relative">
         <span aria-hidden className="pointer-events-none absolute inset-y-0 left-4 flex items-center gap-3 text-muted">
           {input.name === "phone" ? <><UserRound size={20} /> +91</> : <LockKeyhole size={20} />}
         </span>
-        <input
+        <Input
           id={input.name}
           placeholder=" "
           {...input}
-          className={`${ui.input} min-h-[3.25rem]! rounded-xl! ${input.name === "phone" ? "pl-[5.25rem]!" : "pr-14! pl-12! not-placeholder-shown:tracking-[0.2em]"}`}
+          className={`control h-11! rounded-lg! border-line-strong bg-surface! text-base! text-ink focus-visible:ring-brand-600/30 ${input.name === "phone" ? "pl-[5.25rem]!" : "pr-14! pl-12! not-placeholder-shown:tracking-[0.2em]"}`}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? input.name + "-error" : undefined}
         />

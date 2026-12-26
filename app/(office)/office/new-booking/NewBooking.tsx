@@ -112,8 +112,12 @@ function Form({ request, phone: startPhone, farmer: startFarmer, services, villa
   const amount = Number(values.estimatedQuantity.trim() || (service?.billingUnit === "acre" ? acres : "") || 0);
   const goodAmount = amount > 0 && amount <= 500;
 
-  const job = { serviceId: String(service?.id), villageId: String(workVillage), quantity: String(amount), ...(values.crop && { crop: values.crop }) };
-  const ready = !done && Boolean(service && !isTool && workVillage && goodAmount);
+  // Free times show from the start, like any booking page. Each detail that is filled in makes them exact.
+  const job = {
+    ...(service && { serviceId: String(service.id) }), ...(workVillage && { villageId: String(workVillage) }),
+    ...(service && goodAmount && { quantity: String(amount) }), ...(values.crop && { crop: values.crop }),
+  };
+  const ready = !done && !isTool;
   const timesOn = (day: string, shown: string) => ({
     queryKey: ["times", job, day, shown],
     queryFn: () => call<Times>(`/api/bookings/times?${new URLSearchParams({ ...job, day, month: shown })}`),
@@ -128,7 +132,7 @@ function Form({ request, phone: startPhone, farmer: startFarmer, services, villa
   const picks = times?.slots.find((slot) => slot.startsAt === picked)?.job ?? null;
   // A time staff tapped may already be promised on the phone, so it is never swapped for another without a word.
   const lost = Boolean(picked && times && !best.isPlaceholderData && !picks);
-  const chosen = best.isError ? null : picked ? picks : (times?.slots.find((slot) => slot.job)?.job ?? null);
+  const chosen = best.isError ? null : picked ? picks : times?.rough ? null : (times?.slots.find((slot) => slot.job)?.job ?? null);
 
   function goTo(next: string, how: "asked" | "looking") {
     if (how === "asked") {
@@ -209,7 +213,7 @@ function Form({ request, phone: startPhone, farmer: startFarmer, services, villa
     ].filter((each): each is keyof Values => Boolean(each));
     for (const each of missing) form.setError(each, { message: t(`desk.need.${each}`) });
     if (missing.length > 0) return setError(t("desk.needAll"));
-    if (how === "approve" && !chosen) return setError(t(lost ? "desk.lost" : "desk.pickTime"));
+    if (how === "approve" && (!chosen || times?.rough)) return setError(t(lost ? "desk.lost" : "desk.pickTime"));
     const slot = how === "approve" ? chosen : null;
     setBusy(how);
     try {
