@@ -76,8 +76,6 @@
     "demo": "Try the demo in one tap",
     "title": "Sign in to Dharti",
     "subtitle": "For staff and operators",
-    "about": "Bookings, field jobs and bills in one place.",
-    "demoAbout": { "owner": "Income, rates", "staff": "Bookings, bills", "operator": "Today’s jobs" },
     "phone": "Mobile number",
     "pin": "PIN",
     "signIn": "Sign in",

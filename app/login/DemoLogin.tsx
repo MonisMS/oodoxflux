@@ -25,21 +25,25 @@ export function DemoLogin() {
     }
   }
   return (
-    <section className="demo" aria-labelledby="demo-login">
-      <h2 id="demo-login" className="font-semibold">{t("auth.demo")}</h2>
-      <div className="mt-2 grid grid-cols-3 gap-2">
+    <section className="grid gap-4" aria-labelledby="demo-login">
+      <h2
+        id="demo-login"
+        className="flex items-center gap-3 text-sm text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line"
+      >
+        {t("auth.demo")}
+      </h2>
+      <div className="grid grid-cols-3 gap-2">
         {ROLES.map((role) => {
           const Icon = ICONS[role];
           return (
-            <button key={role} type="button" className={ui.secondary} disabled={busy} onClick={() => void open(role)}>
-              <Icon size={20} aria-hidden />
-              <strong>{t(`roles.${role}`)}</strong>
-              <span>{t(`auth.demoAbout.${role}`)}</span>
+            <button key={role} type="button" className={`${ui.secondary} gap-1.5! px-1!`} disabled={busy} onClick={() => void open(role)}>
+              <Icon size={16} className="shrink-0 text-brand-600" aria-hidden />
+              {t(`roles.${role}`)}
             </button>
           );
         })}
       </div>
-      {problem && <p role="alert" className="mt-2 text-sm text-danger">{problem}</p>}
+      {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
     </section>
   );
 }
