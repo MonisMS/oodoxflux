@@ -173,9 +173,10 @@ Monis adds these on top of the existing tables, in one migration.
 | `rainfall` | mm of rain per village and date, one row each |
 | `booking.continues_booking_id` | Links the 6-acre job to the 4-acre job |
 | `job_card.stuck_engine_on` | Stops stuck time being removed twice |
-| `machine_type.acres_per_hour` | Suggests how long a job takes |
 | `app_settings` | Mechanic's name and phone |
-| Unique UPI reference on `payment` | Stops the same payment being saved twice |
+| `login_attempt` | Counts wrong PINs |
+
+Already in the old database: `rental_service.engine_hours_per_acre` (suggests how long a job takes) and a unique rule for UPI references.
 
 Need another column? Ask Monis. Don't add it yourself.
 

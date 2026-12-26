@@ -1,0 +1,31 @@
+{
+  "app": { "name": "Dharti Agri Rentals", "tagline": "Farm machines, on time", "signOut": "Sign out", "otherLanguage": "हिंदी" },
+  "roles": { "owner": "Owner", "staff": "Staff", "operator": "Operator", "farmer": "Farmer" },
+  "menu": {
+    "office": "Office home", "requests": "Requests", "board": "Board and queue", "replan": "Re-plan",
+    "review": "Job review", "khata": "Bills and payments", "tools": "Tools", "groups": "Groups", "rain": "Rain",
+    "business": "Business", "rates": "Rates and pay", "myJobs": "My jobs",
+    "home": "Home", "book": "Book a machine", "myBookings": "My bookings"
+  },
+  "auth": {
+    "title": "Welcome", "subtitle": "Sign in with your mobile number and PIN.",
+    "phone": "Mobile number", "pin": "PIN", "signIn": "Sign in", "wait": "Please wait…",
+    "newFarmer": "New farmer?", "signUp": "Create account", "signUpTitle": "New farmer account",
+    "signUpSubtitle": "For farmers only. Staff and operators get their login from the office.",
+    "name": "Your name", "village": "Your village", "chooseVillage": "Choose a village",
+    "newPin": "Choose a PIN (4 to 6 numbers)", "haveAccount": "Already have an account?",
+    "seeQueue": "See the public queue"
+  },
+  "errors": {
+    "phone": "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.", "pin": "Enter your PIN.",
+    "newPin": "Use 4 to 6 numbers.", "name": "Enter your name.", "village": "Choose your village.",
+    "knownPhone": "We already have this number. Call the office for your PIN.",
+    "noConnection": "No connection. Check your internet and try again."
+  },
+  "api": {
+    "BAD_LOGIN": "The phone number or PIN is not right.", "TOO_MANY_TRIES": "Too many tries. Wait 15 minutes, or call the office.",
+    "KNOWN_PHONE": "We already have this number. Call the office for your PIN.", "CHECK_FORM": "Check the form and try again.",
+    "SIGN_IN": "Sign in first.", "NOT_ALLOWED": "Your login cannot do this.", "SERVER_ERROR": "Something went wrong. Try again."
+  },
+  "soon": "This screen is being built."
+}

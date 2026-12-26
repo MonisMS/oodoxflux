@@ -19,7 +19,7 @@ Copy from `features/bookings/`: `BookingBoardPage`, `DayGrid`, `QueueTable`, `Bo
 - Travel time, repairs and leave each look different.
 - Refresh every 5 seconds with TanStack Query's `refetchInterval`, instead of the old live stream.
 - Moving someone up the queue needs a reason, and the reason is shown.
-- Suggest the job length: `acres ÷ acres_per_hour`, rounded up. Staff can change it.
+- Suggest the job length: `acres × rental_service.engine_hours_per_acre`, rounded up. Staff can change it.
 - Use Monis's functions to book and move jobs.
 
 ### Operator job: `/op`
@@ -78,7 +78,7 @@ Operator finishes → Farmer agrees ─────────────→ B
 
 - Payments go to the farmer's account, not to one bill. The old design already does this.
 - Accept cash, UPI and part payments. UPI needs its reference number.
-- [ ] Refuse the same UPI reference twice. The old rule only checks that one is present. Monis adds the unique rule in the new migration; you show a clear message when it refuses.
+- [ ] Refuse the same UPI reference twice. The database already blocks this. Show a clear message when it refuses.
 - [ ] Cash taken in the field: the operator records it, and staff mark it as handed over (`modules/field-cash/`).
 
 **Shared rule for double taps:** disable the button, and make the server return the existing result if the job is already finished or billed.

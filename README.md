@@ -6,10 +6,38 @@ Next.js app. Read `docs/00-TEAM-PLAN.md` first, then your own file in `docs/`.
 
 ```bash
 npm install
+cp .env.example .env.local   # then fill in SESSION_SECRET (the file says how)
+npm run db:local             # a database on your laptop; leave it running
+```
+
+In a second terminal:
+
+```bash
+npm run db:reset             # tables and demo data
 npm run dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000. Demo logins, all with PIN `1234` on your laptop:
+
+| Login | Phone |
+|---|---|
+| Owner | 9000000020 |
+| Staff | 9000000021 |
+| Operator | 9000000030 |
+| Farmer | 7000000001 |
+
+After pulling a change to `db/migrations`, run `npm run db:reset` again. It erases your local data.
+
+## Rules for new code
+
+- **Every page** starts with `await requirePage([...])`. The layout alone does not protect it.
+- **Every API** uses `api([...roles], ...)` from `server/api.ts`. Look at `app/api/farmers/[id]/login/route.ts`.
+- For farmers, filter by `user.farmerId`. For operators, filter by `user.id`. Never trust an id sent by the screen.
+- Several writes together go inside `withTransaction`.
+- Show an error with `throw new AppError(409, "CODE", "Message")`.
+- Put all text in `locales/en.json` and `locales/hi.json`.
+- Never run `drizzle-kit push`. Only Monis changes `db/migrations`.
+- To check that no login can open another's pages: `npm run test:access`, with the app running.
 
 ## Send your work
 

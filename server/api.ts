@@ -1,0 +1,58 @@
+import "server-only";
+import type { z } from "zod";
+import { AppError, toAppError } from "./errors";
+import { requireUser, type User } from "./auth/session";
+import type { Role } from "@/shared/roles";
+
+function failure(error: unknown): Response {
+  const known = toAppError(error);
+  if (!known) console.error(error);
+  const { status, code, message, fields } =
+    known ?? { status: 500, code: "SERVER_ERROR", message: "Something went wrong. Try again.", fields: {} };
+  return Response.json({ error: { code, message, fields } }, { status });
+}
+
+async function respond(work: () => Promise<unknown>): Promise<Response> {
+  try {
+    const result = await work();
+    return result instanceof Response ? result : Response.json(result ?? { ok: true });
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** An API anyone may call: login, sign-up and the public queue only. */
+export const publicApi =
+  <C>(work: (request: Request, context: C) => Promise<unknown>) =>
+  (request: Request, context: C) =>
+    respond(() => work(request, context));
+
+/**
+ * An API for some logins. Return plain data; throw AppError for a message.
+ * This checks the role. Check yourself that the record belongs to this farmer or operator.
+ */
+export const api =
+  <C>(allowed: readonly Role[], work: (args: { request: Request; user: User; context: C }) => Promise<unknown>) =>
+  (request: Request, context: C) =>
+    respond(async () => work({ request, context, user: await requireUser(allowed) }));
+
+/** Reads and checks a JSON body. */
+export async function readBody<S extends z.ZodType>(request: Request, schema: S): Promise<z.infer<S>> {
+  const body: unknown = await request.json().catch(() => null);
+  const result = schema.safeParse(body);
+  if (result.success) return result.data;
+  const fields: Record<string, string> = {};
+  for (const issue of result.error.issues) fields[issue.path.join(".")] ??= issue.message;
+  throw new AppError(400, "CHECK_FORM", "Check the form and try again.", fields);
+}
+
+/** The id in the address, such as /api/jobs/12. */
+export async function readId(params: Promise<Record<string, string | string[] | undefined>>, name = "id"): Promise<number> {
+  const id = Number((await params)[name]);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new AppError(404, "NOT_FOUND", "Not found.");
+  return id;
+}
+
+/** Where the request came from, for counting wrong PINs. Vercel sets this header. */
+export const callerAddress = (request: Request) =>
+  request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";

@@ -77,9 +77,7 @@ rainfall             village_id, rained_on, mm, entered_by
                      UNIQUE (village_id, rained_on)
 booking              + continues_booking_id (unique, points to booking)
 job_card             + stuck_engine_on boolean, default true
-machine_type         + acres_per_hour
 app_settings         mechanic_name, mechanic_phone
-payment              + unique reference when method is upi
 ```
 
 Two existing database rules also need a change:
