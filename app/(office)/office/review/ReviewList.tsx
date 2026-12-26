@@ -21,7 +21,7 @@ export function ReviewList() {
   const list = useQuery({ queryKey: ["khata", "review"], queryFn: () => call<ReviewRow[]>("/api/review"), refetchInterval: 10_000 });
   const of = (state: ReviewState) => (list.data ?? []).filter((job) => job.state === state);
   const jobs = of(tab);
-  const toCheck = jobs.some((job) => job.state === "disputed" || job.acresWarning);
+  const toCheck = jobs.some((job) => job.state === "disputed" || job.acresWarning || !job.complete);
   return (
     <div className="grid gap-6">
       <PageHeader title={t("menu.review")} note={t("review.intro")} />
@@ -40,6 +40,7 @@ export function ReviewList() {
             <thead>
               <tr>
                 <th>{t("home.farmer")}</th>
+                {tab === "waiting" && <th>{t("auth.phone")}</th>}
                 <th>{t("home.work")}</th>
                 <th>{t("jobs.machine")}</th>
                 <th>{t("review.done")}</th>
@@ -54,6 +55,7 @@ export function ReviewList() {
                     <Link href={`/office/review/${job.id}`} className="whole font-medium">{job.farmerName}</Link>
                     <span className="block text-sm text-muted">{name(job.villageName, job.villageNameHi)}</span>
                   </td>
+                  {tab === "waiting" && <td><a href={`tel:+91${job.farmerPhone}`} className="relative z-10 inline-flex items-center whitespace-nowrap underline-offset-2 hover:underline max-md:underline pointer-coarse:min-h-11">{job.farmerPhone}</a></td>}
                   <td>
                     {name(job.serviceName, job.serviceNameHi)}
                     {job.fieldLabel && <><span className="md:hidden">, </span><span className="text-sm text-muted md:block">{job.fieldLabel}</span></>}
@@ -65,9 +67,14 @@ export function ReviewList() {
                     <td className="text-sm">
                       {job.state === "disputed" && <span className="block text-danger">{t(`review.about.${job.about ?? "other"}`)}{job.note && `: ${job.note}`}</span>}
                       {job.acresWarning && <span className="block text-gold-700">{t("khata.jobs.acres", { done: job.acresDone, booked: job.acresBooked })}</span>}
+                      {!job.complete && <span className="block text-gold-700">{t("review.partOpen")}</span>}
                     </td>
                   )}
-                  <td className="num end whitespace-nowrap text-sm font-semibold"><span className="text-brand-700">{t(job.state === "disputed" ? "review.settle" : "review.open")}</span></td>
+                  <td className="num end whitespace-nowrap text-sm font-semibold">
+                    {job.state === "agreed" && job.complete
+                      ? <Link href={`/office/khata/${job.farmerId}`} className="relative z-10 inline-flex items-center text-brand-700 hover:underline pointer-coarse:min-h-11">{t("review.toBill")}</Link>
+                      : <span className="text-brand-700">{t(job.state === "disputed" ? "review.settle" : "review.open")}</span>}
+                  </td>
                 </tr>
               ))}
             </tbody>

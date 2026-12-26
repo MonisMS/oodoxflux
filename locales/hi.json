@@ -1068,7 +1068,8 @@
     "problem": "क्या देखना है",
     "done": "पूरा हुआ",
     "photos": "खेत की फ़ोटो",
-    "saveChangeAmount": "सुधार सेव करें: {{amount}}"
+    "saveChangeAmount": "सुधार सेव करें: {{amount}}",
+    "partOpen": "इस खेत का दूसरा हिस्सा अभी पूरा नहीं हुआ।"
   },
   "board": {
     "tab": {

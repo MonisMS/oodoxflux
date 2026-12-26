@@ -1068,7 +1068,8 @@
     "problem": "To check",
     "done": "Finished",
     "photos": "Photos of the field",
-    "saveChangeAmount": "Save the correction: {{amount}}"
+    "saveChangeAmount": "Save the correction: {{amount}}",
+    "partOpen": "Another part of this field is not finished yet."
   },
   "board": {
     "tab": {
