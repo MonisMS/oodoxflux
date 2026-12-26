@@ -56,8 +56,8 @@ export async function placeInSlot(
     if (mm < SOWING_RAIN_MM)
       throw new AppError(409, "WAITING_FOR_RAIN", `Soybean waits for ${SOWING_RAIN_MM} mm of rain. This village has ${mm} mm so far. Keep the booking in the queue.`);
   }
-  const { pick, problems } = found
-    ? { pick: found, problems: [] }
+  const { pick, problems, reasons } = found
+    ? { pick: found, problems: [], reasons: [] }
     : checkSlot(
         await loadCalendar(tx, start, end),
         await loadServiceNeeds(tx, job.serviceId),
@@ -66,7 +66,7 @@ export async function placeInSlot(
         slot.hours,
         slot,
       );
-  if (!pick) throw new AppError(409, "SLOT_NOT_FREE", `${problems.join(". ")}.`, { startsAt: problems.join(". ") });
+  if (!pick) throw new AppError(409, "SLOT_NOT_FREE", `${problems.join(". ")}.`, { startsAt: problems.join(". ") }, reasons);
   for (const machine of pick.machines) {
     await tx.execute(sql`INSERT INTO machine_schedule (machine_id, kind, booking_id, starts_at, ends_at, travel_minutes)
       VALUES (${machine.machineId}, 'job', ${job.bookingId}, ${new Date(start.getTime() - machine.travelMinutes * 60_000).toISOString()},

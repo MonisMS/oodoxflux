@@ -151,7 +151,7 @@ function MachineRow({ machine, highest, days }: { machine: MachineMoney; highest
   const cost = parts.reduce((sum, [, amount]) => sum + Math.round(Number(amount) * 100), 0) / 100;
   return (
     <tr>
-      <td><span className="font-medium">{machine.code}</span><span className="block text-sm text-muted">{machine.type}</span></td>
+      <td><span className="font-medium">{machine.code}</span><span className="block text-sm text-muted">{t(`machineType.${machine.type.toLowerCase().replaceAll(" ", "_")}`, machine.type)}</span></td>
       <td className="md:pr-10!">{machine.pulled && income === 0 ? <span className="text-muted">{t("business.onTractor")}</span> : <><span className="text-muted md:hidden">{t("business.income")}: </span>{whole(income)}{income > 0 && <Split share={income / highest} left={Number(machine.left) / income} />}</>}</td>
       <td data-label={t("business.cost")} className="num">{whole(cost)}<span className="text-sm text-muted before:content-['_·_'] empty:hidden md:block md:before:content-none">{parts.map(([name, amount]) => t(`business.costs.${name}`) + (parts.length > 1 ? ` ${whole(amount)}` : "")).join(", ")}</span></td>
       <td className={`num end font-semibold ${Number(machine.left) < 0 ? "text-danger!" : ""}`}>{whole(machine.left)}<span className="block text-xs font-normal text-muted md:hidden">{t("business.left")}</span></td>

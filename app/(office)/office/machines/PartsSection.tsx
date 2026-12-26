@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
 import { Badge, Section, Sheet } from "@/components/kit";
 import { call } from "@/lib/api-client";
+import { machineType } from "@/lib/machine-text";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
 import { rupees } from "@/shared/money";
@@ -67,7 +68,7 @@ function Part({ part }: { part: PartRow }) {
     <tr>
       <td>
         <span className="font-medium">{part.name}</span>
-        <span className="block text-sm text-muted">{part.partNo} · {part.type}</span>
+        <span className="block text-sm text-muted">{part.partNo} · {machineType(t, part.type)}</span>
       </td>
       <td className="num whitespace-nowrap" data-label={t("machines.priceShort")}>{rupees(part.unitCost)}</td>
       <td className="num end whitespace-nowrap">
@@ -78,7 +79,7 @@ function Part({ part }: { part: PartRow }) {
           <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen("buy")}>{t("machines.bought")}</button>
           <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen("count")}>{t("machines.count")}</button>
         </span>
-        <Sheet title={`${t(open === "count" ? "machines.count" : "machines.bought")}: ${part.name}`} note={`${part.partNo} · ${part.type}`} open={open !== ""} onClose={() => setOpen("")}>
+        <Sheet title={`${t(open === "count" ? "machines.count" : "machines.bought")}: ${part.name}`} note={`${part.partNo} · ${machineType(t, part.type)}`} open={open !== ""} onClose={() => setOpen("")}>
           {open === "buy" && <BuyForm part={part} close={() => setOpen("")} />}
           {open === "count" && <CountForm part={part} close={() => setOpen("")} />}
         </Sheet>
@@ -135,7 +136,7 @@ function NewPart({ types, close }: { types: MachineBoard["types"]; close: () => 
       <Field label={t("machines.partName")} error={errorOf("name")}><input autoComplete="off" name="name" className={ui.input} maxLength={80} /></Field>
       <Field label={t("machines.partNo")} error={errorOf("partNo")}><input autoComplete="off" name="partNo" className={ui.input} maxLength={40} /></Field>
       <Field label={t("machines.forMachine")}>
-        <select name="machineTypeId" className={ui.input}>{types.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select>
+        <select name="machineTypeId" className={ui.input}>{types.map((type) => <option key={type.id} value={type.id}>{machineType(t, type.name)}</option>)}</select>
       </Field>
       <Field label={t("machines.warnAt")} error={errorOf("reorderLevel")}><input autoComplete="off" name="reorderLevel" type="number" min={0} className={ui.input} defaultValue={1} /></Field>
       <Field label={t("machines.price")} error={errorOf("unitCost")}><input autoComplete="off" name="unitCost" inputMode="decimal" className={ui.input} /></Field>

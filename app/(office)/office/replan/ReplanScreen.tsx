@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Empty, Notice, PageHeader, Section, Segments } from "@/components/kit";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
+import { machineType } from "@/lib/machine-text";
 import { ui } from "@/lib/ui";
 import { replanPreviewSchema, type ReplanApply, type ReplanEvent, type ReplanJob, type ReplanResult } from "@/shared/schemas/replan";
 
@@ -128,7 +129,7 @@ export function ReplanScreen({ villages, machines, operators, from, to, broken, 
               <Field label={t("replan.machine")} error={errors.machineId}>
                 <select name="machineId" className={ui.input} value={form.machineId} onChange={(e) => set({ machineId: e.target.value })}>
                   <option value="">{t("replan.choose")}</option>
-                  {machines.map((m) => <option key={m.id} value={m.id}>{`${m.code} (${m.type})`}</option>)}
+                  {machines.map((m) => <option key={m.id} value={m.id}>{`${m.code} (${machineType(t, m.type)})`}</option>)}
                 </select>
               </Field>
             )}
