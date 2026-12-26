@@ -416,13 +416,13 @@ const CURRENT = sql`(SELECT min(ms.starts_at + make_interval(mins => ms.travel_m
 export function recentReplans(db: Db) {
   return rows<{
     id: number; cause: "rain" | "breakdown" | "leave"; what: string; startsAt: string; endsAt: string; isOpen: boolean;
-    items: { bookingId: number; farmerName: string; farmerPhone: string; result: "moved" | "queued" | "failed"; reason: ReplanReason | null; newStartsAt: string | null; answer: NewTime["answer"] | null }[];
+    items: { bookingId: number; farmerId: number; farmerName: string; farmerPhone: string; result: "moved" | "queued" | "failed"; reason: ReplanReason | null; newStartsAt: string | null; answer: NewTime["answer"] | null }[];
   }>(
     db,
     sql`SELECT r.id, r.cause, coalesce(m.code, u.full_name, (SELECT string_agg(v.name, ', ' ORDER BY v.name) FROM replan_village rv JOIN village v ON v.id = rv.village_id WHERE rv.replan_id = r.id)) AS what,
                to_json(r.starts_at) #>> '{}' AS "startsAt", to_json(coalesce(r.ended_at, r.ends_at)) #>> '{}' AS "endsAt",
                r.ended_at IS NULL AND r.ends_at > now() AS "isOpen",
-               coalesce((SELECT json_agg(json_build_object('bookingId', i.booking_id, 'farmerName', f.full_name, 'farmerPhone', f.phone, 'result', i.result,
+               coalesce((SELECT json_agg(json_build_object('bookingId', i.booking_id, 'farmerId', f.id, 'farmerName', f.full_name, 'farmerPhone', f.phone, 'result', i.result,
                                           'newStartsAt', i.new_starts_at, 'answer', i.answer,
                                           'reason', CASE WHEN i.answer = 'waiting' AND ${CURRENT} IS DISTINCT FROM i.new_starts_at THEN 'REPLACED' ELSE i.reason END) ORDER BY i.id)
                          FROM replan_item i JOIN booking b ON b.id = i.booking_id JOIN farmer f ON f.id = b.farmer_id WHERE i.replan_id = r.id), '[]') AS items

@@ -688,7 +688,20 @@
     "errNote": "Say what went wrong.",
     "errTime": "The end must be after the start, and within 15 days.",
     "replaced": "Changed again later",
-    "sameTimeKept": "Same time, other machine or operator"
+    "sameTimeKept": "Same time, other machine or operator",
+    "jobs_one": "{{count}} job",
+    "jobs_other": "{{count}} jobs",
+    "toCall_one": "{{count}} to call",
+    "toCall_other": "{{count}} to call",
+    "send": "Send the messages",
+    "sum": {
+      "move_one": "{{count}} gets a new time",
+      "move_other": "{{count}} get a new time",
+      "queue_one": "{{count}} goes back to the waiting list",
+      "queue_other": "{{count}} go back to the waiting list",
+      "keep_one": "{{count}} stays as it is",
+      "keep_other": "{{count}} stay as they are"
+    }
   },
   "stop": {
     "running": "Running now",

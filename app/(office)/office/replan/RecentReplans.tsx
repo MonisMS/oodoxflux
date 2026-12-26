@@ -1,4 +1,6 @@
 "use client";
+import { ChevronDown } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,6 +17,9 @@ function outcome(item: Item) {
   if (item.result === "moved") return "replan.sameTimeKept";
   return item.reason === "SLOT_TAKEN" ? "replan.slotTaken" : `replan.result.${item.result}`;
 }
+
+/** The farmer has not said yes to the time they have now. */
+const toCall = (item: Item) => item.reason !== "REPLACED" && (item.answer === "waiting" || item.answer === "another_time");
 
 /** What was re-planned and what each farmer said, so staff know whom to phone. */
 export function RecentReplans({ replans }: { replans: Awaited<ReturnType<typeof recentReplans>> }) {
@@ -42,22 +47,31 @@ export function RecentReplans({ replans }: { replans: Awaited<ReturnType<typeof 
       {problem && <p role="alert" className="mb-3 rounded-lg bg-danger-50 p-3 text-sm text-danger">{problem}</p>}
       {replans.length === 0 && <p className="border-t border-line pt-3 text-muted">{t("replan.noRecent")}</p>}
       {replans.length > 0 && (
-        <Paged rows={replans} size={6}>{(page) => (
+        <Paged rows={replans} size={5}>{(page) => (
           <ul className="divide-y divide-line border-y border-line">
             {page.map((r) => (
-              <li key={r.id} className="py-4">
-                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                  <p className="flex-1 font-medium">{`${t(`replan.cause.${r.cause}`)}: ${r.what}`}</p>
-                  {r.isOpen && <Badge tone="warn">{t("replan.open")}</Badge>}
-                </div>
-                <p className="text-sm text-muted"><When at={r.startsAt} /> – <When at={r.endsAt} /></p>
+              <li key={r.id}>
+                {/* Only what still needs a call or is still blocked stands open. */}
+                <details className="group py-4" open={r.isOpen || r.items.some(toCall)}>
+                  <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                    <span className="flex items-start justify-between gap-x-3">
+                      <span className="line-clamp-3 flex-1 font-medium">{`${t(`replan.cause.${r.cause}`)}: ${r.what}`}</span>
+                      {r.isOpen && <Badge tone="warn">{t("replan.open")}</Badge>}
+                      <ChevronDown aria-hidden size={17} className="mt-0.5 shrink-0 text-muted group-open:rotate-180" />
+                    </span>
+                    <span className="block text-sm text-muted"><When at={r.startsAt} /> – <When at={r.endsAt} /></span>
+                    <span className="block text-sm text-muted">
+                      {t("replan.jobs", { count: r.items.length })}
+                      {r.items.some(toCall) && <> · <strong className="font-semibold text-gold-700">{t("replan.toCall", { count: r.items.filter(toCall).length })}</strong></>}
+                    </span>
+                  </summary>
                 {r.items.length > 0 && (
-                  <Paged rows={r.items} size={6}>{(page) => (
+                  <Paged rows={r.items} size={5}>{(page) => (
                     <ul className="mt-2 grid gap-2">
                       {page.map((i) => (
                         <li key={i.bookingId} className="text-sm">
                           <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                            <span>{`#${i.bookingId} ${i.farmerName}`}</span>
+                            <span>{`#${i.bookingId} `}<Link href={`/office/farmers/${i.farmerId}`} className="font-medium hover:underline">{i.farmerName}</Link></span>
                             <a className="inline-flex items-center text-muted underline underline-offset-2 hover:text-ink pointer-coarse:min-h-11" href={`tel:+91${i.farmerPhone}`}>{i.farmerPhone}</a>
                           </span>
                           <span className="block text-muted">
@@ -70,6 +84,7 @@ export function RecentReplans({ replans }: { replans: Awaited<ReturnType<typeof 
                   )}</Paged>
                 )}
                 {r.isOpen && <button type="button" className={`${ui.secondary} mt-3 min-h-9! px-3!`} disabled={busy} onClick={() => end(r.id)}>{t(`replan.end.${r.cause}`)}</button>}
+                </details>
               </li>
             ))}
           </ul>

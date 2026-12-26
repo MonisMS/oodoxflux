@@ -1,5 +1,6 @@
 "use client";
 import { CloudRain, Wrench, UserRoundMinus } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -87,6 +88,7 @@ export function ReplanScreen({ villages, machines, operators, from, to, broken, 
     });
 
   const count = (result: string) => done!.items.filter((item) => item.result === result).length;
+  const chosen = (action: Action) => Object.values(actions).filter((each) => each === action).length;
   const alert = problem && <p role="alert" className="rounded-lg bg-danger-50 p-3 text-sm text-danger">{problem}</p>;
 
   return (
@@ -95,7 +97,8 @@ export function ReplanScreen({ villages, machines, operators, from, to, broken, 
       {done && (
         <Notice tone="good" role="status">
           {t("replan.done", { moved: count("moved"), queued: count("queued") })}
-          {count("failed") > 0 && ` ${t("replan.changed", { count: count("failed") })}`}
+          {count("failed") > 0 && ` ${t("replan.changed", { count: count("failed") })}`}{" "}
+          <Link href="/office/messages" className="font-semibold underline underline-offset-2">{t("replan.send")}</Link>
         </Notice>
       )}
       {!preview && breakdowns}
@@ -203,6 +206,11 @@ export function ReplanScreen({ villages, machines, operators, from, to, broken, 
               )}</Paged>
             )}
             {alert}
+            {preview.jobs.length > 0 && (
+              <p className="font-medium" role="status">
+                {(["move", "queue", "keep"] as const).filter((action) => chosen(action) > 0).map((action) => t(`replan.sum.${action}`, { count: chosen(action) })).join(" · ")}
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
               <button type="button" className={ui.primary} disabled={busy} onClick={approve}>{t(busy ? "replan.working" : "replan.approve")}</button>
               <button type="button" className={ui.secondary} disabled={busy} onClick={() => { setPreview(null); setProblem(""); }}>{t("replan.back")}</button>

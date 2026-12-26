@@ -688,7 +688,20 @@
     "errNote": "खराबी बताएँ।",
     "errTime": "अंत का समय शुरू के बाद और 15 दिन के अंदर हो।",
     "replaced": "बाद में फिर बदला",
-    "sameTimeKept": "वही समय, मशीन या ऑपरेटर दूसरा"
+    "sameTimeKept": "वही समय, मशीन या ऑपरेटर दूसरा",
+    "jobs_one": "{{count}} काम",
+    "jobs_other": "{{count}} काम",
+    "toCall_one": "{{count}} को फ़ोन करना है",
+    "toCall_other": "{{count}} को फ़ोन करना है",
+    "send": "संदेश भेजें",
+    "sum": {
+      "move_one": "{{count}} को नया समय मिलेगा",
+      "move_other": "{{count}} को नया समय मिलेगा",
+      "queue_one": "{{count}} वापस प्रतीक्षा सूची में",
+      "queue_other": "{{count}} वापस प्रतीक्षा सूची में",
+      "keep_one": "{{count}} जैसा है वैसा रहेगा",
+      "keep_other": "{{count}} जैसे हैं वैसे रहेंगे"
+    }
   },
   "stop": {
     "running": "अभी चल रहा है",
