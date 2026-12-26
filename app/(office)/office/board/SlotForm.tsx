@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { call } from "@/lib/api-client";
 import { Notice } from "@/components/kit";
+import { reasonLines } from "@/lib/machine-text";
 import { ui } from "@/lib/ui";
 import { fromIndia, indiaDay, indiaHour, timeText } from "@/shared/dates";
 import type { Availability, BoardBooking } from "@/shared/schemas/board";
@@ -65,8 +66,11 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
   const own = now?.startsAt && indiaDay(new Date(now.startsAt)) === day ? now : undefined;
   const needs = (free.data?.needs ?? []).map((need) => {
     const kept = (own?.machines ?? []).filter((m) => m.typeName === need.name && !need.options.some((o) => o.machineId === m.id));
-    return { ...need, options: [...need.options.map((o) => ({ id: o.machineId, label: t("board.slot.drive", { code: o.code, n: o.travelMinutes }) })), ...kept.map((m) => ({ id: m.id, label: t("board.slot.now", { name: m.code }) }))] };
+    return { ...need, options: [...need.options.map((o) => ({ id: o.machineId, code: o.code, label: t("board.slot.drive", { code: o.code, n: o.travelMinutes }) })), ...kept.map((m) => ({ id: m.id, code: m.code, label: t("board.slot.now", { name: m.code }) }))] };
   });
+  // A job being moved holds its own machines, and its hours count against them, so those reasons would be wrong.
+  const busyMachines = needs.flatMap((need) =>
+    need.busy.filter((m) => !need.options.some((o) => o.code === m.code) && !(m.why === "hours" && now?.machines.some((mine) => mine.code === m.code))));
   const operators = (free.data?.operators ?? []).map((o) => ({ id: o.operatorId, label: o.name }));
   if (own?.operator && !operators.some((o) => o.id === own.operator!.id)) operators.push({ id: own.operator.id, label: t("board.slot.now", { name: own.operator.name }) });
   // Someone else may take a chosen machine while this form is open.
@@ -94,6 +98,7 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
   }
   const chosenOperator = operators.some((o) => o.id === operator) ? operator : null;
   const missing = [...needs.filter((need) => need.options.length < need.quantity).map((need) => t("board.slot.noMachine", { type: typeName(need.name) })), ...(free.data && operators.length === 0 ? [t("board.slot.noOperator")] : [])];
+  const timeHelps = !needs.some((need) => need.options.length < need.quantity && need.busy.every((m) => m.why === "overdue" || m.why === "repair"));
   const tooLate = start + hours > LAST;
   const pick = free.data?.pick;
 
@@ -139,7 +144,7 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
       {free.data && !tooLate && (
         <div className={free.isPlaceholderData ? "opacity-60" : ""}>
           {missing.length > 0 ? (
-            <Notice tone="warn" role="status">{missing.join(" ")} {t("board.slot.tryOther")}</Notice>
+            <Notice tone="warn" role="status">{missing.join(" ")} {timeHelps && t("board.slot.tryOther")}</Notice>
           ) : (
             <div className="grid gap-4 @sm:grid-cols-2 @lg:grid-cols-3 @sm:@max-lg:[&>:last-child:nth-child(odd)]:col-span-2">
               {needs.flatMap((need) => {
@@ -175,6 +180,12 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
                   {operators.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               </Labelled>
+            </div>
+          )}
+          {busyMachines.length > 0 && (
+            <div className="mt-3 text-sm text-muted">
+              <p className="font-medium">{t("board.why.title")}</p>
+              <ul>{reasonLines(t, busyMachines).map((line) => <li key={line}>{line}</li>)}</ul>
             </div>
           )}
           {pick && chosen.length === 0 && chosenOperator === null && (

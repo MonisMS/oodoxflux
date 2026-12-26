@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "@/lib/api-client";
+import { reasonLines } from "@/lib/machine-text";
 import { dateText, indiaDay } from "@/shared/dates";
 
 export const Problem = ({ text }: { text: string | undefined }) =>
@@ -17,8 +18,11 @@ export function Day({ day }: { day: string }) {
 
 export function useErrorText() {
   const { t } = useTranslation();
-  return (error: unknown) =>
-    !(error instanceof ApiError) ? t("api.SERVER_ERROR") : error.status === 0 ? t("errors.noConnection") : t(`api.${error.code}`, error.message);
+  return (error: unknown) => {
+    if (!(error instanceof ApiError)) return t("api.SERVER_ERROR");
+    if (error.status === 0) return t("errors.noConnection");
+    return error.reasons.length > 0 ? reasonLines(t, error.reasons).join("; ") : t(`api.${error.code}`, error.message);
+  };
 }
 
 /** Runs one change, then reads the khata again. The form stays filled in when it fails. */

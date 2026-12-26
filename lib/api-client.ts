@@ -1,6 +1,8 @@
+import type { MachineReason } from "@/shared/schemas/board";
+
 /** What the server said went wrong. `fields` holds a message for each wrong input. */
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, message: string, public fields: Record<string, string> = {}) {
+  constructor(public status: number, public code: string, message: string, public fields: Record<string, string> = {}, public reasons: MachineReason[] = []) {
     super(message);
   }
 }
@@ -26,7 +28,7 @@ export async function call<T = unknown>(path: string, options: { method?: string
   }
   const data = await response.json().catch(() => null);
   if (!response.ok)
-    throw new ApiError(response.status, data?.error?.code ?? "SERVER_ERROR", data?.error?.message ?? "Something went wrong. Try again.", data?.error?.fields);
+    throw new ApiError(response.status, data?.error?.code ?? "SERVER_ERROR", data?.error?.message ?? "Something went wrong. Try again.", data?.error?.fields, data?.error?.reasons);
   // Our API always answers with JSON. Anything else was cut off, or came from a Wi-Fi sign-in page.
   if (data === null) throw noConnection();
   return data as T;
