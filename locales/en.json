@@ -66,7 +66,22 @@
     "PHONE_EXISTS": "A farmer with this mobile number is already saved.",
     "FIELD_EXISTS": "This farmer already has a field with that name.",
     "BAD_VILLAGE": "Choose a village from the list.",
-    "BAD_AREA": "Check the field size."
+    "BAD_AREA": "Check the field size.",
+    "BAD_GROUP": "Choose a group from the list.",
+    "BAD_SERVICE": "Choose a service from the list.",
+    "BAD_CALL_TIME": "Enter a valid call time from the last 7 days.",
+    "REQUEST_HANDLED": "This request has already been handled.",
+    "FARMER_NEEDED": "This number is not saved yet. Enter the farmer's name and village.",
+    "GROUP_EXISTS": "A group with this name already exists in that village.",
+    "DUPLICATE_ROW": "This row repeats a family and field already listed above.",
+    "OTHER_GROUP": "This farmer already belongs to another group.",
+    "FUTURE_DATE": "Rainfall date cannot be in the future.",
+    "MISSING_AUDIO": "Choose an audio file to attach.",
+    "EMPTY_AUDIO": "The audio file is empty.",
+    "AUDIO_TOO_LARGE": "Voice note must be under 4.5 MB.",
+    "BAD_AUDIO_TYPE": "Upload a valid audio voice note (mp3, m4a, ogg, opus, wav or webm).",
+    "UPLOAD_FAILED": "Could not save the voice note right now. Try again.",
+    "STORAGE_NOT_READY": "Voice note storage is not configured on this server."
   },
   "farmers": {
     "count_one": "{{count}} farmer",
@@ -136,6 +151,8 @@
     },
     "serviceOptional": "Service (optional)",
     "notSure": "Not sure yet",
+    "choose": "Choose",
+    "note": "Note (optional)",
     "group": "Farmer group",
     "knownFarmer": "Known farmer",
     "savedFields": "Saved fields",
@@ -211,6 +228,7 @@
     "saveGroup": "Save group",
     "created": "Group created.",
     "chooseGroup": "Choose a group first.",
+    "choose": "Choose",
     "summary": "{{members}} members · {{rates}} group rates",
     "bookTitle": "Book for the whole group",
     "selectGroup": "Group",
@@ -274,7 +292,18 @@
     "noBills": "No bills issued yet.",
     "issued": "Issued",
     "due": "Due",
-    "paymentsTitle": "Payments received"
+    "paymentsTitle": "Payments received",
+    "paymentMethods": {
+      "cash": "Cash",
+      "upi": "UPI",
+      "bank_transfer": "Bank transfer"
+    },
+    "units": {
+      "hour": "hour",
+      "acre": "acre",
+      "day": "day",
+      "item": "item"
+    }
   },
   "replan": {
     "title": "Re-plan",

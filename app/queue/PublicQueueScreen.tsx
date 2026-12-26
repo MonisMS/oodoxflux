@@ -7,7 +7,7 @@ import { Logo } from "@/components/Logo";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
-import type { PublicQueueData } from "@/server/requests/public-queue";
+import type { PublicQueueData } from "@/shared/schemas/public-queue";
 
 export function PublicQueueScreen({ initialData }: { initialData: PublicQueueData }) {
   const { t, i18n } = useTranslation();

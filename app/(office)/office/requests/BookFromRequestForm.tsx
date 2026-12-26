@@ -113,7 +113,7 @@ export function BookFromRequestForm({
             onChange={(e) => handleServiceChange(e.target.value)}
             className={ui.input}
           >
-            <option value="">{t("replan.choose")}</option>
+            <option value="">{t("requests.choose")}</option>
             {services.map((svc) => (
               <option key={svc.id} value={svc.id}>
                 {(i18n.language === "hi" && svc.nameHi) || svc.name}
@@ -167,7 +167,7 @@ export function BookFromRequestForm({
                   onChange={(e) => setFieldId(e.target.value ? Number(e.target.value) : "")}
                   className={ui.input}
                 >
-                  <option value="">{t("replan.choose")}</option>
+                  <option value="">{t("requests.choose")}</option>
                   {request.fields.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.label} ({formatAcres(f.areaAcres)} {t("farmers.units.acre")} ·{" "}
@@ -187,7 +187,7 @@ export function BookFromRequestForm({
                 onChange={(e) => setCrop(e.target.value as "soybean" | "wheat" | "other" | "")}
                 className={ui.input}
               >
-                <option value="">{t("replan.choose")}</option>
+                <option value="">{t("requests.choose")}</option>
                 <option value="soybean">{t("requests.crops.soybean")}</option>
                 <option value="wheat">{t("requests.crops.wheat")}</option>
                 <option value="other">{t("requests.crops.other")}</option>

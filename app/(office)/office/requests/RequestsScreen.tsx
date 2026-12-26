@@ -350,7 +350,7 @@ export function RequestsScreen({
         {channel !== "missed_call" && (
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("replan.note")}</span>
+              <span className="mb-1 block">{t("requests.note")}</span>
               <textarea
                 rows={2}
                 value={note}

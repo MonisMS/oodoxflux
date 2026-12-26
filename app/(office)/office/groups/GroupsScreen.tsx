@@ -342,7 +342,7 @@ export function GroupsScreen({
               onChange={(e) => handleSelectGroup(e.target.value ? Number(e.target.value) : "")}
               className={ui.input}
             >
-              <option value="">{t("replan.choose")}</option>
+              <option value="">{t("groups.choose")}</option>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name}
@@ -429,7 +429,7 @@ export function GroupsScreen({
                       onChange={(e) => updateRow(index, { farmerId: e.target.value ? Number(e.target.value) : "" })}
                       className={ui.input}
                     >
-                      <option value="">{t("replan.choose")}</option>
+                      <option value="">{t("groups.choose")}</option>
                       {farmers.map((f) => (
                         <option key={f.id} value={f.id}>
                           {f.fullName} ({f.villageName})
@@ -461,7 +461,7 @@ export function GroupsScreen({
                           disabled={!farmer || farmer.fields.length === 0}
                         >
                           <option value="">
-                            {farmer && farmer.fields.length === 0 ? t("requests.noFields") : t("replan.choose")}
+                            {farmer && farmer.fields.length === 0 ? t("requests.noFields") : t("groups.choose")}
                           </option>
                           {farmer?.fields.map((fl) => (
                             <option key={fl.id} value={fl.id}>
@@ -483,7 +483,7 @@ export function GroupsScreen({
                           onChange={(e) => updateRow(index, { crop: e.target.value as DraftRow["crop"] })}
                           className={ui.input}
                         >
-                          <option value="">{t("replan.choose")}</option>
+                          <option value="">{t("groups.choose")}</option>
                           <option value="soybean">{t("requests.crops.soybean")}</option>
                           <option value="wheat">{t("requests.crops.wheat")}</option>
                           <option value="other">{t("requests.crops.other")}</option>
