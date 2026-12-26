@@ -1,15 +1,16 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarCheck, ArrowRight, CloudOff, Smartphone } from "lucide-react";
+import { CalendarCheck, CloudOff, Smartphone } from "lucide-react";
 import { CalendarDate } from "@/components/CalendarDate";
 import { InstallButton } from "@/components/InstallApp";
+import { Empty, PageHeader } from "@/components/kit";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { loadJobs, saveForLater, stageOf, useOutbox } from "@/lib/offline/store";
 import { ui } from "@/lib/ui";
 import { fromIndia, indiaDay, timeText } from "@/shared/dates";
-import { JobFacts, Problem, useProblemText } from "./parts";
+import { JobFacts, next, Note, other, Problem, useProblemText } from "./parts";
 
 const never = () => () => {};
 
@@ -22,36 +23,37 @@ export function MyJobs({ today: whenLoaded }: { today: string }) {
   const problemText = useProblemText();
   const jobs = useQuery({ queryKey: ["jobs", today], queryFn: () => loadJobs(today), refetchOnMount: "always", networkMode: "always", retry: false });
   const list = jobs.data?.value.jobs.map((job) => ({ ...job, stage: stageOf(job), waiting: entries.some((entry) => entry.jobId === job.id) }));
+  /** The first job that still needs work gets the green button. */
+  const upNext = list?.find((job) => job.stage !== "agreed" && job.stage !== "disputed")?.id;
   const savedAt = jobs.data?.savedAt;
   const fresh = jobs.data?.savedAt === null ? jobs.data.value.jobs : undefined;
   useEffect(() => {
     if (fresh) void saveForLater(fresh, indiaDay(fromIndia(today, 36))).then(setKeptAll);
   }, [fresh, today, i18n.language]);
   return (
-    <div className="mx-auto grid max-w-xl gap-4">
-      <header><h1 className="text-2xl font-bold">{t("jobs.title")}</h1><p className="text-muted"><CalendarDate day={today}/></p>
-        {savedAt && <p className="mt-1 text-base text-gold-700">{t("offline.copyFrom", { time: timeText(new Date(savedAt), i18n.language) })}</p>}
-      </header>
-      {jobs.isPending && <p className="text-lg">{t("jobs.loading")}</p>}
+    <div className="mx-auto grid max-w-xl gap-5">
+      <PageHeader title={t("jobs.title")} note={<CalendarDate day={today} />} />
+      {savedAt && <Note tone="warn">{t("offline.copyFrom", { time: timeText(new Date(savedAt), i18n.language) })}</Note>}
+      {jobs.isPending && <p className="text-[1.0625rem] text-muted">{t("jobs.loading")}</p>}
       {jobs.isError && (
         <>
           <Problem text={problemText(jobs.error)} />
-          <button type="button" className={ui.secondary} onClick={() => void jobs.refetch()}>
+          <button type="button" className={other} onClick={() => void jobs.refetch()}>
             {t("jobs.retry")}
           </button>
         </>
       )}
-      {list?.length === 0 && <p className={`${ui.card} grid justify-items-center gap-4 p-8 text-lg`}><CalendarCheck size={48} strokeWidth={1.5} className="text-brand-600"/>{t("jobs.none")}</p>}
+      {list?.length === 0 && <Empty icon={CalendarCheck}><p className="text-[1.0625rem]">{t("jobs.none")}</p></Empty>}
       {list?.map((job) => (
-        <article key={job.id} data-stage={job.stage} className={`${ui.card} grid gap-4 border-l-4 border-l-brand-600 p-4 data-[stage=started]:border-l-gold data-[stage=disputed]:border-l-danger`}>
+        <article key={job.id} data-stage={job.stage} className={`${ui.card} grid gap-4 p-4 sm:p-5`}>
           <JobFacts job={job} />
-          {job.waiting && <p className="flex items-center gap-2 font-semibold text-gold-700"><CloudOff aria-hidden size={18}/>{t("offline.badge")}</p>}
-          <Link href={`/op/jobs/${job.id}`} className={`${ui.primary} min-h-14 text-lg`}>
-            {t("jobs.open")}<ArrowRight size={20}/>
+          {job.waiting && <p className="flex items-center gap-2 text-[1.0625rem] font-medium text-gold-700"><CloudOff aria-hidden size={18} className="shrink-0" />{t("offline.badge")}</p>}
+          <Link href={`/op/jobs/${job.id}`} className={job.id === upNext ? next : other}>
+            {t("jobs.open")}
           </Link>
         </article>
       ))}
-      {keptAll && !savedAt && <p className="flex items-center gap-2 text-base text-muted"><Smartphone aria-hidden size={18} className="shrink-0"/>{t("offline.ready")}</p>}
+      {keptAll && !savedAt && <p className="flex items-start gap-2 text-base text-muted"><Smartphone aria-hidden size={18} className="mt-1 shrink-0" />{t("offline.ready")}</p>}
       <InstallButton />
     </div>
   );

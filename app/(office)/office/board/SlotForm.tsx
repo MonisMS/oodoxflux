@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { call } from "@/lib/api-client";
+import { Notice } from "@/components/kit";
 import { ui } from "@/lib/ui";
 import { fromIndia, indiaDay, indiaHour, timeText } from "@/shared/dates";
 import type { Availability, BoardBooking } from "@/shared/schemas/board";
@@ -109,18 +110,18 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
     if (await run(() => call(`/api/bookings/${bookingId}/reschedule`, { body: { slot } }))) onDone(day);
   }
   return (
-    <form className="mt-3 grid gap-4 rounded-xl bg-canvas p-3 sm:p-4" noValidate onSubmit={(event) => void save(event)}>
+    <form className="@container grid gap-5" noValidate onSubmit={(event) => void save(event)}>
       {near.data?.map((hint) => (
-        <div key={hint.startsAt + hint.code} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-600 bg-brand-50 p-3 text-sm">
-          <span className="min-w-60 flex-1">
-            <strong className="block">{t("near.title", { code: hint.code, village: placeName(hint.villageName, hint.villageNameHi) })}</strong>
+        <Notice key={hint.startsAt + hint.code} tone="good">
+          <span className="flex-[1_1_13rem]">
+            <strong className="block font-semibold">{t("near.title", { code: hint.code, village: placeName(hint.villageName, hint.villageNameHi) })}</strong>
             {t(hint.travelMinutes === 0 ? "near.same" : "near.why", { n: hint.travelMinutes, depot: hint.fromDepotMinutes })} <When at={hint.startsAt} />
           </span>
           <button type="button" className={ui.secondary} onClick={() => use(hint)}>{t("near.use")}</button>
-        </div>
+        </Notice>
       ))}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Labelled label={t("board.slot.day")}>
+      <div className="grid grid-cols-2 gap-4 @lg:grid-cols-3">
+        <Labelled label={t("board.slot.day")} className="@max-lg:col-span-2">
           <input type="date" name="day" className={ui.input} value={day} min={indiaDay(new Date())} onChange={(event) => setWhen({ day: event.target.value, start })} />
         </Labelled>
         <Labelled label={t("board.slot.start")}>
@@ -138,9 +139,9 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
       {free.data && !tooLate && (
         <div className={free.isPlaceholderData ? "opacity-60" : ""}>
           {missing.length > 0 ? (
-            <p role="status" className="rounded-xl bg-gold-50 p-3 text-sm font-medium text-gold-700">{missing.join(" ")} {t("board.slot.tryOther")}</p>
+            <Notice tone="warn" role="status">{missing.join(" ")} {t("board.slot.tryOther")}</Notice>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-4 @sm:grid-cols-2 @lg:grid-cols-3 @sm:@max-lg:[&>:last-child:nth-child(odd)]:col-span-2">
               {needs.flatMap((need) => {
                 const slots = slotsByNeed.get(need.name) ?? [];
                 return slots.map((selectedId, slotIndex) => {
@@ -195,6 +196,6 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
   );
 }
 
-const Labelled = ({ label, children }: { label: string; children: ReactNode }) => (
-  <label className="grid content-start gap-1.5 text-sm font-medium">{label}{children}</label>
+const Labelled = ({ label, className = "", children }: { label: string; className?: string; children: ReactNode }) => (
+  <label className={`grid content-start gap-1.5 text-sm font-medium ${className}`}>{label}{children}</label>
 );

@@ -1,16 +1,17 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, ChevronRight } from "lucide-react";
+import { AlarmClock, Banknote, CheckCircle2, ChevronRight, MessageSquareWarning, MessagesSquare, Package, PhoneIncoming, Tractor, Users, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
+import { Empty, Section } from "@/components/kit";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
-import { ui } from "@/lib/ui";
 import { rupees } from "@/shared/money";
 import type { OfficeToday } from "@/shared/schemas/office";
 import { Problem, useErrorText } from "./khata/parts";
 
 const REFRESH = 30_000;
+const LOOK = { clay: "bg-clay-50 text-clay", brand: "bg-brand-100 text-brand-700", info: "bg-info-50 text-info", gold: "bg-gold-50 text-gold-700" };
 
 /** On the office home: only what waits for someone in the office, the most pressing first. */
 export function TodayList({ first }: { first: OfficeToday }) {
@@ -21,46 +22,39 @@ export function TodayList({ first }: { first: OfficeToday }) {
   const names = (list: string[]) => list.slice(0, 4).join(", ") + (list.length > 4 ? ` +${list.length - 4}` : "");
   const since = (at: string | null) => at && <>{t("home.since")} <When at={at} /></>;
   const cards = [
-    { key: "disputes", href: "/office/review", count: data.disputes.count, more: since(data.disputes.since), urgent: true },
-    { key: "broken", href: "/office/machines", count: data.broken.count, more: names(data.broken.names), urgent: true },
-    { key: "requests", href: "/office/requests", count: data.requests.count, more: since(data.requests.since), urgent: true },
-    { key: "lateTools", href: "/office/tools", count: data.lateTools.count, more: names(data.lateTools.names) },
-    { key: "waiting", href: "/office/board?view=queue", count: data.waiting.count, more: t("home.planHint") },
-    { key: "service", href: "/office/machines", count: data.service.count, more: names(data.service.names) },
-    { key: "cash", href: "/office/khata", count: data.cash.count, more: <>{rupees(data.cash.amount)}, {since(data.cash.since)}</> },
-    { key: "parts", href: "/office/machines", count: data.parts.count, more: names(data.parts.names) },
-    { key: "messages", href: "/office/messages", count: data.messages.count, more: null },
+    { key: "disputes", icon: MessageSquareWarning, look: LOOK.clay, href: "/office/review", count: data.disputes.count, more: since(data.disputes.since) },
+    { key: "broken", icon: Tractor, look: LOOK.clay, href: "/office/machines", count: data.broken.count, more: names(data.broken.names) },
+    { key: "requests", icon: PhoneIncoming, look: LOOK.brand, href: "/office/requests", count: data.requests.count, more: since(data.requests.since) },
+    { key: "lateTools", icon: AlarmClock, look: LOOK.clay, href: "/office/tools", count: data.lateTools.count, more: names(data.lateTools.names) },
+    { key: "waiting", icon: Users, look: LOOK.info, href: "/office/board?view=queue", count: data.waiting.count, more: t("home.planHint") },
+    { key: "service", icon: Wrench, look: LOOK.gold, href: "/office/machines", count: data.service.count, more: names(data.service.names) },
+    { key: "cash", icon: Banknote, look: LOOK.gold, href: "/office/khata", count: data.cash.count, more: <>{rupees(data.cash.amount)}, {since(data.cash.since)}</> },
+    { key: "parts", icon: Package, look: LOOK.gold, href: "/office/machines", count: data.parts.count, more: names(data.parts.names) },
+    { key: "messages", icon: MessagesSquare, look: LOOK.info, href: "/office/messages", count: data.messages.count, more: null },
   ];
   const open = cards.filter((card) => card.count > 0);
   const clear = cards.filter((card) => card.count === 0);
   return (
-    <section className="grid gap-3">
-      <header>
-        <h2 className="text-xl font-bold">{t("home.title")}</h2>
-        <p className="text-muted">{t("home.jobs", data.jobs)}</p>
-      </header>
+    <Section title={t("home.title")}>
       <Problem text={today.isError ? errorText(today.error) : undefined} />
-      {open.length === 0 && <p className={`${ui.card} p-6 font-medium`}>{t("home.nothing")}</p>}
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {open.length === 0 && <Empty icon={CheckCircle2}>{t("home.nothing")}</Empty>}
+      <ul className="divide-y divide-line">
         {open.map((card) => (
           <li key={card.key}>
-            <Link href={card.href} className={`${ui.card} flex h-full items-center gap-4 p-4 hover:bg-brand-50 ${card.urgent ? "border-l-4 border-l-danger" : "border-l-4 border-l-gold"}`}>
-              <strong className={`min-w-12 text-center text-3xl ${card.urgent ? "text-danger" : "text-gold-700"}`}>{card.count}</strong>
-              <span className="flex-1">
-                <span className="block font-semibold">{t(`home.card.${card.key}`, { count: card.count })}</span>
+            <Link href={card.href} className="group flex min-h-14 items-center gap-3 py-2.5">
+              <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${card.look}`}><card.icon size={18} aria-hidden /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium group-hover:underline"><strong className="font-bold">{card.count}</strong> {t(`home.card.${card.key}`, { count: card.count })}</span>
                 {card.more && <span className="block text-sm text-muted">{card.more}</span>}
               </span>
-              <ChevronRight aria-hidden className="size-5 shrink-0 text-muted" />
+              <ChevronRight aria-hidden size={17} className="shrink-0 text-muted" />
             </Link>
           </li>
         ))}
       </ul>
-      {clear.length > 0 && (
-        <p className="flex items-start gap-2 text-sm text-muted">
-          <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-600" />
-          <span>{t("home.clear")} {clear.map((card) => t(`home.name.${card.key}`)).join(", ")}</span>
-        </p>
+      {open.length > 0 && clear.length > 0 && (
+        <p className="mt-3 text-sm text-muted">{t("home.clear")} {clear.map((card) => t(`home.name.${card.key}`)).join(", ")}</p>
       )}
-    </section>
+    </Section>
   );
 }

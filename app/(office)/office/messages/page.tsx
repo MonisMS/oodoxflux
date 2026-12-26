@@ -19,7 +19,7 @@ export default async function MessagesPage() {
     pendingMessages(db),
   ]);
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-8">
       <Delivery summary={{ ...counts!, queued: waiting.length }} />
       <MessageList />
     </div>

@@ -1,62 +1,38 @@
 "use client";
-import { useTranslation } from "react-i18next";
-import { ArrowUpRight, CalendarDays, ListOrdered, Sprout, Plus } from "lucide-react";
+import { Clock, CloudRain, Plus, Tractor } from "lucide-react";
 import Link from "next/link";
-import { dateText } from "@/shared/dates";
-import type { OfficeToday } from "@/shared/schemas/office";
-import type { VillageRainSummary } from "@/shared/schemas/rain";
+import { useTranslation } from "react-i18next";
+import { PageHeader, Stats } from "@/components/kit";
 import { ui } from "@/lib/ui";
+import type { OfficeToday } from "@/shared/schemas/office";
+import { TodayJobs } from "./TodayJobs";
 import { TodayList } from "./TodayList";
-import { VillageMap } from "./VillageMap";
 
-export function Overview({
-  villages,
-  today,
-  counts,
-  todo,
-}: {
-  villages: VillageRainSummary[];
-  today: string;
-  counts: { jobs: number; waiting: number };
-  todo: OfficeToday;
-}) {
+export function Overview({ name, ready, villages, today, waiting, todo }: { name: string; ready: number; villages: number; today: string; waiting: number; todo: OfficeToday }) {
   const { t, i18n } = useTranslation();
-  const metrics = [
-    { icon: CalendarDays, label: "jobs", value: counts.jobs, path: "board" },
-    { icon: ListOrdered, label: "waiting", value: counts.waiting, path: "board?view=queue" },
-    {
-      icon: Sprout,
-      label: "ready",
-      value: villages.filter((v) => v.readyForSowing).length + " / " + villages.length,
-      path: "rain",
-    },
-  ];
   return (
-    <div className="grid gap-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1>{t("menu.office")}</h1>
-          <p className="text-muted">{dateText(new Date(today + "T12:00:00+05:30"), i18n.language)}</p>
-        </div>
-        <Link className={ui.primary} href="/office/requests">
-          <Plus size={18} />
-          {t("menu.requests")}
-        </Link>
-      </header>
-      <div className="metrics grid grid-cols-3 gap-2 sm:gap-4">
-        {metrics.map(({ icon: Icon, label, value, path }) => (
-          <Link key={path} href={"/office/" + path} className={ui.card + " grid gap-2 p-3 sm:p-5"}>
-            <span className="flex items-center justify-between">
-              <Icon size={22} />
-              <ArrowUpRight size={17} />
-            </span>
-            <strong className="text-xl sm:text-3xl">{value}</strong>
-            <span className="text-sm font-medium">{t("design." + label)}</span>
+    <div className="grid gap-8">
+      <PageHeader
+        tall
+        title={t("home.hello", { name: name.split(" ")[0] })}
+        note={new Intl.DateTimeFormat(i18n.language === "hi" ? "hi-IN" : "en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(today + "T12:00:00+05:30"))}
+        actions={
+          <Link className={ui.primary} href="/office/requests">
+            <Plus size={17} aria-hidden /> {t("home.newRequest")}
           </Link>
-        ))}
+        }
+      />
+      <Stats
+        items={[
+          { icon: Tractor, label: t("design.jobs"), value: todo.jobs.booked + todo.jobs.working + todo.jobs.done, note: t("home.jobsNote", todo.jobs), href: "/office/board" },
+          { icon: Clock, label: t("design.waiting"), value: waiting, note: t("home.planHint"), href: "/office/board?view=queue" },
+          { icon: CloudRain, label: t("design.ready"), value: <>{ready}<span className="text-base font-medium opacity-90"> / {villages}</span></>, note: t("home.readyNote"), href: "/office/rain" },
+        ]}
+      />
+      <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <TodayJobs today={today} />
+        <div className="max-xl:order-first"><TodayList first={todo} /></div>
       </div>
-      <TodayList first={todo} />
-      <VillageMap villages={villages} />
     </div>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
-import { Phone, PhoneMissed, Mic, Users, UserRound } from "lucide-react";
+import { Phone, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { Badge, Empty, Notice, PageHeader, Section, Segments, Sheet, Tabs, useShort } from "@/components/kit";
 import { SpeakButton } from "@/components/SpeakButton";
 import { CalendarDate } from "@/components/CalendarDate";
 import { When } from "@/components/When";
@@ -24,20 +25,23 @@ import { BookFromRequestForm } from "./BookFromRequestForm";
 
 export function RequestsScreen({
   initialItems,
+  initialStatus,
   services,
   villages,
   groups,
   today,
 }: {
   initialItems: RequestItem[];
+  initialStatus: RequestStatus;
   services: ServiceOption[];
   villages: VillageItem[];
   groups: GroupOption[];
   today: string;
 }) {
   const { t, i18n } = useTranslation();
-  const [status, setStatus] = useState<RequestStatus>("new");
+  const [status, setStatus] = useState<RequestStatus>(initialStatus);
   const [items, setItems] = useState<RequestItem[]>(initialItems);
+  const [rows, more] = useShort(items, 25, 25);
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState("");
   const [error, setError] = useState("");
@@ -82,6 +86,7 @@ export function RequestsScreen({
   }
 
   async function loadList(nextStatus: RequestStatus) {
+    window.history.replaceState(null, "", nextStatus === "new" ? "/office/requests" : `/office/requests?show=${nextStatus}`);
     const seq = ++listSeqRef.current;
     setLoading(true);
     setStatus(nextStatus);
@@ -261,422 +266,422 @@ export function RequestsScreen({
     }
   }
 
+  const nameOf = (item: RequestItem) => item.farmerName ?? item.callerPhone;
+  const calling = items.find((item) => item.id === callBackId && !item.farmerId);
+  const declining = items.find((item) => item.id === declineId);
+  const booking = items.find((item) => item.id === bookingId);
+  const problem = error && <Notice tone="bad" role="alert">{error}</Notice>;
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">{t("menu.requests")}</h1>
-        <p className="text-sm text-muted">{t("requests.intro")}</p>
-      </div>
+    <div className="grid gap-8">
+      <PageHeader title={t("menu.requests")} note={t("requests.intro")} actions={<a href="#log" className={`${ui.primary} xl:hidden`}><Plus aria-hidden size={18} /> {t("requests.logTitle")}</a>} />
 
-      {banner && (
-        <p role="status" className="rounded-xl bg-brand-50 p-3 text-sm font-medium text-brand-800">
-          {banner}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_23.5rem] xl:gap-8">
+        {/* Below the list on a phone, on the right of a computer screen, where it stays in view beside a long list. */}
+        <aside id="log" aria-label={t("requests.logTitle")} className="order-last scroll-mt-4 xl:border-l xl:border-line">
+          <div className="grid gap-4 xl:sticky xl:top-0 xl:max-h-dvh xl:overflow-y-auto xl:py-2 xl:pr-1 xl:pl-8">
+            {banner && <Notice tone="good" role="status">{banner}</Notice>}
+            {!calling && !declining && problem}
+            <Section title={t("requests.logTitle")}>
+              <form onSubmit={submitRequest} className="grid max-w-xl gap-4" noValidate>
+                <Segments
+                  label={t("requests.channel")}
+                  value={channel}
+                  items={LOGGABLE_CHANNELS.map((ch) => ({ value: ch, label: t(`requests.channels.${ch}`) }))}
+                  onSelect={(ch) => {
+                    if (ch === "missed_call") {
+                      setAudioFile(null);
+                      if (audioInputRef.current) audioInputRef.current.value = "";
+                    }
+                    setChannel(ch);
+                  }}
+                />
 
-      <form onSubmit={submitRequest} className={`${ui.card} space-y-4 p-5`} noValidate>
-        <h2 className="text-lg font-semibold">{t("requests.logTitle")}</h2>
-        <div className="channels grid grid-cols-2 gap-2 md:grid-cols-5">
-          {LOGGABLE_CHANNELS.map((ch) => (
-            <button
-              key={ch}
-              type="button"
-              aria-pressed={channel === ch}
-              onClick={() => {
-                if (ch === "missed_call") {
-                  setAudioFile(null);
-                  if (audioInputRef.current) audioInputRef.current.value = "";
-                }
-                setChannel(ch);
-              }}
-              className={channel === ch ? ui.primary : ui.secondary}
-            >
-              {ch==="missed_call"?<PhoneMissed/>:ch==="group"?<Users/>:ch==="whatsapp_voice"?<Mic/>:ch==="call"?<Phone/>:<UserRound/>}
-              {t(`requests.channels.${ch}`)}
-            </button>
-          ))}
-        </div>
+                <SpeakButton help={t("speak.requestHelp")} onHeard={fillFrom} />
+                {heard && <Notice tone="warn" role="status">{heard}</Notice>}
 
-        <SpeakButton help={t("speak.requestHelp")} onHeard={fillFrom} />
-        {heard && <p role="status" className="rounded-xl bg-gold-50 p-3 text-sm font-medium text-gold-700">{heard}</p>}
+                <label className="block text-sm font-medium">
+                  <span className="mb-1.5 block">{t("auth.phone")}</span>
+                  <input name="phone" autoComplete="off"
+                    type="tel"
+                    inputMode="numeric"
+                    ref={phoneRef}
+                    value={callerPhone}
+                    onChange={(e) => void handlePhoneChange(e.target.value)}
+                    placeholder="9876543210"
+                    aria-invalid={Boolean(formFields.callerPhone)}
+                    className={ui.input}
+                  />
+                  {formFields.callerPhone && <span className="mt-1 block text-danger">{formFields.callerPhone}</span>}
+                </label>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block text-sm font-medium">
-            <span className="mb-1 block">{t("auth.phone")}</span>
-            <input
-              type="tel"
-              inputMode="numeric"
-              ref={phoneRef}
-              value={callerPhone}
-              onChange={(e) => void handlePhoneChange(e.target.value)}
-              placeholder="9876543210"
-              aria-invalid={Boolean(formFields.callerPhone)}
-              className={ui.input}
-            />
-            {formFields.callerPhone && <span className="mt-1 block text-xs text-danger">{formFields.callerPhone}</span>}
-          </label>
+                {channel === "missed_call" && (
+                  <label className="block text-sm font-medium">
+                    <span className="mb-1.5 block">{t("requests.calledAt")}</span>
+                    <input name="calledAt"
+                      type="datetime-local"
+                      value={calledAt}
+                      onChange={(e) => setCalledAt(e.target.value)}
+                      aria-invalid={Boolean(formFields.calledAt)}
+                      className={ui.input}
+                    />
+                    {formFields.calledAt && <span className="mt-1 block text-danger">{formFields.calledAt}</span>}
+                    <span className="mt-1.5 block font-normal text-muted">{t("requests.calledAtHelp")}</span>
+                  </label>
+                )}
 
-          {channel === "missed_call" && (
-            <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("requests.calledAt")}</span>
-              <input
-                type="datetime-local"
-                value={calledAt}
-                onChange={(e) => setCalledAt(e.target.value)}
-                aria-invalid={Boolean(formFields.calledAt)}
-                className={ui.input}
-              />
-              <span className="mt-1 block text-xs text-muted">{t("requests.calledAtHelp")}</span>
-            </label>
-          )}
+                {lookup && (
+                  <Notice tone="good">
+                    <div>
+                      <p>
+                        {t("requests.knownFarmer")}:{" "}
+                        <Link href={`/office/farmers/${lookup.id}`} className="font-semibold underline">
+                          {lookup.fullName}
+                        </Link>
+                        , {villageLabel({ name: lookup.villageName, nameHi: lookup.villageNameHi }, i18n.language)}
+                      </p>
+                      {lookup.fields.length > 0 && (
+                        <p className="mt-1">
+                          {t("requests.savedFields")}:{" "}
+                          {lookup.fields.map((f) => `${f.label} (${formatAcres(f.areaAcres)} ${t("farmers.units.acre")})`).join(", ")}
+                        </p>
+                      )}
+                    </div>
+                  </Notice>
+                )}
 
-          {channel !== "missed_call" && (
-            <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("requests.serviceOptional")}</span>
-              <select
-                value={rentalServiceId === "" ? "" : String(rentalServiceId)}
-                onChange={(e) => setRentalServiceId(e.target.value ? Number(e.target.value) : "")}
-                className={ui.input}
-              >
-                <option value="">{t("requests.notSure")}</option>
-                {services.map((svc) => (
-                  <option key={svc.id} value={svc.id}>
-                    {(i18n.language === "hi" && svc.nameHi) || svc.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+                {channel !== "missed_call" && (
+                  <label className="block text-sm font-medium">
+                    <span className="mb-1.5 block">{t("requests.serviceOptional")}</span>
+                    <select name="rentalServiceId"
+                      value={rentalServiceId === "" ? "" : String(rentalServiceId)}
+                      onChange={(e) => setRentalServiceId(e.target.value ? Number(e.target.value) : "")}
+                      className={ui.input}
+                    >
+                      <option value="">{t("requests.notSure")}</option>
+                      {services.map((svc) => (
+                        <option key={svc.id} value={svc.id}>
+                          {(i18n.language === "hi" && svc.nameHi) || svc.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
 
-          {channel === "group" && (
-            <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("requests.group")}</span>
-              <select
-                value={farmerGroupId === "" ? "" : String(farmerGroupId)}
-                onChange={(e) => setFarmerGroupId(e.target.value ? Number(e.target.value) : "")}
-                className={ui.input}
-              >
-                <option value="">{t("farmers.noGroup")}</option>
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
+                {channel === "group" && (
+                  <label className="block text-sm font-medium">
+                    <span className="mb-1.5 block">{t("requests.group")}</span>
+                    <select name="farmerGroupId"
+                      value={farmerGroupId === "" ? "" : String(farmerGroupId)}
+                      onChange={(e) => setFarmerGroupId(e.target.value ? Number(e.target.value) : "")}
+                      className={ui.input}
+                    >
+                      <option value="">{t("farmers.noGroup")}</option>
+                      {groups.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
 
-        {lookup && (
-          <div className="rounded-xl bg-brand-50 p-3 text-sm">
-            <p className="font-semibold text-brand-800">
-              {t("requests.knownFarmer")}:{" "}
-              <Link href={`/office/farmers/${lookup.id}`} className="underline">
-                {lookup.fullName}
-              </Link>{" "}
-              · {villageLabel({ name: lookup.villageName, nameHi: lookup.villageNameHi }, i18n.language)}
-            </p>
-            {lookup.fields.length > 0 && (
-              <p className="mt-1 text-muted">
-                {t("requests.savedFields")}:{" "}
-                {lookup.fields.map((f) => `${f.label} (${formatAcres(f.areaAcres)} ${t("farmers.units.acre")})`).join(", ")}
-              </p>
-            )}
+                {channel !== "missed_call" && (
+                  <>
+                    <label className="block text-sm font-medium">
+                      <span className="mb-1.5 block">{t("requests.note")}</span>
+                      <textarea name="note" autoComplete="off" rows={2} value={note} onChange={(e) => setNote(e.target.value)} className={ui.input} />
+                    </label>
+                    <label className="block text-sm font-medium">
+                      <span className="mb-1.5 block">{t("requests.voiceNote")}</span>
+                      <input name="audioFile"
+                        ref={audioInputRef}
+                        type="file"
+                        accept="audio/*"
+                        onChange={(e) => setAudioFile(e.target.files?.[0] ?? null)}
+                        className="block w-full cursor-pointer text-sm font-normal text-muted file:mr-3 file:min-h-10 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-line-strong file:bg-surface file:px-4 file:font-semibold file:text-ink hover:file:bg-canvas pointer-coarse:file:min-h-11"
+                      />
+                      <span className="mt-1.5 block font-normal text-muted">{t("requests.voiceNoteHint")}</span>
+                    </label>
+                  </>
+                )}
+
+                <button type="submit" disabled={saving} className={`${ui.primary} justify-self-start`}>
+                  {saving ? t("auth.wait") : t("requests.save")}
+                </button>
+              </form>
+            </Section>
           </div>
-        )}
+        </aside>
 
-        {channel !== "missed_call" && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("requests.note")}</span>
-              <textarea
-                rows={2}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                className={`${ui.input} py-2`}
-              />
-            </label>
-            <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("requests.voiceNote")}</span>
-              <input
-                ref={audioInputRef}
-                type="file"
-                accept="audio/*"
-                onChange={(e) => setAudioFile(e.target.files?.[0] ?? null)}
-                className="block w-full rounded-xl border border-line bg-surface p-2 text-sm"
-              />
-              <span className="mt-1 block text-xs text-muted">{t("requests.voiceNoteHint")}</span>
-            </label>
-          </div>
-        )}
-
-        <button type="submit" disabled={saving} className={ui.primary}>
-          {saving ? t("auth.wait") : t("requests.save")}
-        </button>
-      </form>
-
-      <div className="flex flex-wrap gap-2">
-        {REQUEST_STATUSES.map((st) => (
-          <button
-            key={st}
-            type="button"
-            aria-pressed={status === st}
-            onClick={() => {
+        <section>
+          <Tabs
+            label={t("khata.status")}
+            value={status}
+            items={REQUEST_STATUSES.map((st) => ({ value: st, label: t(`requests.statuses.${st}`) }))}
+            onSelect={(st) => {
               setError("");
               void loadList(st);
             }}
-            className={status === st ? ui.primary : ui.secondary}
-          >
-            {t(`requests.statuses.${st}`)}
-          </button>
-        ))}
-      </div>
-
-      {loading ? (
-        <p className="text-sm text-muted">{t("auth.wait")}</p>
-      ) : items.length === 0 ? (
-        <p className={`${ui.card} p-6 text-center text-muted`}>{t("requests.none")}</p>
-      ) : (
-        <ul className="space-y-4">
-          {items.map((item) => (
-            <li key={item.id} className={`${ui.card} p-4`}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-semibold">
-                    {item.farmerName ? (
-                      <Link href={`/office/farmers/${item.farmerId}`} className="text-brand-800 hover:underline">
-                        {item.farmerName}
-                      </Link>
-                    ) : (
-                      <span>{item.callerPhone}</span>
-                    )}{" "}
-                    <span className="ml-2 rounded-full bg-gold-50 px-2.5 py-0.5 text-xs font-medium text-gold-700">
-                      {t(item.asked ? "requests.fromLink" : `requests.channels.${item.channel}`)}
-                    </span>
-                  </p>
-                  <p className="mt-1 text-sm text-muted">
-                    {item.callerPhone}
-                    {item.farmerVillageName
-                      ? ` · ${villageLabel({ name: item.farmerVillageName, nameHi: item.farmerVillageNameHi }, i18n.language)}`
-                      : ""}
-                    {item.serviceName ? ` · ${(i18n.language === "hi" && item.serviceNameHi) || item.serviceName}` : ""}
-                    {item.groupName ? ` · ${item.groupName}` : ""}
-                    {" · "}
-                    <When at={item.receivedAt} />
-                  </p>
-                  {item.asked && (
-                    <p className="mt-2 text-sm font-medium">
-                      {[
-                        item.asked.toolKind && t(`board.tool.${item.asked.toolKind}`),
-                        !item.asked.toolKind && (item.fields.find((f) => f.id === item.asked!.fieldId)?.label ?? t("requests.askField")),
-                        item.asked.crop && t(`requests.crops.${item.asked.crop}`),
-                      ].filter(Boolean).join(", ")}
-                      {", "}
-                      <CalendarDate day={item.asked.preferredDate} />
-                    </p>
-                  )}
-                  {item.note && <p className="mt-2 whitespace-pre-line text-sm">{item.note}</p>}
-                  {item.fields.length > 0 && (
-                    <p className="mt-2 text-xs text-muted">
-                      {t("requests.savedFields")}:{" "}
-                      {item.fields.map((f) => `${f.label} (${formatAcres(f.areaAcres)} ${t("farmers.units.acre")})`).join(", ")}
-                    </p>
-                  )}
-                </div>
-                <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-800">
-                  {t(`requests.statuses.${item.status}`)}
-                </span>
-              </div>
-
-              {item.hasVoiceNote && (
-                <div className="mt-3">
-                  <audio controls preload="none" src={`/api/requests/${item.id}/voice-note`} className="w-full max-w-md" />
-                </div>
-              )}
-
-              {(item.status === "new" || item.status === "called_back") && (
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <a href={`tel:+91${item.callerPhone}`} className={ui.secondary}>
-                    <Phone aria-hidden size={17} /> {t("requests.callNow")}
-                  </a>
-                  {item.status === "new" && (
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      className={ui.secondary}
-                      onClick={() => {
-                        if (item.farmerId) {
-                          void handleCallBack(item, false);
-                        } else {
-                          resetRowActionState();
-                          // The village the caller named, when the note has one.
-                          const said = item.note ? understand(item.note, villages).villageId : undefined;
-                          if (said !== undefined) setCbVillageId(said);
-                          setCallBackId(callBackId === item.id ? null : item.id);
-                          setDeclineId(null);
-                          setBookingId(null);
-                        }
-                      }}
-                    >
-                      {t("requests.markCalledBack")}
-                    </button>
-                  )}
-
-                  {item.farmerId && (
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      className={ui.primary}
-                      onClick={() => {
-                        resetRowActionState();
-                        setBookingId(bookingId === item.id ? null : item.id);
-                        setCallBackId(null);
-                        setDeclineId(null);
-                      }}
-                    >
-                      {t("requests.book")}
-                    </button>
-                  )}
-
-                  <label className={`${ui.secondary} cursor-pointer`}>
-                    {item.hasVoiceNote ? t("requests.replaceAudio") : t("requests.attachAudio")}
-                    <input
-                      type="file"
-                      accept="audio/*"
-                      className="hidden"
-                      onChange={(e) => void attachAudioToExisting(item.id, e)}
-                    />
-                  </label>
-
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    className={ui.secondary}
-                    onClick={() => {
-                      resetRowActionState();
-                      setDeclineId(declineId === item.id ? null : item.id);
-                      setCallBackId(null);
-                      setBookingId(null);
-                    }}
-                  >
-                    {t("requests.decline")}
-                  </button>
-                </div>
-              )}
-
-              {callBackId === item.id && !item.farmerId && (
-                <div className="mt-4 space-y-3 rounded-xl border border-line bg-canvas p-4">
-                  <p className="text-sm font-medium">{t("requests.newCallerPrompt")}</p>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <input
-                        type="text"
-                        value={cbName}
-                        aria-invalid={Boolean(actionFields.fullName)}
-                        onChange={(e) => setCbName(e.target.value)}
-                        placeholder={t("farmers.name")}
-                        className={ui.input}
-                      />
-                      {actionFields.fullName && (
-                        <span className="mt-1 block text-xs text-danger">{actionFields.fullName}</span>
-                      )}
-                    </div>
-                    <div>
-                      <VillagePicker
-                        villages={villages}
-                        value={cbVillageId}
-                        onChange={setCbVillageId}
-                        invalid={Boolean(actionFields.villageId)}
-                      />
-                      {actionFields.villageId && (
-                        <span className="mt-1 block text-xs text-danger">{actionFields.villageId}</span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={actionBusy || !cbName.trim() || !cbVillageId}
-                      className={ui.primary}
-                      onClick={() => void handleCallBack(item, true)}
-                    >
-                      {t("requests.saveAndCallBack")}
-                    </button>
-                    <button
-                      type="button"
-                      className={ui.secondary}
-                      onClick={() => {
-                        setCallBackId(null);
-                        resetRowActionState();
-                      }}
-                    >
-                      {t("farmers.cancel")}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {declineId === item.id && (
-                <div className="mt-4 space-y-3 rounded-xl border border-danger/30 bg-danger-50/40 p-4">
+          />
+          {loading ? (
+            <p role="status" className="py-4 text-muted">{t("auth.wait")}</p>
+          ) : items.length === 0 ? (
+            <Empty>{t("requests.none")}</Empty>
+          ) : (
+            <ul className="divide-y divide-line border-b border-line">
+              {rows.map((item) => (
+                <li key={item.id} className="grid gap-3 py-4">
                   <div>
-                    <input
-                      type="text"
-                      value={declineReason}
-                      aria-invalid={Boolean(actionFields.note)}
-                      onChange={(e) => setDeclineReason(e.target.value)}
-                      placeholder={t("requests.declineReason")}
-                      className={ui.input}
-                    />
-                    {actionFields.note && (
-                      <span className="mt-1 block text-xs text-danger">{actionFields.note}</span>
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      {item.farmerName ? (
+                        <Link href={`/office/farmers/${item.farmerId}`} className="font-semibold hover:underline">
+                          {item.farmerName}
+                        </Link>
+                      ) : (
+                        <span className="font-semibold">{item.callerPhone}</span>
+                      )}
+                      {item.asked ? <Badge tone="info">{t("requests.fromLink")}</Badge> : <Badge>{t(`requests.channels.${item.channel}`)}</Badge>}
+                    </p>
+                    <p className="mt-0.5 text-sm text-muted">
+                      {[
+                        item.farmerName && item.callerPhone,
+                        item.farmerVillageName && villageLabel({ name: item.farmerVillageName, nameHi: item.farmerVillageNameHi }, i18n.language),
+                        item.groupName,
+                      ].filter(Boolean).map((part) => `${part} · `)}
+                      <span className="whitespace-nowrap"><When at={item.receivedAt} /></span>
+                    </p>
+                    {item.serviceName && <p className="mt-1.5 font-medium">{(i18n.language === "hi" && item.serviceNameHi) || item.serviceName}</p>}
+                    {item.asked && (
+                      <p>
+                        {[
+                          item.asked.toolKind && t(`board.tool.${item.asked.toolKind}`),
+                          !item.asked.toolKind && (item.fields.find((f) => f.id === item.asked!.fieldId)?.label ?? t("requests.askField")),
+                          item.asked.crop && t(`requests.crops.${item.asked.crop}`),
+                        ].filter(Boolean).join(", ")}
+                        {", "}
+                        <CalendarDate day={item.asked.preferredDate} />
+                      </p>
+                    )}
+                    {item.note && <p className={`whitespace-pre-line ${item.serviceName ? "" : "mt-1.5"}`}>{item.note}</p>}
+                    {item.fields.length > 0 && (
+                      <p className="mt-1 text-sm text-muted">
+                        {t("requests.savedFields")}:{" "}
+                        {item.fields.map((f) => `${f.label} (${formatAcres(f.areaAcres)} ${t("farmers.units.acre")})`).join(", ")}
+                      </p>
+                    )}
+                    {item.hasVoiceNote && (
+                      <audio controls preload="none" src={`/api/requests/${item.id}/voice-note`} className="mt-2.5 h-10 w-full max-w-sm" />
                     )}
                   </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={actionBusy || declineReason.trim().length < 3}
-                      className={ui.primary}
-                      onClick={() => void handleDecline(item.id)}
-                    >
-                      {t("requests.confirmDecline")}
-                    </button>
-                    <button
-                      type="button"
-                      className={ui.secondary}
-                      onClick={() => {
-                        setDeclineId(null);
-                        resetRowActionState();
-                      }}
-                    >
-                      {t("farmers.cancel")}
-                    </button>
-                  </div>
-                </div>
-              )}
 
-              {bookingId === item.id && (
-                <BookFromRequestForm
-                  request={item}
-                  services={services}
-                  villages={villages}
-                  defaultDate={today}
-                  onBooked={(id, pos) => {
-                    setBookingId(null);
-                    setBanner(pos ? t("requests.bookedQueued", { id, pos }) : t("requests.bookedOk", { id }));
-                    void loadList(status);
-                  }}
-                  onCancel={() => setBookingId(null)}
+                  {(item.status === "new" || item.status === "called_back") && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <a href={`tel:+91${item.callerPhone}`} className={ui.ghost}>
+                        <Phone aria-hidden size={15} /> {t("requests.callNow")}
+                      </a>
+                      {item.status === "new" && (
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          className={item.farmerId ? ui.ghost : `${ui.primary} -order-1`}
+                          onClick={() => {
+                            if (item.farmerId) {
+                              void handleCallBack(item, false);
+                            } else {
+                              setError("");
+                              resetRowActionState();
+                              // The village the caller named, when the note has one.
+                              const said = item.note ? understand(item.note, villages).villageId : undefined;
+                              if (said !== undefined) setCbVillageId(said);
+                              setCallBackId(item.id);
+                            }
+                          }}
+                        >
+                          {t("requests.markCalledBack")}
+                        </button>
+                      )}
+
+                      {item.farmerId && (
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          className={`${ui.primary} -order-1`}
+                          onClick={() => {
+                            setError("");
+                            resetRowActionState();
+                            setBookingId(item.id);
+                          }}
+                        >
+                          {t("requests.book")}
+                        </button>
+                      )}
+
+                      <label className={`${ui.quiet} relative cursor-pointer focus-within:outline-2 focus-within:outline-brand-600`}>
+                        {item.hasVoiceNote ? t("requests.replaceAudio") : t("requests.attachAudio")}
+                        <input name="choice"
+                          type="file"
+                          accept="audio/*"
+                          className="sr-only"
+                          onChange={(e) => void attachAudioToExisting(item.id, e)}
+                        />
+                      </label>
+
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        className={ui.quiet}
+                        onClick={() => {
+                          setError("");
+                          resetRowActionState();
+                          setDeclineId(item.id);
+                        }}
+                      >
+                        {t("requests.decline")}
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!loading && more}
+        </section>
+      </div>
+
+      <Sheet
+        title={t("requests.markCalledBack")}
+        note={calling && nameOf(calling)}
+        open={Boolean(calling)}
+        onClose={() => {
+          setCallBackId(null);
+          resetRowActionState();
+        }}
+      >
+        {calling && (
+          <form
+            className="grid gap-5"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleCallBack(calling, true);
+            }}
+          >
+            {problem}
+            <p>{t("requests.newCallerPrompt")}</p>
+            <div className="grid gap-4">
+              <label className="block text-sm font-medium">
+                <span className="mb-1.5 block">{t("farmers.name")}</span>
+                <input name="cbName" autoComplete="off"
+                  type="text"
+                  value={cbName}
+                  aria-invalid={Boolean(actionFields.fullName)}
+                  onChange={(e) => setCbName(e.target.value)}
+                  className={ui.input}
                 />
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                {actionFields.fullName && <span className="mt-1 block text-danger">{actionFields.fullName}</span>}
+              </label>
+              <div className="text-sm font-medium">
+                <label htmlFor="caller-village" className="mb-1.5 block">{t("farmers.village")}</label>
+                <VillagePicker
+                  id="caller-village"
+                  villages={villages}
+                  value={cbVillageId}
+                  onChange={setCbVillageId}
+                  invalid={Boolean(actionFields.villageId)}
+                />
+                {actionFields.villageId && <span className="mt-1 block text-danger">{actionFields.villageId}</span>}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 border-t border-line pt-5">
+              <button type="submit" disabled={actionBusy || !cbName.trim() || !cbVillageId} className={ui.primary}>
+                {t("requests.saveAndCallBack")}
+              </button>
+              <button
+                type="button"
+                className={ui.secondary}
+                onClick={() => {
+                  setCallBackId(null);
+                  resetRowActionState();
+                }}
+              >
+                {t("farmers.cancel")}
+              </button>
+            </div>
+          </form>
+        )}
+      </Sheet>
+
+      <Sheet
+        title={t("requests.declineTitle")}
+        note={declining && nameOf(declining)}
+        open={Boolean(declining)}
+        onClose={() => {
+          setDeclineId(null);
+          resetRowActionState();
+        }}
+      >
+        {declining && (
+          <form
+            className="grid gap-5"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleDecline(declining.id);
+            }}
+          >
+            {problem}
+            <label className="block text-sm font-medium">
+              <span className="mb-1.5 block">{t("requests.declineReason")}</span>
+              <input name="declineReason" autoComplete="off"
+                type="text"
+                value={declineReason}
+                aria-invalid={Boolean(actionFields.note)}
+                onChange={(e) => setDeclineReason(e.target.value)}
+                className={ui.input}
+              />
+              {actionFields.note && <span className="mt-1 block text-danger">{actionFields.note}</span>}
+            </label>
+            <div className="flex flex-wrap gap-2 border-t border-line pt-5">
+              <button type="submit" disabled={actionBusy || declineReason.trim().length < 3} className={ui.danger}>
+                {t("requests.confirmDecline")}
+              </button>
+              <button
+                type="button"
+                className={ui.secondary}
+                onClick={() => {
+                  setDeclineId(null);
+                  resetRowActionState();
+                }}
+              >
+                {t("farmers.cancel")}
+              </button>
+            </div>
+          </form>
+        )}
+      </Sheet>
+
+      <Sheet
+        title={t("requests.bookTitle")}
+        note={booking && `${nameOf(booking)}, ${booking.callerPhone}`}
+        open={Boolean(booking)}
+        onClose={() => setBookingId(null)}
+      >
+        {booking && (
+          <BookFromRequestForm
+            request={booking}
+            services={services}
+            villages={villages}
+            defaultDate={today}
+            onBooked={(id, pos) => {
+              setBookingId(null);
+              setBanner(pos ? t("requests.bookedQueued", { id, pos }) : t("requests.bookedOk", { id }));
+              void loadList(status);
+            }}
+            onCancel={() => setBookingId(null)}
+          />
+        )}
+      </Sheet>
     </div>
   );
 }

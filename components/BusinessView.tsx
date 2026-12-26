@@ -1,104 +1,147 @@
 "use client";
-import { Banknote, Receipt, PiggyBank, Wallet } from "lucide-react";
-import Link from "next/link";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { HandCoins, PiggyBank, Receipt, Wallet } from "lucide-react";
+import { PageHeader, Section, Stats, Tabs, useShort } from "@/components/kit";
 import { ui } from "@/lib/ui";
 import { dateText } from "@/shared/dates";
 import { rupees } from "@/shared/money";
 import { PERIODS, type BusinessReport, type MachineMoney } from "@/shared/schemas/business";
 
+/** Paise only make these numbers harder to read. The bills keep them. */
+const whole = (amount: string | number) => rupees(Math.round(Number(amount)));
+const ICONS = { income: Receipt, cost: Wallet, left: PiggyBank, received: HandCoins };
+
 /** The owner's numbers. Also shown on a shared link, so nothing here may name a farmer. */
-export function BusinessView({ report, path }: { report: BusinessReport; path: string }) {
+export function BusinessView({ report, path, actions }: { report: BusinessReport; path: string; actions?: ReactNode }) {
   const { t, i18n } = useTranslation();
   const day = (value: string) => dateText(new Date(`${value}T12:00:00+05:30`), i18n.language);
   const highest = Math.max(...report.machines.map((machine) => Number(machine.income)), 1);
   const mostOwed = Math.max(...report.owed.villages.map((village) => Number(village.amount)), 1);
   const idle = report.machines.filter((machine) => machine.daysWorked === 0);
+  // A rotavator earns through its tractor, so most of its row is zero.
+  const [allMachines, setAllMachines] = useState(false);
+  const earning = report.machines.filter((machine) => Number(machine.income) !== 0 || Number(machine.left) !== 0);
+  const machines = allMachines || earning.length === 0 ? report.machines : earning;
+  const [villages, moreVillages] = useShort(report.owed.villages, 10);
+  const sum = (key: "diesel" | "repairs" | "other") => report.machines.reduce((total, machine) => total + Math.round(Number(machine[key]) * 100), 0) / 100;
+  const spent = [
+    { label: t("business.costs.diesel"), amount: sum("diesel"), fill: "bg-gold" },
+    { label: t("business.pay"), amount: Number(report.operatorPay), fill: "bg-brand-600" },
+    { label: t("business.costs.repairs"), amount: sum("repairs"), fill: "bg-clay" },
+    { label: t("business.costs.other"), amount: sum("other") + Number(report.otherCost), fill: "bg-info" },
+  ].filter((part) => part.amount > 0);
   return (
-    <>
-      <header className="flex flex-wrap items-end justify-between gap-3">
+    <div className="grid gap-10">
+      <div className="grid gap-8">
+        <PageHeader
+          title={t("business.title")}
+          actions={actions}
+          note={<>{report.season ? `${report.season}: ` : ""}{report.from === report.to ? day(report.to) : `${day(report.from)} – ${day(report.to)}`}</>}
+        />
+        <Stats
+          items={(["income", "cost", "left", "received"] as const).map((key) => ({
+            icon: ICONS[key],
+            label: t(`business.${key}`),
+            value: whole(report[key]),
+            note: t(`business.${key}Help`),
+            tone: Number(report[key]) < 0 ? "bad" as const : key === "left" ? "good" as const : undefined,
+          }))}
+        />
         <div>
-          <h1 className="text-2xl font-bold">{t("business.title")}</h1>
-          <p className="mt-1 text-muted">{report.season ? `${report.season}: ` : ""}{report.from === report.to ? day(report.to) : `${day(report.from)} – ${day(report.to)}`}</p>
+        <Tabs
+          label={t("business.period")}
+          value={report.period}
+          items={PERIODS.map((period) => ({ value: period, label: t(`business.${period}`), href: `${path}?period=${period}` }))}
+        />
         </div>
-        <nav className="flex flex-wrap gap-2" aria-label={t("business.period")}>
-          {PERIODS.map((period) => (
-            <Link key={period} href={`${path}?period=${period}`} scroll={false} aria-current={period === report.period ? "true" : undefined}
-              className={`${ui.secondary} aria-[current=true]:bg-brand-600 aria-[current=true]:text-white`}>{t(`business.${period}`)}</Link>
-          ))}
-        </nav>
-      </header>
+      </div>
 
-      <dl className="money-grid grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile icon={Banknote} label={t("business.income")} help={t("business.incomeHelp")} amount={report.income} />
-        <Tile icon={Receipt} label={t("business.cost")} help={t("business.costHelp")} amount={report.cost} />
-        <Tile icon={PiggyBank} label={t("business.left")} help={t("business.leftHelp")} amount={report.left} />
-        <Tile icon={Wallet} label={t("business.received")} help={t("business.receivedHelp")} amount={report.received} />
-      </dl>
+      {Number(report.cost) > 0 && (
+        <Section title={t("business.spent")} note={whole(report.cost)}>
+          <div aria-hidden className="flex h-7 gap-0.5 overflow-hidden rounded-lg">
+            {spent.map((part) => <span key={part.label} className={part.fill} style={{ width: `${(part.amount / Number(report.cost)) * 100}%` }} />)}
+          </div>
+          <ul className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
+            {spent.map((part) => (
+              <li key={part.label} className="flex gap-2.5">
+                <span aria-hidden className={`mt-1.5 size-3 shrink-0 rounded-sm ${part.fill}`} />
+                <span><span className="block text-sm text-muted first-letter:uppercase">{part.label}</span><strong className="font-semibold">{whole(part.amount)}</strong> <span className="text-sm text-muted">{Math.round((part.amount / Number(report.cost)) * 100)}%</span></span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
-      <section className={`${ui.card} p-4 sm:p-6`}>
-        <h2 className="text-lg font-bold">{t("business.machines")}</h2>
-        <p className="text-sm text-muted">{t("business.pulled")}</p>
-        <div className="mt-3 overflow-x-auto">
-          <table className="finance w-full min-w-[44rem] text-sm">
-            <thead className="text-left text-muted">
-              <tr>
-                <th className="py-2 pr-3 font-medium">{t("business.machine")}</th>
-                <th className="w-2/5 py-2 pr-3 font-medium">{t("business.income")}</th>
-                <th className="py-2 pr-3 text-right font-medium">{t("business.cost")}</th>
-                <th className="py-2 pr-3 text-right font-medium">{t("business.left")}</th>
-                <th className="py-2 text-right font-medium">{t("business.busy")}</th>
-              </tr>
-            </thead>
-            <tbody>{report.machines.map((machine) => <MachineRow key={machine.code} machine={machine} highest={highest} days={report.days} />)}</tbody>
-            <tfoot className="border-t-2 border-line">
-              <Extra label={t("business.tools")} income={report.toolIncome} />
-              {Number(report.otherIncome) > 0 && <Extra label={t("business.otherIncome")} income={report.otherIncome} />}
-              <Extra label={t("business.pay")} cost={report.operatorPay} />
-              <Extra label={t("business.shared")} cost={report.otherCost} />
-              <Extra label={t("business.total")} income={report.income} cost={report.cost} left={report.left} strong />
-            </tfoot>
-          </table>
-        </div>
-      </section>
+      <Section title={t("business.machines")} note={t("business.pulled")} actions={<Key />}>
+        <table className="data">
+          <thead>
+            <tr>
+              <th>{t("business.machine")}</th>
+              <th className="w-[28%]">{t("business.income")}</th>
+              <th className="num">{t("business.cost")}</th>
+              <th className="num">{t("business.left")}</th>
+              <th className="num">{t("business.busy")}</th>
+            </tr>
+          </thead>
+          <tbody>{machines.map((machine) => <MachineRow key={machine.code} machine={machine} highest={highest} days={report.days} />)}</tbody>
+          <tfoot>
+            <Extra label={t("business.tools")} income={report.toolIncome} />
+            {Number(report.otherIncome) > 0 && <Extra label={t("business.otherIncome")} income={report.otherIncome} />}
+            <Extra label={t("business.pay")} cost={report.operatorPay} />
+            <Extra label={t("business.shared")} cost={report.otherCost} />
+            <Extra label={t("business.total")} income={report.income} cost={report.cost} left={report.left} strong />
+          </tfoot>
+        </table>
+        {machines.length < report.machines.length && (
+          <button type="button" className={`${ui.secondary} mt-4`} onClick={() => setAllMachines(true)}>
+            {t("business.noMoney", { count: report.machines.length - machines.length })}
+          </button>
+        )}
+      </Section>
 
-      <section className={`${ui.card} p-4 sm:p-6`}>
-        <h2 className="text-lg font-bold">{t("business.idle", { count: idle.length })}</h2>
-        <p className="mt-1">{idle.length === 0 ? t("business.noneIdle") : idle.map((machine) => (machine.status === "under_repair" ? `${machine.code} (${t("machines.broken")})` : machine.code)).join(", ")}</p>
-      </section>
+      <Section title={t("business.idle", { count: idle.length })}>
+        <p className="text-muted">{idle.length === 0 ? t("business.noneIdle") : idle.map((machine) => (machine.status === "under_repair" ? `${machine.code} (${t("machines.broken")})` : machine.code)).join(", ")}</p>
+      </Section>
 
-      <section className={`${ui.card} p-4 sm:p-6`}>
-        <h2 className="text-lg font-bold">{t("business.owed")}</h2>
-        <p className="text-sm text-muted">{t("business.owedNow", { count: report.owed.farmers, amount: rupees(report.owed.total) })}</p>
-        <ul className="mt-3 grid gap-x-8 md:grid-cols-2">
-          {report.owed.villages.map((village) => (
-            <li key={village.name} className="border-b border-line py-2 text-sm">
+      <Section title={t("business.owed")} note={t("business.owedNow", { count: report.owed.farmers, amount: whole(report.owed.total) })}>
+        <ul className="grid gap-x-12 md:grid-cols-2">
+          {villages.map((village) => (
+            <li key={village.name} className="border-b border-line py-2.5">
               <span className="flex justify-between gap-3">
                 <span>{(i18n.language === "hi" && village.nameHi) || village.name} <span className="text-muted">({village.farmers})</span></span>
-                <strong>{rupees(village.amount)}</strong>
+                <span className="font-semibold">{whole(village.amount)}</span>
               </span>
               <Bar share={Number(village.amount) / mostOwed} />
             </li>
           ))}
         </ul>
-      </section>
-    </>
-  );
-}
-
-function Tile({ label, help, amount, icon:Icon }: { icon: typeof Wallet; label: string; help: string; amount: string }) {
-  return (
-    <div className={`${ui.card} p-4`}>
-      <dt className="flex items-center justify-between gap-1 text-sm font-semibold">{label}<Icon size={19}/></dt>
-      <dd className={`mt-1 text-xl font-bold sm:text-2xl ${Number(amount) < 0 ? "text-danger" : ""}`}>{rupees(amount)}</dd>
-      <dd className="mt-1 text-xs text-muted">{help}</dd>
+        {moreVillages}
+      </Section>
     </div>
   );
 }
 
 /** The number is always written beside it, so the bar is only for comparing. */
 const Bar = ({ share }: { share: number }) => (
-  <span aria-hidden className="mt-1 block h-2"><span className="block h-2 rounded-r bg-brand-600" style={{ width: `${Math.max(share, 0) * 100}%` }} /></span>
+  <span aria-hidden className="mt-1.5 block h-1.5 rounded-full bg-canvas"><span className="block h-1.5 rounded-full bg-brand-600" style={{ width: `${Math.max(share, 0) * 100}%` }} /></span>
+);
+
+function Key() {
+  const { t } = useTranslation();
+  return (
+    <span className="flex gap-4 text-sm text-muted">
+      <span className="flex items-center gap-1.5"><span aria-hidden className="size-3 rounded-sm bg-gold" /> {t("business.cost")}</span>
+      <span className="flex items-center gap-1.5"><span aria-hidden className="size-3 rounded-sm bg-brand-600" /> {t("business.left")}</span>
+    </span>
+  );
+}
+
+/** One machine's bill total as a bar: gold is what it cost to run, green is what was left. */
+const Split = ({ share, left }: { share: number; left: number }) => (
+  <span aria-hidden className="mt-1.5 flex h-2.5 gap-0.5 overflow-hidden rounded-full" style={{ width: `${share * 100}%` }}>
+    <span className={left < 0 ? "flex-1 bg-clay" : "flex-1 bg-gold"} />{left > 0 && <span className="bg-brand-600" style={{ width: `${left * 100}%` }} />}
+  </span>
 );
 
 function MachineRow({ machine, highest, days }: { machine: MachineMoney; highest: number; days: number }) {
@@ -107,25 +150,25 @@ function MachineRow({ machine, highest, days }: { machine: MachineMoney; highest
   const parts = ([["diesel", machine.diesel], ["repairs", machine.repairs], ["other", machine.other]] as const).filter(([, amount]) => Number(amount) > 0);
   const cost = parts.reduce((sum, [, amount]) => sum + Math.round(Number(amount) * 100), 0) / 100;
   return (
-    <tr className="border-t border-line align-top">
-      <td data-title={t("business.machine")} className="py-2 pr-3"><strong>{machine.code}</strong><span className="block text-xs text-muted">{machine.type}</span></td>
-      <td data-title={t("business.income")} className="py-2 pr-3">{machine.pulled && income === 0 ? <span className="text-muted">{t("business.onTractor")}</span> : <>{rupees(income)}{income > 0 && <Bar share={income / highest} />}</>}</td>
-      <td data-title={t("business.cost")} className="py-2 pr-3 text-right">{rupees(cost)}<span className="block text-xs text-muted">{parts.map(([name, amount]) => `${t(`business.costs.${name}`)} ${rupees(amount)}`).join(", ")}</span></td>
-      <td data-title={t("business.left")} className={`py-2 pr-3 text-right font-semibold ${Number(machine.left) < 0 ? "text-danger" : ""}`}>{rupees(machine.left)}</td>
-      <td data-title={t("business.busy")} className="py-2 text-right">{machine.daysWorked === 0 ? <span className="font-semibold text-gold-700">{t("business.satIdle")}</span> : t("business.daysOf", { worked: machine.daysWorked, days })}<span className="block text-xs text-muted">{machine.hours > 0 && t("business.hours", { hours: machine.hours })}</span></td>
+    <tr>
+      <td><span className="font-medium">{machine.code}</span><span className="block text-sm text-muted">{machine.type}</span></td>
+      <td className="md:pr-10!">{machine.pulled && income === 0 ? <span className="text-muted">{t("business.onTractor")}</span> : <><span className="text-muted md:hidden">{t("business.income")}: </span>{whole(income)}{income > 0 && <Split share={income / highest} left={Number(machine.left) / income} />}</>}</td>
+      <td data-label={t("business.cost")} className="num">{whole(cost)}<span className="text-sm text-muted before:content-['_·_'] empty:hidden md:block md:before:content-none">{parts.map(([name, amount]) => t(`business.costs.${name}`) + (parts.length > 1 ? ` ${whole(amount)}` : "")).join(", ")}</span></td>
+      <td className={`num end font-semibold ${Number(machine.left) < 0 ? "text-danger!" : ""}`}>{whole(machine.left)}<span className="block text-xs font-normal text-muted md:hidden">{t("business.left")}</span></td>
+      <td data-label={t("business.busy")} className="num md:whitespace-nowrap">{machine.daysWorked === 0 ? <span className="font-medium text-gold-700">{t("business.satIdle")}</span> : t("business.daysOf", { worked: machine.daysWorked, days })}<span className="text-sm text-muted before:content-['_·_'] empty:hidden md:block md:before:content-none">{machine.hours > 0 && t("business.hours", { hours: machine.hours })}</span></td>
     </tr>
   );
 }
 
 function Extra({ label, income, cost, left, strong }: { label: string; income?: string; cost?: string; left?: string; strong?: boolean }) {
-  const { t }=useTranslation();
+  const { t } = useTranslation();
   return (
-    <tr className={strong ? "border-t border-line text-base font-bold" : ""}>
-      <td data-title={t("business.machine")} className="py-2 pr-3">{label}</td>
-      <td data-title={t("business.income")} className="py-2 pr-3">{income !== undefined && rupees(income)}</td>
-      <td data-title={t("business.cost")} className="py-2 pr-3 text-right">{cost !== undefined && rupees(cost)}</td>
-      <td data-title={t("business.left")} className={`py-2 pr-3 text-right ${Number(left) < 0 ? "text-danger" : ""}`}>{left !== undefined && rupees(left)}</td>
-      <td data-title={t("business.busy")} />
+    <tr className={strong ? "font-semibold" : ""}>
+      <td>{label}</td>
+      <td data-label={t("business.income")}>{income !== undefined && whole(income)}</td>
+      <td data-label={t("business.cost")} className="num">{cost !== undefined && whole(cost)}</td>
+      <td className={`num end ${Number(left) < 0 ? "text-danger!" : ""}`}>{left !== undefined && whole(left)}</td>
+      <td />
     </tr>
   );
 }

@@ -23,31 +23,31 @@ export function OfflineBar({ userId }: { userId: number }) {
   if (signIn)
     text = (
       <>
-        <LogIn aria-hidden className="size-6 shrink-0" />
+        <LogIn aria-hidden className="size-5 shrink-0" />
         <span className="flex-1">{count > 0 ? t("offline.signInCount", { count }) : t("offline.signIn")}</span>
         {/* A full page load, so the login page asks the server and not this screen's memory. */}
-        <a href="/login" className="inline-flex min-h-11 items-center font-bold underline">{t("auth.signIn")}</a>
+        <a href="/login" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{t("auth.signIn")}</a>
       </>
     );
   else if (refused) {
     look = "bg-danger-50 text-danger border-danger";
     text = (
       <>
-        <CircleAlert aria-hidden className="size-6 shrink-0" />
+        <CircleAlert aria-hidden className="size-5 shrink-0" />
         <span className="flex-1">{t("offline.refused", { step: t(`offline.step.${refused.action}`), name: refused.farmerName })}</span>
-        <Link href={`/op/jobs/${refused.jobId}`} className="inline-flex min-h-11 items-center font-bold underline">{t("offline.fix")}</Link>
+        <Link href={`/op/jobs/${refused.jobId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{t("offline.fix")}</Link>
       </>
     );
-  } else if (sending) text = <><CloudUpload aria-hidden className="size-6 shrink-0" /><span>{t("offline.sending", { count })}</span></>;
-  else if (count > 0) text = <><CloudOff aria-hidden className="size-6 shrink-0" /><span>{t("offline.waiting", { count })}</span></>;
-  else if (offline) text = <><CloudOff aria-hidden className="size-6 shrink-0" /><span>{t("offline.none")}</span></>;
+  } else if (sending) text = <><CloudUpload aria-hidden className="size-5 shrink-0" /><span>{t("offline.sending", { count })}</span></>;
+  else if (count > 0) text = <><CloudOff aria-hidden className="size-5 shrink-0" /><span>{t("offline.waiting", { count })}</span></>;
+  else if (offline) text = <><CloudOff aria-hidden className="size-5 shrink-0" /><span>{t("offline.none")}</span></>;
   else if (allSent) {
-    look = "bg-brand-100 text-brand-800 border-brand-600";
-    text = <><CircleCheck aria-hidden className="size-6 shrink-0" /><span>{t("offline.sent")}</span></>;
+    look = "bg-brand-50 text-brand-800 border-brand-600";
+    text = <><CircleCheck aria-hidden className="size-5 shrink-0" /><span>{t("offline.sent")}</span></>;
   }
   return (
     <div role="status" className="mx-auto max-w-xl">
-      {text && <p className={`mb-4 flex items-center gap-3 rounded-xl border px-4 py-2.5 text-base font-semibold ${look}`}>{text}</p>}
+      {text && <p className={`mb-5 flex items-center gap-3 rounded-r-lg border-l-2 px-4 py-3 text-[1.0625rem] font-medium ${look}`}>{text}</p>}
     </div>
   );
 }

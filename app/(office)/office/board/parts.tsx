@@ -53,8 +53,8 @@ export function ReasonForm({ help, button, path, body, onDone, onClose }: {
     if (await run(() => call(path, { body: { ...body, reason } }))) onDone();
   }
   return (
-    <form className="mt-3 grid gap-3 rounded-xl bg-canvas p-3" noValidate onSubmit={(event) => void send(event)}>
-      <p className="text-sm">{help}</p>
+    <form className="grid gap-4" noValidate onSubmit={(event) => void send(event)}>
+      <p className="text-muted">{help}</p>
       <label className="grid gap-1.5 text-sm font-medium">
         {t("board.reason")}
         <input name="reason" className={ui.input} maxLength={300} autoComplete="off" />

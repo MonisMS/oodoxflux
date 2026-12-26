@@ -9,8 +9,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Farm machine rentals: booking, jobs and bills",
     start_url: "/",
     display: "standalone",
-    background_color: "#fffefa",
-    theme_color: "#fffefa",
+    background_color: "#fcf9f4",
+    theme_color: "#263d21",
     lang: "hi",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },

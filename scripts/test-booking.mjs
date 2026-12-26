@@ -177,8 +177,11 @@ import { base, book, check, code, farmerIn, finish, machine, nextDay, one, opera
   check("the link in the message opens without a login", open.status === 200);
   const [id, version, mark] = path.replace("/f/", "").split(/-(\d+)-(.*)/s);
   check("the same link with another farmer's number does not", (await fetch(`${base}/f/${Number(id) + 1}-${version}-${mark}`)).status === 404);
-  await q("UPDATE farmer SET link_version = 2 WHERE id = $1", [farmer.farmerId]);
-  check("a stopped link does not open", (await fetch(base + path)).status === 404);
+  const { full_name: fullName } = await one("SELECT full_name FROM farmer WHERE id = $1", [farmer.farmerId]);
+  const renamed = await send("PATCH", `/api/farmers/${farmer.farmerId}`, { fullName: `${fullName} Ji` });
+  check("changing only a farmer's name keeps their link", renamed.status === 200 && (await fetch(base + path)).status === 200, renamed);
+  const moved = await send("PATCH", `/api/farmers/${farmer.farmerId}`, { phone: "6999999901" });
+  check("a new phone number stops the old link", moved.status === 200 && (await fetch(base + path)).status === 404, moved);
   check("the outbox hides revoked links", !(await send("GET", "/api/messages")).data.some((row) => row.body.includes(path)));
   console.log("     ", messages[0].body);
 }

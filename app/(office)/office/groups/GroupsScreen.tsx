@@ -1,8 +1,10 @@
 "use client";
-import { Users, CalendarPlus } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { Empty, Notice, PageHeader, Section, Sheet } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { formatAcres } from "@/shared/format";
@@ -44,10 +46,12 @@ export function GroupsScreen({
 }) {
   const { t, i18n } = useTranslation();
   const [groups, setGroups] = useState(initialGroups);
-  const [selectedGroupId, setSelectedGroupId] = useState<number | "">(initialGroups[0]?.id ?? "");
+  // The group being booked is in the address, so the phone's Back button returns to the list.
+  const bookParam = useSearchParams().get("book");
+  const selectedGroupId = groups.find((g) => String(g.id) === bookParam)?.id ?? "";
 
   // Create group state
-  const [showNew, setShowNew] = useState(initialGroups.length === 0);
+  const [showNew, setShowNew] = useState(false);
   const [groupName, setGroupName] = useState("");
   const [groupVillageId, setGroupVillageId] = useState<number | "">(villages[0]?.id ?? "");
   const [leaderFarmerId, setLeaderFarmerId] = useState<number | "">("");
@@ -86,7 +90,6 @@ export function GroupsScreen({
         },
       });
       setGroups(res.items);
-      setSelectedGroupId(res.id);
       setGroupName("");
       setLeaderFarmerId("");
       setShowNew(false);
@@ -130,7 +133,7 @@ export function GroupsScreen({
   }
 
   function handleSelectGroup(nextId: number | "") {
-    setSelectedGroupId(nextId);
+    window.history.replaceState(null, "", `?book=${nextId}`);
     clearFieldErrors("groupId");
   }
 
@@ -218,6 +221,8 @@ export function GroupsScreen({
       const result = await call<GroupBookingResult>(`/api/groups/${selectedGroupId}/book`, { body: payload });
       setRows([emptyRow(`row-${nextRowKeyRef.current++}`)]);
       setBanner(t("groups.booked", { count: result.count }));
+      window.history.replaceState(null, "", "/office/groups");
+      window.scrollTo(0, 0);
       try {
         const refreshed = await call<{ items: GroupDetailItem[] }>("/api/groups");
         setGroups(refreshed.items);
@@ -233,36 +238,280 @@ export function GroupsScreen({
     }
   }
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">{t("menu.groups")}</h1>
-          <p className="text-sm text-muted">{t("groups.intro")}</p>
-        </div>
-        <button type="button" className={ui.secondary} onClick={() => setShowNew((v) => !v)}>
-          {showNew ? t("farmers.cancel") : t("groups.newGroup")}
-        </button>
-      </div>
+  const problem = error && <Notice tone="bad" role="alert">{error}</Notice>;
+  const acres = selectedService?.billingUnit === "acre";
+  const openNew = () => {
+    setError("");
+    setBanner("");
+    setFieldErrors({});
+    setShowNew(true);
+  };
+  const startBooking = () => {
+    setError("");
+    setBanner("");
+    setFieldErrors({});
+  };
 
-      {banner && (
-        <p role="status" className="rounded-xl bg-brand-50 p-3 text-sm font-medium text-brand-800">
-          {banner}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
-
-      {showNew && (
-        <form onSubmit={handleCreateGroup} className={`${ui.card} space-y-4 p-5`} noValidate>
-          <h2 className="text-lg font-semibold">{t("groups.createTitle")}</h2>
-          <div className="grid gap-4 sm:grid-cols-3">
+  if (bookParam !== null) {
+    const columns = isTool ? "lg:grid-cols-[1.5rem_minmax(0,2fr)_minmax(0,1.5fr)_8rem_6rem]" : "lg:grid-cols-[1.5rem_minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)_8rem_6rem]";
+    const quantityLabel = t("requests.quantity", { unit: t(`khata.unit.${selectedService?.billingUnit ?? "hour"}`) });
+    return (
+      <div className="grid gap-8">
+        <PageHeader back={{ href: "/office/groups", label: t("menu.groups") }} title={t("groups.bookTitle")} note={t("groups.allOrNothing")} />
+        <form onSubmit={handleBookGroup} className="grid gap-8" noValidate>
+          <div className="grid gap-4 sm:grid-cols-3 lg:max-w-3xl">
             <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("groups.name")}</span>
-              <input
+              <span className="mb-1.5 block">{t("groups.selectGroup")}</span>
+              <select name="selectGroup"
+                value={selectedGroupId === "" ? "" : String(selectedGroupId)}
+                onChange={(e) => handleSelectGroup(e.target.value ? Number(e.target.value) : "")}
+                aria-invalid={Boolean(fieldErrors.groupId)}
+                className={ui.input}
+              >
+                <option value="">{t("groups.choose")}</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm font-medium">
+              <span className="mb-1.5 block">{t("requests.service")}</span>
+              <select name="service"
+                value={serviceId === "" ? "" : String(serviceId)}
+                onChange={(e) => handleServiceChange(e.target.value ? Number(e.target.value) : "")}
+                aria-invalid={Boolean(fieldErrors.serviceId)}
+                className={ui.input}
+              >
+                {services.map((svc) => (
+                  <option key={svc.id} value={svc.id}>
+                    {(i18n.language === "hi" && svc.nameHi) || svc.name}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.serviceId && <span className="mt-1 block text-danger">{fieldErrors.serviceId}</span>}
+            </label>
+            <label className="block text-sm font-medium">
+              <span className="mb-1.5 block">{t("requests.preferredDate")}</span>
+              <input name="preferredDate"
+                type="date"
+                value={preferredDate}
+                onChange={(e) => {
+                  setPreferredDate(e.target.value);
+                  clearFieldErrors("preferredDate");
+                }}
+                aria-invalid={Boolean(fieldErrors.preferredDate)}
+                className={ui.input}
+              />
+              {fieldErrors.preferredDate && <span className="mt-1 block text-danger">{fieldErrors.preferredDate}</span>}
+            </label>
+          </div>
+
+          <Section title={t("groups.families")} note={acres && `${quantityLabel}: ${t("requests.autoFieldSize")}`}>
+            {fieldErrors.rows && <p role="alert" className="mb-3 text-sm text-danger">{fieldErrors.rows}</p>}
+            {/* One line for each family on a wide screen; each field keeps its own label for screen readers. */}
+            <div aria-hidden className={`hidden gap-3 border-b border-line-strong pb-2 text-[0.8125rem] font-medium text-muted lg:grid ${columns}`}>
+              <span />
+              <span>{t("groups.farmer")}</span>
+              {isTool ? <span>{t("requests.toolKind")}</span> : <><span>{t("requests.field")}</span><span>{t("requests.crop")}</span></>}
+              <span>{quantityLabel}</span>
+            </div>
+            <ul className="divide-y divide-line border-y border-line lg:border-t-0">
+              {rows.map((row, index) => {
+                const farmer = farmers.find((f) => f.id === row.farmerId);
+                const rowErr = Object.entries(fieldErrors)
+                  .filter(([k]) => k.startsWith(`rows.${index}.`))
+                  .map(([, msg]) => msg);
+                const wrong = (key: string) => Boolean(fieldErrors[`rows.${index}.${key}`]);
+                return (
+                  <li key={row.rowKey} className={`grid grid-cols-2 items-start gap-3 py-4 lg:py-3 ${columns} ${rowErr.length > 0 ? "bg-danger-50 max-lg:-mx-4 max-lg:px-4" : ""}`}>
+                    <h3 className="self-center lg:mt-2 lg:self-start lg:text-sm lg:font-normal lg:text-muted">
+                      <span className="lg:sr-only">{t("groups.rowLabel", { num: index + 1 })}</span>
+                      <span aria-hidden className="hidden lg:inline">{index + 1}</span>
+                    </h3>
+                    <label className="block text-sm font-medium max-lg:order-1 max-lg:col-span-2">
+                      <span className="mb-1.5 block lg:sr-only">{t("groups.farmer")}</span>
+                      <select name="farmerId"
+                        value={row.farmerId === "" ? "" : String(row.farmerId)}
+                        onChange={(e) => updateRow(index, { farmerId: e.target.value ? Number(e.target.value) : "" })}
+                        aria-invalid={wrong("farmerId")}
+                        className={ui.input}
+                      >
+                        <option value="">{t("groups.choose")}</option>
+                        {farmers.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.fullName} ({f.villageName})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {isTool ? (
+                      <label className="block text-sm font-medium max-lg:order-1">
+                        <span className="mb-1.5 block lg:sr-only">{t("requests.toolKind")}</span>
+                        <select name="toolKind"
+                          value={row.toolKind}
+                          onChange={(e) => updateRow(index, { toolKind: e.target.value as "battery_sprayer" | "water_pump" })}
+                          aria-invalid={wrong("toolKind")}
+                          className={ui.input}
+                        >
+                          <option value="battery_sprayer">{t("requests.tools.battery_sprayer")}</option>
+                          <option value="water_pump">{t("requests.tools.water_pump")}</option>
+                        </select>
+                      </label>
+                    ) : (
+                      <>
+                        <div className="max-lg:order-1 max-lg:col-span-2">
+                          <label className="block text-sm font-medium">
+                            <span className="mb-1.5 block lg:sr-only">{t("requests.field")}</span>
+                            <select name="fieldId"
+                              value={row.fieldId === "" ? "" : String(row.fieldId)}
+                              onChange={(e) => updateRow(index, { fieldId: e.target.value ? Number(e.target.value) : "" })}
+                              aria-invalid={wrong("fieldId")}
+                              className={`${ui.input} disabled:bg-canvas disabled:text-muted`}
+                              disabled={!farmer || farmer.fields.length === 0}
+                            >
+                              <option value="">
+                                {farmer && farmer.fields.length === 0 ? t("requests.noFields") : t("groups.choose")}
+                              </option>
+                              {farmer?.fields.map((fl) => (
+                                <option key={fl.id} value={fl.id}>
+                                  {fl.label} ({formatAcres(fl.areaAcres)} {t("farmers.units.acre")})
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          {farmer && farmer.fields.length === 0 && (
+                            <Link href={`/office/farmers/${farmer.id}`} className="mt-1.5 inline-block text-sm font-medium text-brand-700 underline">
+                              {t("farmers.addField")}
+                            </Link>
+                          )}
+                        </div>
+
+                        <label className="block text-sm font-medium max-lg:order-1">
+                          <span className="mb-1.5 block lg:sr-only">{t("requests.crop")}</span>
+                          <select name="crop"
+                            value={row.crop}
+                            onChange={(e) => updateRow(index, { crop: e.target.value as DraftRow["crop"] })}
+                            aria-invalid={wrong("crop")}
+                            className={ui.input}
+                          >
+                            <option value="">{t("groups.choose")}</option>
+                            <option value="soybean">{t("requests.crops.soybean")}</option>
+                            <option value="wheat">{t("requests.crops.wheat")}</option>
+                            <option value="other">{t("requests.crops.other")}</option>
+                          </select>
+                        </label>
+                      </>
+                    )}
+
+                    <label className="block text-sm font-medium max-lg:order-1">
+                      <span className="mb-1.5 block lg:sr-only">{quantityLabel}</span>
+                      <input name="estimatedQuantity" autoComplete="off"
+                        type="text"
+                        inputMode="decimal"
+                        value={row.estimatedQuantity}
+                        onChange={(e) => updateRow(index, { estimatedQuantity: e.target.value })}
+                        placeholder={acres ? undefined : "2"}
+                        aria-invalid={wrong("estimatedQuantity")}
+                        className={ui.input}
+                      />
+                    </label>
+                    {rows.length > 1 && (
+                      <button type="button" className={`${ui.ghost} justify-self-end text-muted!`} onClick={() => removeRow(index)}>
+                        {t("groups.remove")}
+                      </button>
+                    )}
+                    {rowErr.length > 0 && (
+                      <p role="alert" className="order-2 col-span-full text-sm font-medium text-danger lg:pl-9">
+                        {rowErr.join(" · ")}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <button type="button" className={`${ui.ghost} mt-2`} onClick={addRow}>
+              <Plus size={17} aria-hidden /> {t("groups.addFamily")}
+            </button>
+          </Section>
+
+          <div className="grid justify-items-start gap-4">
+            {problem}
+            <button type="submit" disabled={bookingBusy || groups.length === 0} className={ui.primary}>
+              {bookingBusy ? t("auth.wait") : t("groups.bookAll", { count: rows.length })}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-6">
+      <PageHeader
+        title={t("menu.groups")}
+        note={t("groups.intro")}
+        actions={
+          <button type="button" className={ui.primary} onClick={openNew}>
+            <Plus size={17} aria-hidden /> {t("groups.newGroup")}
+          </button>
+        }
+      />
+      {banner && <Notice tone="good" role="status">{banner}</Notice>}
+
+      {groups.length === 0 ? (
+        <Empty>{t("groups.none")}</Empty>
+      ) : (
+        <table className="data">
+          <thead>
+            <tr>
+              <th>{t("groups.selectGroup")}</th>
+              <th>{t("farmers.village")}</th>
+              <th>{t("groups.leader")}</th>
+              <th>{t("auth.phone")}</th>
+              <th className="num">{t("groups.members")}</th>
+              <th className="num">{t("groups.rates")}</th>
+              <th><span className="sr-only">{t("replan.action")}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((g) => {
+              const village = villageLabel({ name: g.villageName, nameHi: g.villageNameHi }, i18n.language);
+              return (
+                <tr key={g.id} className="linked">
+                  <td>
+                    <span className="font-medium">{g.name}</span>
+                    <span className="block text-sm text-muted md:hidden">{village}{g.leaderName && ` · ${g.leaderName}, ${g.leaderPhone}`}</span>
+                  </td>
+                  <td className="wide-only">{village}</td>
+                  <td className="wide-only">{g.leaderName}</td>
+                  <td className="wide-only">{g.leaderPhone}</td>
+                  <td className="num wide-only">{g.memberCount}</td>
+                  <td className="num">
+                    <span className="max-md:hidden">{g.rateCount}</span>
+                    <span className="md:hidden">{t("groups.summary", { members: g.memberCount, rates: g.rateCount })}</span>
+                  </td>
+                  <td className="num end">
+                    <Link href={`/office/groups?book=${g.id}`} aria-label={`${t("groups.book")}: ${g.name}`} className="whole text-sm font-semibold whitespace-nowrap text-brand-700" onClick={startBooking}>
+                      {t("groups.book")}
+                    </Link>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+
+      <Sheet title={t("groups.createTitle")} open={showNew} onClose={() => setShowNew(false)}>
+        <form onSubmit={handleCreateGroup} className="grid gap-5" noValidate>
+          {problem}
+          <div className="grid gap-4">
+            <label className="block text-sm font-medium">
+              <span className="mb-1.5 block">{t("groups.name")}</span>
+              <input name="groupName" autoComplete="off"
                 type="text"
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
@@ -270,10 +519,10 @@ export function GroupsScreen({
                 aria-invalid={Boolean(fieldErrors.name)}
                 className={ui.input}
               />
-              {fieldErrors.name && <span className="mt-1 block text-xs text-danger">{fieldErrors.name}</span>}
+              {fieldErrors.name && <span className="mt-1 block text-danger">{fieldErrors.name}</span>}
             </label>
             <div className="text-sm font-medium">
-              <label htmlFor="group-village" className="mb-1 block">
+              <label htmlFor="group-village" className="mb-1.5 block">
                 {t("farmers.village")}
               </label>
               <VillagePicker
@@ -283,11 +532,11 @@ export function GroupsScreen({
                 onChange={setGroupVillageId}
                 invalid={Boolean(fieldErrors.villageId)}
               />
-              {fieldErrors.villageId && <span className="mt-1 block text-xs text-danger">{fieldErrors.villageId}</span>}
+              {fieldErrors.villageId && <span className="mt-1 block text-danger">{fieldErrors.villageId}</span>}
             </div>
             <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("groups.leader")}</span>
-              <select
+              <span className="mb-1.5 block">{t("groups.leader")}</span>
+              <select name="leaderFarmerId"
                 value={leaderFarmerId === "" ? "" : String(leaderFarmerId)}
                 onChange={(e) => setLeaderFarmerId(e.target.value ? Number(e.target.value) : "")}
                 className={ui.input}
@@ -301,225 +550,16 @@ export function GroupsScreen({
               </select>
             </label>
           </div>
-          <button type="submit" disabled={creating} className={ui.primary}>
-            {creating ? t("auth.wait") : t("groups.saveGroup")}
-          </button>
-        </form>
-      )}
-
-      {groups.length > 0 && (
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {groups.map((g) => (
-            <li
-              key={g.id}
-              className={`${ui.card} p-4 ${selectedGroupId === g.id ? "border-brand-600 bg-brand-50/40" : ""}`}
-            >
-              <button
-                type="button"
-                className="w-full text-left"
-                onClick={() => handleSelectGroup(g.id)}
-              >
-                <p className="flex items-center gap-2 font-semibold"><Users size={19}/>{g.name}</p>
-                <p className="text-sm text-muted">
-                  {villageLabel({ name: g.villageName, nameHi: g.villageNameHi }, i18n.language)}
-                  {g.leaderName ? ` · ${g.leaderName} (${g.leaderPhone})` : ""}
-                </p>
-                <p className="mt-1 text-xs font-medium text-brand-800">
-                  {t("groups.summary", { members: g.memberCount, rates: g.rateCount })}
-                </p>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <form onSubmit={handleBookGroup} className={`${ui.card} space-y-4 p-5`} noValidate>
-        <h2 className="flex items-center gap-2 text-lg font-semibold"><CalendarPlus/>{t("groups.bookTitle")}</h2>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <label className="block text-sm font-medium">
-            <span className="mb-1 block">{t("groups.selectGroup")}</span>
-            <select
-              value={selectedGroupId === "" ? "" : String(selectedGroupId)}
-              onChange={(e) => handleSelectGroup(e.target.value ? Number(e.target.value) : "")}
-              className={ui.input}
-            >
-              <option value="">{t("groups.choose")}</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm font-medium">
-            <span className="mb-1 block">{t("requests.service")}</span>
-            <select
-              value={serviceId === "" ? "" : String(serviceId)}
-              onChange={(e) => handleServiceChange(e.target.value ? Number(e.target.value) : "")}
-              aria-invalid={Boolean(fieldErrors.serviceId)}
-              className={ui.input}
-            >
-              {services.map((svc) => (
-                <option key={svc.id} value={svc.id}>
-                  {(i18n.language === "hi" && svc.nameHi) || svc.name}
-                </option>
-              ))}
-            </select>
-            {fieldErrors.serviceId && <span className="mt-1 block text-xs text-danger">{fieldErrors.serviceId}</span>}
-          </label>
-          <label className="block text-sm font-medium">
-            <span className="mb-1 block">{t("requests.preferredDate")}</span>
-            <input
-              type="date"
-              value={preferredDate}
-              onChange={(e) => {
-                setPreferredDate(e.target.value);
-                clearFieldErrors("preferredDate");
-              }}
-              aria-invalid={Boolean(fieldErrors.preferredDate)}
-              className={ui.input}
-            />
-            {fieldErrors.preferredDate && <span className="mt-1 block text-xs text-danger">{fieldErrors.preferredDate}</span>}
-          </label>
-        </div>
-
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-semibold">{t("groups.families")}</h3>
-            <button
-              type="button"
-              className={ui.secondary}
-              onClick={addRow}
-            >
-              + {t("groups.addFamily")}
+          <div className="flex flex-wrap gap-2 border-t border-line pt-5">
+            <button type="submit" disabled={creating} className={ui.primary}>
+              {creating ? t("auth.wait") : t("groups.saveGroup")}
+            </button>
+            <button type="button" className={ui.secondary} onClick={() => setShowNew(false)}>
+              {t("farmers.cancel")}
             </button>
           </div>
-          {fieldErrors.rows && (
-            <p role="alert" className="text-xs font-medium text-danger">
-              {fieldErrors.rows}
-            </p>
-          )}
-
-          {rows.map((row, index) => {
-            const farmer = farmers.find((f) => f.id === row.farmerId);
-            const rowErr = Object.entries(fieldErrors)
-              .filter(([k]) => k.startsWith(`rows.${index}.`))
-              .map(([, msg]) => msg);
-            return (
-              <div
-                key={row.rowKey}
-                className={`space-y-3 rounded-xl border p-3 ${rowErr.length > 0 ? "border-danger bg-danger-50/40" : "border-line bg-canvas/50"}`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold">{t("groups.rowLabel", { num: index + 1 })}</span>
-                  {rows.length > 1 && (
-                    <button
-                      type="button"
-                      className="text-xs font-medium text-danger hover:underline"
-                      onClick={() => removeRow(index)}
-                    >
-                      {t("groups.remove")}
-                    </button>
-                  )}
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <label className="block text-sm font-medium">
-                    <span className="mb-1 block">{t("groups.farmer")}</span>
-                    <select
-                      value={row.farmerId === "" ? "" : String(row.farmerId)}
-                      onChange={(e) => updateRow(index, { farmerId: e.target.value ? Number(e.target.value) : "" })}
-                      className={ui.input}
-                    >
-                      <option value="">{t("groups.choose")}</option>
-                      {farmers.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.fullName} ({f.villageName})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  {isTool ? (
-                    <label className="block text-sm font-medium">
-                      <span className="mb-1 block">{t("requests.toolKind")}</span>
-                      <select
-                        value={row.toolKind}
-                        onChange={(e) => updateRow(index, { toolKind: e.target.value as "battery_sprayer" | "water_pump" })}
-                        className={ui.input}
-                      >
-                        <option value="battery_sprayer">{t("requests.tools.battery_sprayer")}</option>
-                        <option value="water_pump">{t("requests.tools.water_pump")}</option>
-                      </select>
-                    </label>
-                  ) : (
-                    <>
-                      <label className="block text-sm font-medium">
-                        <span className="mb-1 block">{t("requests.field")}</span>
-                        <select
-                          value={row.fieldId === "" ? "" : String(row.fieldId)}
-                          onChange={(e) => updateRow(index, { fieldId: e.target.value ? Number(e.target.value) : "" })}
-                          className={ui.input}
-                          disabled={!farmer || farmer.fields.length === 0}
-                        >
-                          <option value="">
-                            {farmer && farmer.fields.length === 0 ? t("requests.noFields") : t("groups.choose")}
-                          </option>
-                          {farmer?.fields.map((fl) => (
-                            <option key={fl.id} value={fl.id}>
-                              {fl.label} ({formatAcres(fl.areaAcres)} ac)
-                            </option>
-                          ))}
-                        </select>
-                        {farmer && farmer.fields.length === 0 && (
-                          <Link href={`/office/farmers/${farmer.id}`} className="mt-1 inline-block text-xs text-brand-700 underline">
-                            {t("farmers.addField")}
-                          </Link>
-                        )}
-                      </label>
-
-                      <label className="block text-sm font-medium">
-                        <span className="mb-1 block">{t("requests.crop")}</span>
-                        <select
-                          value={row.crop}
-                          onChange={(e) => updateRow(index, { crop: e.target.value as DraftRow["crop"] })}
-                          className={ui.input}
-                        >
-                          <option value="">{t("groups.choose")}</option>
-                          <option value="soybean">{t("requests.crops.soybean")}</option>
-                          <option value="wheat">{t("requests.crops.wheat")}</option>
-                          <option value="other">{t("requests.crops.other")}</option>
-                        </select>
-                      </label>
-                    </>
-                  )}
-
-                  <label className="block text-sm font-medium">
-                    <span className="mb-1 block">{t("requests.quantity", { unit: selectedService?.billingUnit ?? "hour" })}</span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={row.estimatedQuantity}
-                      onChange={(e) => updateRow(index, { estimatedQuantity: e.target.value })}
-                      placeholder={selectedService?.billingUnit === "acre" ? t("requests.autoFieldSize") : "2"}
-                      className={ui.input}
-                    />
-                  </label>
-                </div>
-                {rowErr.length > 0 && (
-                  <p role="alert" className="text-xs font-medium text-danger">
-                    {rowErr.join(" · ")}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        <p className="text-xs text-muted">{t("groups.allOrNothing")}</p>
-        <button type="submit" disabled={bookingBusy || groups.length === 0} className={ui.primary}>
-          {bookingBusy ? t("auth.wait") : t("groups.bookAll", { count: rows.length })}
-        </button>
-      </form>
+        </form>
+      </Sheet>
     </div>
   );
 }

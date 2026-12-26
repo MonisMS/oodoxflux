@@ -55,15 +55,13 @@ export function SpeakButton({ help, onHeard }: { help: string; onHeard: (text: s
     recognition.start();
   }
   return (
-    <div className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-3">
-        {words === null ? (
-          <button type="button" className={ui.secondary} onClick={listen}><Mic aria-hidden className="size-5" /> {t("speak.start")}</button>
-        ) : (
-          <button type="button" className={`${ui.primary} bg-danger! hover:bg-danger!`} onClick={() => live.current?.stop()}><Square aria-hidden className="size-4 fill-current" /> {t("speak.stop")}</button>
-        )}
-        <span className="min-w-48 flex-1 text-sm text-muted">{words === null ? help : words || t("speak.listening")}</span>
-      </div>
+    <div className="grid justify-items-start gap-1.5">
+      {words === null ? (
+        <button type="button" className={ui.secondary} onClick={listen}><Mic aria-hidden size={17} /> {t("speak.start")}</button>
+      ) : (
+        <button type="button" className={ui.danger} onClick={() => live.current?.stop()}><Square aria-hidden size={14} className="fill-current" /> {t("speak.stop")}</button>
+      )}
+      <p className={`text-sm ${words ? "" : "text-muted"}`}>{words === null ? help : words || t("speak.listening")}</p>
       {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
     </div>
   );

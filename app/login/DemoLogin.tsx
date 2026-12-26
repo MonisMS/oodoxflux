@@ -3,7 +3,6 @@ import { CalendarDays, ChartColumn, Tractor, type LucideIcon } from "lucide-reac
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, call } from "@/lib/api-client";
-import { ui } from "@/lib/ui";
 import { ROLES, type Role } from "@/shared/roles";
 
 const ICONS: Record<Role, LucideIcon> = { owner: ChartColumn, staff: CalendarDays, operator: Tractor };
@@ -28,16 +27,16 @@ export function DemoLogin() {
     <section className="grid gap-4" aria-labelledby="demo-login">
       <h2
         id="demo-login"
-        className="flex items-center gap-3 text-sm text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line"
+        className="flex items-center gap-3 text-sm font-sans font-normal text-muted before:h-px before:flex-1 before:bg-line-strong after:h-px after:flex-1 after:bg-line-strong"
       >
         {t("auth.demo")}
       </h2>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2.5">
         {ROLES.map((role) => {
           const Icon = ICONS[role];
           return (
-            <button key={role} type="button" className={`${ui.secondary} gap-1.5! px-1!`} disabled={busy} onClick={() => void open(role)}>
-              <Icon size={16} className="shrink-0 text-brand-600" aria-hidden />
+            <button key={role} type="button" className="inline-flex min-h-[3.25rem] items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-1 text-[0.9375rem] font-semibold hover:border-leaf hover:bg-brand-50 disabled:opacity-55" disabled={busy} onClick={() => void open(role)}>
+              <Icon size={19} className="shrink-0 text-leaf" aria-hidden />
               {t(`roles.${role}`)}
             </button>
           );

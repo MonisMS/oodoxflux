@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api-client";
 import { dateText, indiaDay } from "@/shared/dates";
 
 export const Problem = ({ text }: { text: string | undefined }) =>
-  text ? <p role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger">{text}</p> : null;
+  text ? <p role="alert" className="rounded-lg bg-danger-50 p-3 text-sm text-danger">{text}</p> : null;
 
 /** A day such as 2026-06-25, in the reader's language. */
 export function Day({ day }: { day: string }) {

@@ -48,8 +48,8 @@ export function ListenButton({ lines }: { lines: string[] }) {
   }
   return (
     <div className="grid gap-2">
-      <button type="button" className={`${ui.secondary} min-h-12`} onClick={() => { if (talking) { window.speechSynthesis.cancel(); setTalking(false); } else start(); }}>
-        {talking ? <><Square aria-hidden className="size-4 fill-current" /> {t("listen.stop")}</> : <><Volume2 aria-hidden className="size-5" /> {t("listen.start")}</>}
+      <button type="button" className={ui.secondary} onClick={() => { if (talking) { window.speechSynthesis.cancel(); setTalking(false); } else start(); }}>
+        {talking ? <><Square aria-hidden size={14} className="fill-current" /> {t("listen.stop")}</> : <><Volume2 aria-hidden size={17} /> {t("listen.start")}</>}
       </button>
       {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
     </div>

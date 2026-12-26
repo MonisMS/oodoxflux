@@ -3,8 +3,7 @@ import { Footprints } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { acresInside, distance, type Spot } from "@/lib/geo";
-import { ui } from "@/lib/ui";
-import { Problem } from "../../parts";
+import { next, Note, other, Problem } from "../../parts";
 
 /** Readings less sure than this are left out: under trees or near walls they jump about. */
 const SURE = 20;
@@ -71,19 +70,19 @@ export function MeasureField({ onMeasured }: { onMeasured: (acres: string) => vo
   if (spots === null)
     return (
       <div className="grid gap-2">
-        <button type="button" className={`${ui.secondary} min-h-14 text-lg`} onClick={start}><Footprints aria-hidden className="size-5" /> {t("gps.start")}</button>
+        <button type="button" className={other} onClick={start}><Footprints aria-hidden className="size-5" /> {t("gps.start")}</button>
         <p className="text-base text-muted">{t("gps.help")}</p>
-        {done && <p role="status" className="rounded-xl bg-gold-50 p-3 text-lg text-gold-700">{done}</p>}
+        {done && <Note tone="good" role="status">{done}</Note>}
         <Problem text={problem} />
       </div>
     );
   return (
-    <div className="grid gap-3 rounded-xl border-2 border-brand-600 bg-brand-50 p-4">
-      <p className="text-lg font-semibold">{t("gps.walk")}</p>
-      <p className="text-3xl font-bold">{t("gps.now", { acres: acresInside(spots).toFixed(2) })}</p>
+    <div className="grid gap-3 rounded-lg border border-brand-600 bg-brand-50 p-4">
+      <p className="text-[1.0625rem] font-semibold">{t("gps.walk")}</p>
+      <p className="text-3xl font-semibold">{t("gps.now", { acres: acresInside(spots).toFixed(2) })}</p>
       <p role="status" className="text-base text-muted">{off === null ? t("gps.finding") : off > SURE ? t("gps.weak", { metres: off }) : t("gps.good", { metres: off, count: spots.length })}</p>
-      <button type="button" className={`${ui.primary} min-h-14 text-lg`} onClick={finish}>{t("gps.finish")}</button>
-      <button type="button" className={`${ui.secondary} min-h-12`} onClick={() => { stop.current(); setSpots(null); }}>{t("gps.cancel")}</button>
+      <button type="button" className={next} onClick={finish}>{t("gps.finish")}</button>
+      <button type="button" className={other} onClick={() => { stop.current(); setSpots(null); }}>{t("gps.cancel")}</button>
     </div>
   );
 }

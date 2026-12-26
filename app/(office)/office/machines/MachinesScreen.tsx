@@ -1,9 +1,10 @@
 "use client";
-import { Wrench, Gauge } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
+import { Badge, Notice, PageHeader, Section, Sheet } from "@/components/kit";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -33,27 +34,32 @@ export function MachinesScreen() {
   const engines = data?.machines.filter((machine) => machine.interval !== null) ?? [];
   const others = data?.machines.filter((machine) => machine.interval === null) ?? [];
   return (
-    <div className="grid gap-5">
-      <header>
-        <h1 className="text-2xl font-bold">{t("machines.title")}</h1>
-        <p className="mt-1 text-muted">{t("machines.intro")}</p>
-      </header>
+    <div className="grid gap-8">
+      <PageHeader title={t("machines.title")} note={t("machines.intro")} />
       <Problem text={board.isError ? errorText(board.error) : undefined} />
-      {board.isPending && <p>{t("jobs.loading")}</p>}
+      {board.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
       {data && (
         <>
           {broken.length > 0 && (
-            <section className={`${ui.card} p-4 sm:p-6`}>
-              <h2 className="flex items-center gap-2 text-lg font-bold text-danger!"><Wrench size={19}/>{t("machines.broken")} · {broken.length}</h2>
-              <ul className="mt-2 divide-y divide-line">{broken.map((machine) => <Broken key={machine.id} machine={machine} parts={data.parts} />)}</ul>
-            </section>
+            <Section title={<>{t("machines.broken")} <span className="font-normal text-muted">{broken.length}</span></>}>
+              <div className="grid gap-2">{broken.map((machine) => <Broken key={machine.id} machine={machine} parts={data.parts} />)}</div>
+            </Section>
           )}
-          <section className={`${ui.card} p-4 sm:p-6`}>
-            <h2 className="flex items-center gap-2 text-lg font-bold"><Gauge/>{t("machines.service")}</h2>
-            <p className="text-sm text-muted">{t("machines.serviceHelp")}</p>
-            <ul className="mt-2 divide-y divide-line">{engines.map((machine) => <Engine key={machine.id} machine={machine} parts={data.parts} />)}</ul>
+          <Section title={t("machines.service")} note={t("machines.serviceHelp")}>
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>{t("machines.machine")}</th>
+                  <th className="w-1/4">{t("machines.untilService")}</th>
+                  <th className="num">{t("machines.meterNow")}</th>
+                  <th className="num">{t("machines.lastService")}</th>
+                  <th><span className="sr-only">{t("replan.action")}</span></th>
+                </tr>
+              </thead>
+              <tbody>{engines.map((machine) => <Engine key={machine.id} machine={machine} parts={data.parts} />)}</tbody>
+            </table>
             <p className="mt-3 text-sm text-muted">{t("machines.noEngine")} {others.map((machine) => machine.code).join(", ")}</p>
-          </section>
+          </Section>
           <PartsSection board={data} />
         </>
       )}
@@ -106,9 +112,9 @@ function WorkFields({ list, errorOf }: { list: ReturnType<typeof usePartsUsed>; 
   const { used, submittedIds, editedIds, inStore, add, change, remove } = list;
   return (
     <>
-      <Field label={t("machines.note")}><input name="note" className={ui.input} maxLength={300} /></Field>
-      <Field label={t("machines.labour")} error={errorOf("labourCost")}><input name="labourCost" inputMode="decimal" className={ui.input} /></Field>
-      <div className="grid gap-2 sm:col-span-2">
+      <Field label={t("machines.note")}><input autoComplete="off" name="note" className={ui.input} maxLength={300} /></Field>
+      <Field label={t("machines.labour")} error={errorOf("labourCost")}><input autoComplete="off" name="labourCost" inputMode="decimal" className={ui.input} /></Field>
+      <div className="grid gap-3">
         {used.map((row) => {
           const sentIndex = submittedIds.indexOf(row.id);
           const rowError = sentIndex !== -1 && !editedIds.has(row.id) ? errorOf(`parts.${sentIndex}.quantity`) : undefined;
@@ -116,20 +122,20 @@ function WorkFields({ list, errorOf }: { list: ReturnType<typeof usePartsUsed>; 
             <div key={row.id} className="grid gap-1">
               <div className="grid grid-cols-[1fr_5rem_auto] items-end gap-2">
                 <Field label={t("machines.part")}>
-                  <select className={ui.input} value={row.partId} onChange={(event) => change(row.id, { partId: event.target.value })}>
+                  <select name="partId" className={ui.input} value={row.partId} onChange={(event) => change(row.id, { partId: event.target.value })}>
                     <option value="">{t("replan.choose")}</option>
                     {inStore.map((part) => <option key={part.id} value={part.id}>{part.name} ({part.onHand})</option>)}
                   </select>
                 </Field>
-                <Field label={t("machines.quantity")}><input type="number" min={1} className={ui.input} value={row.quantity} onChange={(event) => change(row.id, { quantity: event.target.value })} /></Field>
-                <button type="button" className={ui.secondary} onClick={() => remove(row.id)}>{t("machines.remove")}</button>
+                <Field label={t("machines.quantity")}><input name="quantity" autoComplete="off" type="number" min={1} className={ui.input} value={row.quantity} onChange={(event) => change(row.id, { quantity: event.target.value })} /></Field>
+                <button type="button" className={`${ui.ghost} px-2`} onClick={() => remove(row.id)}>{t("machines.remove")}</button>
               </div>
               {rowError && <p role="alert" className="text-sm text-danger">{rowError}</p>}
             </div>
           );
         })}
         {errorOf("parts") && <p className="text-sm text-danger">{errorOf("parts")}</p>}
-        <button type="button" className={`${ui.secondary} justify-self-start`} onClick={add}>{t("machines.addUsed")}</button>
+        <button type="button" className={`${ui.ghost} justify-self-start`} onClick={add}><Plus size={16} aria-hidden /> {t("machines.addUsed")}</button>
       </div>
     </>
   );
@@ -146,24 +152,20 @@ function Broken({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
     void run(() => call(`/api/machines/${machine.id}/repaired`, { body: { note: form.get("note"), labourCost: form.get("labourCost") || 0, parts: list.body() } }));
   };
   return (
-    <li className="py-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span>
-          <strong>{machine.code}</strong> · {machine.type}
-          {machine.problem && <span className="block text-sm text-muted">{machine.problem.note} · <When at={machine.problem.reportedAt} /></span>}
-        </span>
-        <button type="button" className={ui.secondary} aria-expanded={open} onClick={() => setOpen(!open)}>{t("machines.repaired")}</button>
-      </div>
-      {open && (
-        <form className="mt-3 grid gap-3 rounded-xl bg-brand-50 p-4 sm:grid-cols-2" onSubmit={submit} noValidate>
+    <Notice tone="bad">
+      <p className="min-w-52 flex-1">
+        <span className="font-semibold">{machine.code}</span> · {machine.type}
+        {machine.problem && <span className="block text-ink">{machine.problem.note} · <When at={machine.problem.reportedAt} /></span>}
+      </p>
+      <button type="button" className={ui.secondary} aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("machines.repaired")}</button>
+      <Sheet title={`${t("machines.repaired")}: ${machine.code}`} note={machine.problem?.note} open={open} onClose={() => setOpen(false)}>
+        <form className="grid gap-4" onSubmit={submit} noValidate>
           <WorkFields list={list} errorOf={errorOf} />
-          <div className="sm:col-span-2">
-            <Problem text={problem} />
-            <button type="submit" className={`${ui.primary} mt-2`} disabled={busy}>{busy ? t("auth.wait") : t("machines.backToWork")}</button>
-          </div>
+          <Problem text={problem} />
+          <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy}>{busy ? t("auth.wait") : t("machines.backToWork")}</button>
         </form>
-      )}
-    </li>
+      </Sheet>
+    </Notice>
   );
 }
 
@@ -173,35 +175,44 @@ function Engine({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
   const { busy, problem, run } = useAction(KEY);
   const left = machine.hoursLeft!;
   const free = left - (machine.hoursBooked ?? 0);
-  const toggle = (which: "plan" | "done") => setOpen(open === which ? "" : which);
+  const [tone, bar] = left <= 0 ? ["bad", "bg-danger"] as const : free <= SOON ? ["warn", "bg-gold"] as const : ["neutral", "bg-brand-600"] as const;
+  const badge = <Badge tone={tone}>{left <= 0 ? t("machines.overdue", { hours: -left }) : t("machines.left", { hours: left })}</Badge>;
   return (
-    <li className="py-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span>
-          <strong>{machine.code}</strong> · {machine.type}
-          <span aria-hidden className="my-2 block h-2 w-48 max-w-full overflow-hidden rounded-full bg-line">
-            <span className={`block h-full rounded-full ${free<=0?"bg-danger":free<25?"bg-gold":"bg-brand-600"}`} style={{width:Math.max(0,Math.min(100,100*(1-free/Number(machine.interval))))+"%"}}/>
+    <tr>
+      <td className="max-md:col-span-2!">
+        <span className="font-medium">{machine.code}</span>
+        <span className="block text-sm text-muted">{machine.type}</span>
+        <span className="block text-sm text-muted md:hidden">{t("machines.meter", { hours: machine.meter, last: machine.lastService })}</span>
+      </td>
+      <td className="max-md:pt-2!">
+        <span className="flex items-center gap-3">
+          <span aria-hidden className="block h-1.5 min-w-16 flex-1 overflow-hidden rounded-full bg-line">
+            <span className={`block h-full rounded-full ${bar}`} style={{ width: `${Math.max(0, Math.min(100, 100 * (1 - free / Number(machine.interval))))}%` }} />
           </span>
-          <span className="block text-sm text-muted">{t("machines.meter", { hours: machine.meter, last: machine.lastService })}{machine.hoursBooked ? ` · ${t("machines.booked", { hours: machine.hoursBooked })}` : ""}</span>
-          {machine.plan && (
-            <span className="block text-sm">
-              {t("machines.planned")} <When at={machine.plan.startsAt} />{" "}
-              <button type="button" className="font-semibold underline" disabled={busy} onClick={() => void run(() => call(`/api/machines/${machine.id}/service-plan`, { method: "DELETE" }))}>{t("machines.cancelPlan")}</button>
-            </span>
-          )}
+          {badge}
         </span>
-        <span className="flex flex-wrap items-center gap-2 text-sm">
-          <span className={`rounded-full px-3 py-1 font-semibold ${left <= 0 ? "bg-danger-50 text-danger" : free <= SOON ? "bg-gold-50 text-gold-700" : "bg-brand-50 text-brand-700"}`}>
-            {left <= 0 ? t("machines.overdue", { hours: -left }) : t("machines.left", { hours: left })}
+        {machine.hoursBooked ? <span className="mt-1 block text-sm text-muted">{t("machines.booked", { hours: machine.hoursBooked })}</span> : null}
+        {machine.plan && (
+          <span className="mt-1 block text-sm">
+            {t("machines.planned")} <When at={machine.plan.startsAt} />{" "}
+            <button type="button" className="font-semibold text-brand-700 hover:underline pointer-coarse:min-h-11" disabled={busy} onClick={() => void run(() => call(`/api/machines/${machine.id}/service-plan`, { method: "DELETE" }))}>{t("machines.cancelPlan")}</button>
           </span>
-          <button type="button" className={ui.secondary} aria-expanded={open === "plan"} onClick={() => toggle("plan")}>{t("machines.plan")}</button>
-          <button type="button" className={ui.secondary} aria-expanded={open === "done"} onClick={() => toggle("done")}>{t("machines.done")}</button>
+        )}
+        <Problem text={problem} />
+      </td>
+      <td className="num wide-only whitespace-nowrap">{t("machines.hours", { hours: machine.meter })}</td>
+      <td className="num wide-only whitespace-nowrap">{t("machines.hours", { hours: machine.lastService })}</td>
+      <td className="num">
+        <span className="inline-flex gap-1.5 max-md:mt-1.5">
+          <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen("plan")}>{t("machines.plan")}</button>
+          <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen("done")}>{t("machines.done")}</button>
         </span>
-      </div>
-      <Problem text={problem} />
-      {open === "plan" && <PlanForm machine={machine} close={() => setOpen("")} />}
-      {open === "done" && <DoneForm machine={machine} parts={parts} close={() => setOpen("")} />}
-    </li>
+        <Sheet title={`${t(open === "done" ? "machines.done" : "machines.plan")}: ${machine.code}`} note={t("machines.meter", { hours: machine.meter, last: machine.lastService })} open={open !== ""} onClose={() => setOpen("")}>
+          {open === "plan" && <PlanForm machine={machine} close={() => setOpen("")} />}
+          {open === "done" && <DoneForm machine={machine} parts={parts} close={() => setOpen("")} />}
+        </Sheet>
+      </td>
+    </tr>
   );
 }
 
@@ -215,13 +226,11 @@ function PlanForm({ machine, close }: { machine: MachineRow; close: () => void }
     void run(() => call(`/api/machines/${machine.id}/service-plan`, { body: { startsAt: fromInput(form.get("startsAt")), hours: form.get("hours") } }), close);
   };
   return (
-    <form className="mt-3 grid gap-3 rounded-xl bg-brand-50 p-4 sm:grid-cols-2" onSubmit={submit} noValidate>
+    <form className="grid gap-4" onSubmit={submit} noValidate>
       <Field label={t("machines.starts")} error={errorOf("startsAt")}><input type="datetime-local" name="startsAt" className={ui.input} defaultValue={start} /></Field>
-      <Field label={t("machines.takes")} error={errorOf("hours")}><input type="number" name="hours" step={0.5} min={0.5} className={ui.input} defaultValue={5} /></Field>
-      <div className="sm:col-span-2">
-        <Problem text={problem} />
-        <button type="submit" className={`${ui.primary} mt-2`} disabled={busy}>{busy ? t("auth.wait") : t("machines.savePlan")}</button>
-      </div>
+      <Field label={t("machines.takes")} error={errorOf("hours")}><input autoComplete="off" type="number" name="hours" step={0.5} min={0.5} className={ui.input} defaultValue={5} /></Field>
+      <Problem text={problem} />
+      <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy}>{busy ? t("auth.wait") : t("machines.savePlan")}</button>
     </form>
   );
 }
@@ -242,15 +251,13 @@ function DoneForm({ machine, parts, close }: { machine: MachineRow; parts: PartR
     );
   };
   return (
-    <form className="mt-3 grid gap-3 rounded-xl bg-brand-50 p-4 sm:grid-cols-2" onSubmit={submit} noValidate>
+    <form className="grid gap-4" onSubmit={submit} noValidate>
       <Field label={t("machines.started")} error={errorOf("startsAt")}><input type="datetime-local" name="startsAt" className={ui.input} defaultValue={start} /></Field>
-      <Field label={t("machines.took")} error={errorOf("hours")}><input type="number" name="hours" step={0.5} min={0.5} className={ui.input} defaultValue={2} /></Field>
-      <Field label={t("machines.meterThen")} error={errorOf("meter")}><input name="meter" inputMode="decimal" className={ui.input} defaultValue={machine.meter ?? ""} /></Field>
+      <Field label={t("machines.took")} error={errorOf("hours")}><input autoComplete="off" type="number" name="hours" step={0.5} min={0.5} className={ui.input} defaultValue={2} /></Field>
+      <Field label={t("machines.meterThen")} error={errorOf("meter")}><input autoComplete="off" name="meter" inputMode="decimal" className={ui.input} defaultValue={machine.meter ?? ""} /></Field>
       <WorkFields list={list} errorOf={errorOf} />
-      <div className="sm:col-span-2">
-        <Problem text={problem} />
-        <button type="submit" className={`${ui.primary} mt-2`} disabled={busy}>{busy ? t("auth.wait") : t("machines.saveDone")}</button>
-      </div>
+      <Problem text={problem} />
+      <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy}>{busy ? t("auth.wait") : t("machines.saveDone")}</button>
     </form>
   );
 }

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { Notice } from "@/components/kit";
 import { SpeakButton } from "@/components/SpeakButton";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -133,19 +134,15 @@ export function BookFromRequestForm({
   }
 
   return (
-    <form onSubmit={submit} className="mt-4 space-y-3 rounded-xl border border-brand-100 bg-brand-50/40 p-4" noValidate>
-      <h4 className="font-semibold text-brand-800">{t("requests.bookTitle")}</h4>
+    <form onSubmit={submit} className="grid gap-5" noValidate>
+      {request.note && <p className="whitespace-pre-line">{request.note}</p>}
       <SpeakButton help={t("speak.bookHelp")} onHeard={fillFrom} />
-      {filled && <p role="status" className="rounded-xl bg-gold-50 p-3 text-sm font-medium text-gold-700">{t("speak.check")}</p>}
-      {error && (
-        <p role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
-      <div className="grid gap-3 sm:grid-cols-2">
+      {filled && <Notice tone="warn" role="status">{t("speak.check")}</Notice>}
+      {error && <Notice tone="bad" role="alert">{error}</Notice>}
+      <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm font-medium">
-          <span className="mb-1 block">{t("requests.service")}</span>
-          <select
+          <span className="mb-1.5 block">{t("requests.service")}</span>
+          <select name="service"
             value={serviceId === "" ? "" : String(serviceId)}
             aria-invalid={Boolean(fields.serviceId)}
             onChange={(e) => handleServiceChange(e.target.value)}
@@ -158,25 +155,25 @@ export function BookFromRequestForm({
               </option>
             ))}
           </select>
-          {fields.serviceId && <span className="mt-1 block text-xs text-danger">{fields.serviceId}</span>}
+          {fields.serviceId && <span className="mt-1 block text-danger">{fields.serviceId}</span>}
         </label>
 
         <label className="block text-sm font-medium">
-          <span className="mb-1 block">{t("requests.preferredDate")}</span>
-          <input
+          <span className="mb-1.5 block">{t("requests.preferredDate")}</span>
+          <input name="preferredDate"
             type="date"
             value={preferredDate}
             aria-invalid={Boolean(fields.preferredDate)}
             onChange={(e) => setPreferredDate(e.target.value)}
             className={ui.input}
           />
-          {fields.preferredDate && <span className="mt-1 block text-xs text-danger">{fields.preferredDate}</span>}
+          {fields.preferredDate && <span className="mt-1 block text-danger">{fields.preferredDate}</span>}
         </label>
 
         {isTool ? (
           <label className="block text-sm font-medium">
-            <span className="mb-1 block">{t("requests.toolKind")}</span>
-            <select
+            <span className="mb-1.5 block">{t("requests.toolKind")}</span>
+            <select name="toolKind"
               value={toolKind}
               aria-invalid={Boolean(fields.toolKind)}
               onChange={(e) => setToolKind(e.target.value as "battery_sprayer" | "water_pump")}
@@ -185,21 +182,21 @@ export function BookFromRequestForm({
               <option value="battery_sprayer">{t("requests.tools.battery_sprayer")}</option>
               <option value="water_pump">{t("requests.tools.water_pump")}</option>
             </select>
-            {fields.toolKind && <span className="mt-1 block text-xs text-danger">{fields.toolKind}</span>}
+            {fields.toolKind && <span className="mt-1 block text-danger">{fields.toolKind}</span>}
           </label>
         ) : (
           <>
-            <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("requests.field")}</span>
+            <label className="block text-sm font-medium sm:col-span-2">
+              <span className="mb-1.5 block">{t("requests.field")}</span>
               {request.fields.length === 0 ? (
-                <p className="rounded-xl border border-line bg-surface p-2 text-xs text-muted">
+                <p className="font-normal text-muted">
                   {t("requests.noFields")}{" "}
                   <Link href={`/office/farmers/${request.farmerId}`} className="font-semibold text-brand-700 underline">
                     {t("farmers.addField")}
                   </Link>
                 </p>
               ) : (
-                <select
+                <select name="fieldId"
                   value={fieldId === "" ? "" : String(fieldId)}
                   aria-invalid={Boolean(fields.fieldId)}
                   onChange={(e) => setFieldId(e.target.value ? Number(e.target.value) : "")}
@@ -214,12 +211,12 @@ export function BookFromRequestForm({
                   ))}
                 </select>
               )}
-              {fields.fieldId && <span className="mt-1 block text-xs text-danger">{fields.fieldId}</span>}
+              {fields.fieldId && <span className="mt-1 block text-danger">{fields.fieldId}</span>}
             </label>
 
             <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("requests.crop")}</span>
-              <select
+              <span className="mb-1.5 block">{t("requests.crop")}</span>
+              <select name="crop"
                 value={crop}
                 aria-invalid={Boolean(fields.crop)}
                 onChange={(e) => setCrop(e.target.value as "soybean" | "wheat" | "other" | "")}
@@ -230,29 +227,30 @@ export function BookFromRequestForm({
                 <option value="wheat">{t("requests.crops.wheat")}</option>
                 <option value="other">{t("requests.crops.other")}</option>
               </select>
-              {fields.crop && <span className="mt-1 block text-xs text-danger">{fields.crop}</span>}
+              {fields.crop && <span className="mt-1 block text-danger">{fields.crop}</span>}
             </label>
           </>
         )}
 
         <label className="block text-sm font-medium">
-          <span className="mb-1 block">
-            {t("requests.quantity", { unit: selectedService?.billingUnit ?? "hour" })}
+          <span className="mb-1.5 block">
+            {t("requests.quantity", { unit: t(`khata.unit.${selectedService?.billingUnit ?? "hour"}`) })}
           </span>
-          <input
+          <input name="estimatedQuantity" autoComplete="off"
             type="text"
             inputMode="decimal"
             value={estimatedQuantity}
             aria-invalid={Boolean(fields.estimatedQuantity)}
             onChange={(e) => setEstimatedQuantity(e.target.value)}
-            placeholder={selectedService?.billingUnit === "acre" ? t("requests.autoFieldSize") : "2"}
+            placeholder={selectedService?.billingUnit === "acre" ? undefined : "2"}
             className={ui.input}
           />
-          {fields.estimatedQuantity && <span className="mt-1 block text-xs text-danger">{fields.estimatedQuantity}</span>}
+          {selectedService?.billingUnit === "acre" && <span className="mt-1 block font-normal text-muted">{t("requests.autoFieldSize")}</span>}
+          {fields.estimatedQuantity && <span className="mt-1 block text-danger">{fields.estimatedQuantity}</span>}
         </label>
       </div>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-2 border-t border-line pt-5">
         <button type="submit" disabled={busy} className={ui.primary}>
           {busy ? t("auth.wait") : t("requests.addToQueue")}
         </button>

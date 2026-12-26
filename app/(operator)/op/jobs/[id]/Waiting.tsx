@@ -5,10 +5,9 @@ import type { z } from "zod";
 import { CloudOff } from "lucide-react";
 import type { Action, Entry } from "@/lib/offline/project";
 import { discard, removedWith, resend } from "@/lib/offline/store";
-import { ui } from "@/lib/ui";
 import { fieldCashSchema } from "@/shared/schemas/billing";
 import { jobFinishSchema, jobFuelSchema, jobStartSchema, stopJobSchema } from "@/shared/schemas/jobs";
-import { Field, Panel, Problem } from "../../parts";
+import { Field, next, Note, other, Panel, Problem } from "../../parts";
 
 /** The numbers an operator can put right when the office's checks refuse an entry. */
 const NUMBERS: Partial<Record<Action, { schema: z.ZodType; labels: Record<string, string> }>> = {
@@ -26,10 +25,12 @@ export function Waiting({ entries }: { entries: Entry[] }) {
   if (refused) return <Refused key={refused.seq} entry={refused} />;
   if (entries.length === 0) return null;
   return (
-    <p className="flex items-start gap-2 text-base text-gold-700">
-      <CloudOff aria-hidden className="mt-0.5 size-5 shrink-0" />
-      <span><strong>{t("offline.onPhone")}</strong> {entries.map((entry) => t(`offline.step.${entry.action}`)).join(", ")}</span>
-    </p>
+    <Note tone="warn">
+      <p className="flex items-start gap-2">
+        <CloudOff aria-hidden className="mt-0.5 size-5 shrink-0" />
+        <span><strong className="font-semibold">{t("offline.onPhone")}</strong> {entries.map((entry) => t(`offline.step.${entry.action}`)).join(", ")}</span>
+      </p>
+    </Note>
   );
 }
 
@@ -70,10 +71,10 @@ function Refused({ entry }: { entry: Entry }) {
         {labels.map(([name, label]) => (
           <Field key={name} name={name} inputMode="decimal" label={t(label)} defaultValue={String(body[name] ?? "")} error={errorOf(name)} />
         ))}
-        <button type="submit" className={`${ui.primary} min-h-16 w-full text-xl`} disabled={busy}>{t(busy ? "auth.wait" : "offline.sendAgain")}</button>
+        <button type="submit" className={next} disabled={busy}>{t(busy ? "auth.wait" : "offline.sendAgain")}</button>
       </form>
-      <p className="text-base text-muted">{t("offline.callOffice")}</p>
-      <button type="button" className={`${ui.secondary} min-h-14 text-lg text-danger!`} disabled={busy} onClick={() => (sure ? void run(() => discard(entry)) : setSure(true))}>
+      <p className="text-[1.0625rem] text-muted">{t("offline.callOffice")}</p>
+      <button type="button" className={`${other} text-danger!`} disabled={busy} onClick={() => (sure ? void run(() => discard(entry)) : setSure(true))}>
         {sure ? t("offline.removeSure", { count: removedWith(entry).length }) : t("offline.remove")}
       </button>
     </Panel>

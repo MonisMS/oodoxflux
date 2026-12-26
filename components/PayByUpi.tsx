@@ -19,10 +19,10 @@ export function PayByUpi({ account, farmerId, amount, tap = false, staff = false
   return (
     // Not on a farmer's saved copy: the amount may already be paid.
     <div className="live-only flex flex-wrap items-center gap-4">
-      <span className="rounded-xl border border-line bg-white p-2">
-        <QRCodeSVG value={link} size={148} level="M" marginSize={2} title={t("upi.scan", { amount: rupees(amount) })} />
+      <span className="rounded-lg border border-line bg-white p-1">
+        <QRCodeSVG value={link} size={140} level="M" marginSize={2} title={t("upi.scan", { amount: rupees(amount) })} />
       </span>
-      <div className="grid min-w-48 flex-1 gap-1.5">
+      <div className="grid min-w-44 flex-1 gap-1.5">
         <p className="font-semibold">{t("upi.scan", { amount: rupees(amount) })}</p>
         <p className="text-sm">{account.name}<span className="block break-all text-muted">{account.id}</span></p>
         {tap && <a href={link} className={`${ui.primary} mt-1 justify-self-start print:hidden`}>{t("upi.open")}</a>}

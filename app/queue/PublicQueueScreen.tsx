@@ -2,13 +2,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LanguageToggle } from "@/components/LanguageToggle";
+import { Badge, Empty, Notice, PageHeader, Tabs } from "@/components/kit";
+import { LanguageToggle, quiet } from "@/components/LanguageToggle";
 import { Logo } from "@/components/Logo";
 import { CalendarDate } from "@/components/CalendarDate";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
-import { ui } from "@/lib/ui";
-import type { PublicQueueData } from "@/shared/schemas/public-queue";
+import type { PublicQueueData, PublicQueueEntry } from "@/shared/schemas/public-queue";
 
 export function PublicQueueScreen({ initialData }: { initialData: PublicQueueData }) {
   const { t, i18n } = useTranslation();
@@ -17,6 +17,7 @@ export function PublicQueueScreen({ initialData }: { initialData: PublicQueueDat
   const [error, setError] = useState("");
 
   async function selectFilter(key: string) {
+    if (loading) return;
     setLoading(true);
     setError("");
     try {
@@ -29,88 +30,65 @@ export function PublicQueueScreen({ initialData }: { initialData: PublicQueueDat
     }
   }
 
+  const hindi = i18n.language === "hi";
+  const village = (entry: PublicQueueEntry) => (hindi && entry.villageNameHi) || entry.villageName;
   return (
-    <main className="mx-auto max-w-3xl space-y-5 p-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <Logo/><LanguageToggle/>
+    <div className="overflow-x-clip">
+      <header className="bar py-2.5">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4">
+          <Logo />
+          <div className="flex shrink-0 items-center">
+            <LanguageToggle />
+            <Link href="/login" className={quiet}>{t("auth.signIn")}</Link>
+          </div>
+        </div>
       </header>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-800 p-5 text-white">
-        <div className="flex-1"><h1 className="text-2xl font-bold">{t("publicQueue.title")}</h1>
-        <p className="text-sm">{t("publicQueue.subtitle")}</p></div>
-        <Link href="/login" className={ui.secondary}>{t("auth.signIn")}</Link>
-      </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label={t("publicQueue.filterLabel")}>
-        {data.filters.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            disabled={loading}
-            aria-pressed={data.activeFilter === f.key}
-            onClick={() => void selectFilter(f.key)}
-            className={(data.activeFilter === f.key ? ui.primary : ui.secondary)+" px-2! py-2 text-sm"}
-          >
-            {(i18n.language === "hi" && f.labelHi) || f.label}
-          </button>
-        ))}
-      </div>
-
-      {error && (
-        <p role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
-
-      <p className="text-xs text-muted">{t("publicQueue.privacyNote")}</p>
-
-      {loading ? (
-        <p className="text-sm text-muted">{t("auth.wait")}</p>
-      ) : data.entries.length === 0 ? (
-        <p className={`${ui.card} p-6 text-center text-muted`}>{t("publicQueue.empty")}</p>
-      ) : (
-        <ol className="space-y-3">
-          {data.entries.map((entry) => (
-            <li key={entry.bookingCode} className={`${ui.card} flex flex-wrap items-center justify-between gap-3 p-4`}>
-              <div className="flex items-center gap-3">
-                <span
-                  className={
-                    entry.position === null
-                      ? "flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-canvas text-base font-bold text-brand-800"
-                      : "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-base font-bold text-brand-800"
-                  }
-                >
-                  {entry.position === null ? <span aria-hidden="true">✓</span> : entry.position}
-                </span>
-                <div>
-                  <p className="font-semibold">
-                    {entry.bookingCode} ·{" "}
-                    {(i18n.language === "hi" && entry.villageNameHi) || entry.villageName}
-                  </p>
-                  <p className="text-sm text-muted">
-                    {entry.scheduledAt ? <When at={entry.scheduledAt} /> : entry.preferredDate && <CalendarDate day={entry.preferredDate}/>}
-                  </p>
-                  {entry.movedUp && (
-                    <p className="mt-1 inline-block rounded-lg bg-gold-50 px-2 py-0.5 text-xs font-medium text-gold-700">
-                      {t("publicQueue.movedUp")}
-                      {entry.movedUpReason ? `: ${entry.movedUpReason}` : ""}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <span
-                className={
-                  entry.status === "scheduled"
-                    ? "rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-800"
-                    : "rounded-full bg-canvas px-3 py-1 text-xs font-semibold text-ink border border-line"
-                }
-              >
-                {entry.reason === "waiting_for_rain"
-                  ? t("publicQueue.reasons.waiting_for_rain", { mm: entry.rainMm ?? 0 })
-                  : t(`publicQueue.reasons.${entry.reason}`)}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </main>
+      <main className="mx-auto max-w-5xl px-4 pt-6 pb-16 [--side:max(1rem,calc(50vw-31rem))] [--top:1.5rem]">
+        <PageHeader title={t("publicQueue.title")} note={t("publicQueue.subtitle")} />
+        <div className="mt-4 mb-2" aria-busy={loading}>
+          <Tabs
+            label={t("publicQueue.filterLabel")}
+            value={data.activeFilter}
+            items={data.filters.map((f) => ({ value: f.key, label: (hindi && f.labelHi) || f.label }))}
+            onSelect={(key) => void selectFilter(key)}
+          />
+        </div>
+        {error && <div className="my-4"><Notice tone="bad" role="alert">{error}</Notice></div>}
+        {loading ? (
+          <p className="py-6 text-muted">{t("auth.wait")}</p>
+        ) : data.entries.length === 0 ? (
+          <div className="mt-6"><Empty>{t("publicQueue.empty")}</Empty></div>
+        ) : (
+          <table className="data">
+            <thead>
+              <tr>
+                <th className="w-20">{t("publicQueue.number")}</th>
+                <th>{t("board.open")}</th>
+                <th>{t("farmers.village")}</th>
+                <th>{t("bill.date")}</th>
+                <th>{t("home.state")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.entries.map((entry) => (
+                <tr key={entry.bookingCode} className="max-md:grid-cols-[2.5rem_minmax(0,1fr)]! max-md:gap-x-2! max-md:[&>td+td]:col-start-2!">
+                  <td className="font-semibold">{entry.position === null ? <span aria-hidden="true" className="text-brand-700">✓</span> : entry.position}</td>
+                  <td className="text-ink! max-md:row-start-1 max-md:text-base!"><span className="font-medium">{entry.bookingCode}</span><span className="md:hidden">, {village(entry)}</span></td>
+                  <td className="wide-only">{village(entry)}</td>
+                  <td>{entry.scheduledAt ? <When at={entry.scheduledAt} /> : entry.preferredDate && <CalendarDate day={entry.preferredDate} />}</td>
+                  <td className="max-md:pt-1!">
+                    <Badge tone={entry.status === "scheduled" ? "good" : "neutral"}>
+                      {entry.reason === "waiting_for_rain" ? t("publicQueue.reasons.waiting_for_rain", { mm: entry.rainMm ?? 0 }) : t(`publicQueue.reasons.${entry.reason}`)}
+                    </Badge>
+                    {entry.movedUp && <span className="mt-1 block text-sm text-gold-700">{t("publicQueue.movedUp")}{entry.movedUpReason ? `: ${entry.movedUpReason}` : ""}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="mt-6 max-w-2xl text-sm text-muted">{t("publicQueue.privacyNote")}</p>
+      </main>
+    </div>
   );
 }
