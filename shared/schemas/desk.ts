@@ -54,4 +54,4 @@ export interface DeskResult {
 }
 
 /** What was said, and the parts of the form it answers. Anything unclear is left out. */
-export type Listened = Spoken & { heard: string; fieldId?: number; fullName?: string };
+export type Listened = Spoken & { heard: string; fullName?: string };

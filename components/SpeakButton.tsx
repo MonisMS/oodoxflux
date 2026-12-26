@@ -20,7 +20,55 @@ const engine = () => {
 };
 const canRecord = () => typeof MediaRecorder !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
 const never = () => () => {};
-const LONGEST = 60_000;
+/** The speech service takes 30 seconds at most. */
+const LONGEST = 28_000;
+
+/**
+ * Follows how loud the microphone is, so that nobody pays for silence: it ends a recording when the speaker has
+ * stopped, and tells whether anyone spoke. Speech is what stands out from the sound around it, so a running engine does not count.
+ */
+function follow(stream: MediaStream, onQuiet: () => void) {
+  let context: AudioContext;
+  try {
+    context = new AudioContext();
+  } catch {
+    return { spoke: () => true, end: () => {} };
+  }
+  void context.resume();
+  const meter = context.createAnalyser();
+  meter.fftSize = 2048;
+  context.createMediaStreamSource(stream).connect(meter);
+  const wave = new Float32Array(meter.fftSize);
+  const recent: number[] = [];
+  let loudest = 0;
+  let spoken = 0;
+  let quiet = 0;
+  let measured = false;
+  const timer = setInterval(() => {
+    if (context.state !== "running") return;
+    measured = true;
+    meter.getFloatTimeDomainData(wave);
+    const level = Math.sqrt(wave.reduce((sum, value) => sum + value * value, 0) / wave.length);
+    loudest = Math.max(loudest, level);
+    // The quietest moment of the last 4 seconds is the sound around the speaker.
+    recent.push(level);
+    if (recent.length > 40) recent.shift();
+    if (level > Math.max(Math.min(...recent) * 2.5, 0.01)) {
+      spoken += 1;
+      quiet = 0;
+    } else quiet += 1;
+    // Half a second of speech, then 2.5 seconds without. Or 8 seconds in which nobody said a word.
+    if ((spoken >= 5 && quiet >= 25) || (loudest < 0.01 && quiet >= 80)) onQuiet();
+  }, 100);
+  return {
+    // Only true silence is thrown away. Anything that may be speech is sent.
+    spoke: () => !measured || loudest >= 0.01,
+    end: () => {
+      clearInterval(timer);
+      void context.close();
+    },
+  };
+}
 
 /**
  * Listens and hands over the parts of the form that were said. With `listenAt` the server writes down the recording.
@@ -35,7 +83,9 @@ export function SpeakButton({ help, villages, listenAt, big = false, onHeard }: 
   onHeard: (heard: Listened) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const able = useSyncExternalStore(never, () => (listenAt && canRecord() ? "server" : engine() ? "browser" : null), () => null);
+  // When the server cannot listen, such as with no credit left, the browser takes over for the next try.
+  const [down, setDown] = useState(false);
+  const able = useSyncExternalStore(never, () => (listenAt && canRecord() && !(down && engine()) ? "server" : engine() ? "browser" : null), () => null);
   const [state, setState] = useState<"ready" | "listening" | "thinking">("ready");
   const [words, setWords] = useState("");
   const [problem, setProblem] = useState("");
@@ -76,7 +126,7 @@ export function SpeakButton({ help, villages, listenAt, big = false, onHeard }: 
     let gone = false;
     live.current = { stop: () => {}, abort: () => { gone = true; } };
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, echoCancellation: true, autoGainControl: true } });
     } catch {
       live.current = null;
       setState("ready");
@@ -84,30 +134,39 @@ export function SpeakButton({ help, villages, listenAt, big = false, onHeard }: 
     }
     const release = () => stream.getTracks().forEach((track) => track.stop());
     if (gone) return release();
-    // Small enough for a weak signal: a minute is about 200 KB.
+    // Small enough for a weak signal: 30 seconds are about 100 KB.
     const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 24_000 });
     const parts: Blob[] = [];
-    const timer = setTimeout(() => recorder.state !== "inactive" && recorder.stop(), LONGEST);
+    const stop = () => recorder.state !== "inactive" && recorder.stop();
+    const timer = setTimeout(stop, LONGEST);
+    const ear = follow(stream, stop);
     recorder.ondataavailable = (event) => parts.push(event.data);
     recorder.onstop = async () => {
       clearTimeout(timer);
+      const spoke = ear.spoke();
+      ear.end();
       release();
       live.current = null;
       if (gone) return;
+      if (!spoke) {
+        setState("ready");
+        return setProblem(t("speak.nothing"));
+      }
       setState("thinking");
       try {
         const heard = await call<Listened>(listenAt!, { body: new Blob(parts, { type: recorder.mimeType || "audio/webm" }), timeout: 60_000 });
         if (!gone) onHeard(heard);
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
+        if (error.code === "LISTEN_FAILED" || error.code === "LISTEN_OFF") setDown(true);
         setProblem(error.status === 0 ? t("errors.noConnection") : t(`api.${error.code}`, error.message));
       } finally {
         setState("ready");
       }
     };
     live.current = {
-      stop: () => recorder.state !== "inactive" && recorder.stop(),
-      abort: () => { gone = true; if (recorder.state !== "inactive") recorder.stop(); },
+      stop,
+      abort: () => { gone = true; stop(); },
     };
     recorder.start();
   }

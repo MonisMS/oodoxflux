@@ -230,7 +230,8 @@
     "LISTEN_OFF": "Listening is not set up here. Please fill in the form.",
     "LISTEN_FAILED": "We could not understand the recording right now. Try again, or fill in the form.",
     "NOTHING_HEARD": "Nothing was heard. Try again.",
-    "SPOKE_TOO_OFTEN": "Please fill in the form, or try speaking again later."
+    "SPOKE_TOO_OFTEN": "Please fill in the form, or try speaking again later.",
+    "TOO_LONG_TO_HEAR": "The recording is longer than 30 seconds. Use a shorter one, or fill in the form."
   },
   "farmers": {
     "count_one": "{{count}} farmer",

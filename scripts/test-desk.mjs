@@ -1,16 +1,26 @@
 // Checks the way from "the farmer speaks" to "the farmer has a time", through the real API.
 //   npm run test:desk        with the app running on a LOCAL database, started with DEMO_LOGIN=on,
-//   GEMINI_API_KEY=test GEMINI_URL=http://localhost:4599. This script answers in place of Google, so nothing goes online.
+//   SARVAM_API_KEY=test SARVAM_URL=http://localhost:4599/sarvam GEMINI_API_KEY=test GEMINI_URL=http://localhost:4599.
+//   This script answers in place of Sarvam and Google, so nothing goes online and nothing is paid for.
 import { createServer } from "node:http";
 import { base, check, code, finish, nextDay, one, operatorCookie, q, send, services } from "./test-help.mjs";
 
 let answer = {};
 let status = 200;
 const asked = [];
+// What Sarvam answers. It starts with no credit left, so that Gemini hears the recording itself.
+let sarvam = { status: 402, transcript: "" };
+const written = [];
 const google = createServer((request, response) => {
   let body = "";
   request.on("data", (part) => (body += part));
   request.on("end", () => {
+    if (request.url === "/sarvam") {
+      written.push({ key: request.headers["api-subscription-key"], body });
+      const now = typeof sarvam === "function" ? sarvam() : sarvam;
+      response.writeHead(now.status, { "Content-Type": "application/json" });
+      return response.end(JSON.stringify(now.status === 200 ? { transcript: now.transcript, language_code: "hi-IN" } : { error: { code: "x", message: now.message ?? "No credits available." } }));
+    }
     asked.push({ key: request.headers["x-goog-api-key"], ...JSON.parse(body) });
     response.writeHead(status, { "Content-Type": "application/json" });
     response.end(JSON.stringify({ status: "completed", steps: [{ type: "thought" }, { type: "model_output", content: [{ type: "text", text: typeof answer === "string" ? answer : JSON.stringify(answer) }] }] }));
@@ -50,6 +60,7 @@ const spoken = await speak(`/api/f/${token}/listen`);
 check("the farmer's words come back with the form filled in", spoken.status === 200 && spoken.data.heard === answer.heard && spoken.data.serviceCode === "combine_harvester" && spoken.data.inDays === 1 && spoken.data.quantity.amount === 5 && spoken.data.fieldId === field.id, spoken.data);
 const sent = asked.at(-1);
 check("Google is asked to keep nothing, and gets the recording as it is", sent.store === false && sent.input[1].data === Buffer.from(webm).toString("base64") && sent.input[1].mime_type === "audio/webm", sent);
+check("with no Sarvam credit it is asked once, not again and again, and Gemini hears it instead", written.length === 1, written.length);
 check("the farmer's name and phone are not sent along", !JSON.stringify(sent).includes("7000000061") && !JSON.stringify(sent).includes("Rathore"));
 check("nothing reaches the office before the farmer sends it", (await one("SELECT count(*)::int AS n FROM booking_request WHERE farmer_id = $1 AND status = 'new'", [farmerId])).n === 0);
 answer = { heard: "something", villageId: 99999, fieldId: 99999, day: "2020-01-01", phone: "12", crop: "rice", amount: -4, unit: "acre" };
@@ -69,8 +80,49 @@ check("a stranger cannot use the office's microphone", (await speak("/api/listen
 check("nor an operator", (await speak("/api/listen", webm, operatorCookie)).status === 403);
 check("a wrong farmer page is refused", (await speak(`/api/f/${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}/listen`)).status === 404);
 check("and none of these reached Google", asked.length === before);
+
+// The usual way: Sarvam writes, our own rules read, and Gemini is asked only for what is left.
+let voice = 10;
+const newVoice = () => new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 9, 9, voice++]);
+const hear = async (transcript, path = "/api/listen", as = cookie, bytes = newVoice()) => {
+  sarvam = { status: 200, transcript };
+  const before = [asked.length, written.length];
+  const r = await speak(path, bytes, as);
+  return { ...r, gemini: asked.length - before[0], sarvam: written.length - before[1] };
+};
+const own = `/api/f/${token}/listen`;
+const clear = await hear("कल 5 एकड़ गेहूँ की कटाई करवानी है।", own, "");
+check("a clear sentence fills the form and never costs a Gemini call", clear.gemini === 0 && clear.sarvam === 1 && clear.data.serviceCode === "combine_harvester" && clear.data.crop === "wheat" && clear.data.inDays === 1 && clear.data.quantity.amount === 5, clear);
+check("Sarvam gets the newest model, the right key and hints", written.at(-1).key === "test" && written.at(-1).body.includes("saaras:v4") && written.at(-1).body.includes("रोटावेटर"));
+check("and not the farmer's name or phone", !written.at(-1).body.includes("Rathore") && !written.at(-1).body.includes("7000000061"));
+const twice = newVoice();
+await hear("कल जुताई करवानी है", "/api/listen", cookie, twice);
+const again = await hear("something else", "/api/listen", cookie, twice);
+check("the same recording is not paid for twice", again.sarvam === 0 && again.data.serviceCode === "tractor_rotavator", again);
+answer = { fullName: "Ramesh Patel", serviceCode: "straw_reaper" };
+const caller = await hear("नंबर लिखिए 9876501234। राऊ गाँव से रमेश पटेल, कल 3 घंटे रोटावेटर चाहिए।");
+check("for a new caller Gemini is asked for the name only", caller.gemini === 1 && Object.keys(asked.at(-1).response_format.schema.properties).join() === "fullName" && caller.data.fullName === "Ramesh Patel", asked.at(-1).response_format);
+check("it gets the words, not the sound, and not the phone number", asked.at(-1).input.length === 1 && asked.at(-1).input[0].type === "text" && !JSON.stringify(asked.at(-1)).includes("9876501234"), asked.at(-1).input);
+check("the rules win over Gemini", caller.data.serviceCode === "tractor_rotavator" && caller.data.villageId === rau && caller.data.phone === "9876501234", caller.data);
+const regular = await hear("नंबर 7000000061, कल 3 घंटे रोटावेटर चाहिए।");
+check("a farmer we know needs no Gemini", regular.gemini === 0 && regular.data.phone === "7000000061", regular);
+const crowd = await hear("कल 5 एकड़ गेहूँ की कटाई करवानी है। सोयाबीन की बोवनी।", own, "");
+check("a second voice in the background is not guessed at, Gemini decides", crowd.gemini === 1 && crowd.data.serviceCode === "straw_reaper" && crowd.data.quantity.amount === 5, crowd);
+status = 500;
+const alone = await hear("अगले हफ्ते 5 एकड़ गेहूँ की कटाई", own, "");
+check("when Gemini is down the rest of the form is still filled", alone.status === 200 && alone.data.serviceCode === "combine_harvester" && alone.data.inDays === undefined, alone);
+status = 200;
+check("silence says so and costs no Gemini call", await hear("", own, "").then((r) => is(r, 400, "NOTHING_HEARD") && r.gemini === 0));
+check("so does a lone name that noise turned into", await hear("हातोद।", own, "").then((r) => is(r, 400, "NOTHING_HEARD") && r.gemini === 0));
+let turn = 0;
+const start = written.length;
+sarvam = () => (turn++ === 0 ? { status: 503, message: "busy" } : { status: 200, transcript: "कल जुताई करवानी है" });
+const busy = await speak("/api/listen", newVoice(), cookie);
+check("when Sarvam is busy it is asked once more", busy.status === 200 && busy.data.serviceCode === "tractor_rotavator" && written.length - start === 2, busy);
+await q("DELETE FROM audit_log WHERE action IN ('farmer.spoke', 'office.spoke')");
+sarvam = { status: 200, transcript: "कल जुताई करवानी है" };
 const many = await Promise.all(Array.from({ length: 24 }, () => speak(`/api/f/${token}/listen`)));
-check("one farmer can speak 20 times an hour, even all at once", many.filter((r) => r.status === 200).length === 19 && many.filter((r) => r.status === 429).length === 5, many.map((r) => r.status));
+check("one farmer can speak 20 times an hour, even all at once", many.filter((r) => r.status === 200).length === 20 && many.filter((r) => r.status === 429).length === 4, many.map((r) => r.status));
 
 // 3. The farmer sends it, staff approve it, the farmer sees it
 const day = nextDay();
