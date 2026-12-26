@@ -1,5 +1,6 @@
 "use client";
-import type { ComponentProps, ReactNode } from "react";
+import { MapPin, Phone } from "lucide-react";
+import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, Notice, type Tone } from "@/components/kit";
 import { ApiError } from "@/lib/api-client";
@@ -14,7 +15,7 @@ export const next = `${ui.primary} min-h-14! w-full py-2 text-lg! whitespace-nor
 export const other = `${ui.secondary} min-h-[3.25rem]! py-2 text-[1.0625rem]! whitespace-normal!`;
 export const back = "inline-flex min-h-11 items-center gap-2 justify-self-start text-[1.0625rem] font-medium text-muted hover:text-ink";
 
-const STAGE_TONE: Record<JobStage, Tone> = { scheduled: "neutral", started: "info", finished: "warn", agreed: "good", disputed: "bad" };
+export const STAGE_TONE: Record<JobStage, Tone> = { scheduled: "neutral", started: "info", finished: "warn", agreed: "good", disputed: "bad" };
 
 /** When, who, where and which machine. */
 export function JobFacts({ job, as: Heading = "h2" }: { job: JobSummary; as?: "h1" | "h2" }) {
@@ -35,10 +36,34 @@ export function JobFacts({ job, as: Heading = "h2" }: { job: JobSummary; as?: "h
       </div>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
         {job.fieldLabel && <><dt className="text-muted">{t("jobs.field")}</dt><dd>{job.fieldLabel} ({job.fieldAcres} {t("jobs.acresUnit")})</dd></>}
-        <dt className="text-muted">{t("jobs.machine")}</dt><dd>{job.machineCode}</dd>
+        <dt className="text-muted">{t("jobs.machine")}</dt><dd>{[job.machineCode, job.pulls].filter(Boolean).join(" + ")}</dd>
+        {(job.stage === "scheduled" || job.stage === "started") && job.endsAt > job.startsAt && <><dt className="text-muted">{t("jobs.until")}</dt><dd>{timeText(new Date(job.endsAt), i18n.language)}</dd></>}
       </dl>
     </div>
   );
+}
+
+/** The farmer's phone, and the way to their village in the phone's own map. */
+export function Reach({ job }: { job: JobSummary }) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid auto-cols-fr grid-flow-col gap-2">
+      <a href={`tel:+91${job.farmerPhone}`} className={`${other} px-2!`}><Phone aria-hidden className="size-5 shrink-0" /> {t("jobs.call")}</a>
+      {job.latitude !== undefined && (
+        <a href={`https://www.google.com/maps/dir/?api=1&destination=${job.latitude},${job.longitude}`} target="_blank" rel="noreferrer" className={`${other} px-2!`}><MapPin aria-hidden className="size-5 shrink-0" /> {t("jobs.way")}</a>
+      )}
+    </div>
+  );
+}
+
+const Office = createContext<string | null>(null);
+/** The office's number, for every operator screen. */
+export const OfficePhone = Office.Provider;
+/** Nothing shows when the office has not set its number. */
+export function CallOffice() {
+  const { t } = useTranslation();
+  const phone = useContext(Office);
+  return phone && <a href={`tel:${phone}`} className={`${other} lg:justify-self-start`}><Phone aria-hidden className="size-5" /> {t("jobs.callOffice")}</a>;
 }
 
 export function Field({ label, hint, error, ...input }: { label: string; hint?: string; error?: string } & ComponentProps<"input">) {

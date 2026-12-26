@@ -81,6 +81,11 @@ export type JobSummary = {
   fieldLabel: string | null;
   fieldAcres: string | null;
   machineCode: string;
+  /** What the tractor pulls on this job, such as a seed drill. Copies saved by an older version do not have this or the place. */
+  pulls?: string | null;
+  /** The middle of the village. */
+  latitude?: number;
+  longitude?: number;
   /** The machine's last known meter reading. */
   machineMeter: string;
 };

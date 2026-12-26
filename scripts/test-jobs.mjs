@@ -98,6 +98,7 @@ const finished = async (hours, more, options) => {
   const mine = await list(operator, job.day);
   const row = mine.data?.jobs?.find((j) => j.id === job.id);
   check("the operator sees the job on its day", row !== undefined, mine.data);
+  check("with the way to the village, and what the tractor pulls", row?.latitude > 20 && row.longitude > 70 && "pulls" in row, row);
   check("with the farmer, village, field, machine and its meter", Boolean(row?.farmerName && row.farmerPhone && row.villageName && row.fieldLabel && row.machineCode === "TR-02" && same(row.machineMeter, job.meter)), row);
   check("a job not started yet says so", row?.stage === "scheduled", row);
   const eve = new Date(Date.parse(`${job.day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);

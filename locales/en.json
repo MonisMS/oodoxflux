@@ -749,7 +749,6 @@
     "repaired": "Repaired"
   },
   "jobs": {
-    "next": "Jobs in the next 7 days",
     "title": "My jobs today",
     "none": "No jobs for today.",
     "open": "Open",
@@ -857,7 +856,16 @@
       "confirmRequired": "Ask the farmer to sign or tick the confirmation box"
     },
     "stepAgree": "Farmer's yes",
-    "note": "From the office:"
+    "note": "From the office:",
+    "until": "Until",
+    "way": "Directions",
+    "callOffice": "Call the office",
+    "goOn": "Continue this job",
+    "tab": {
+      "today": "Today",
+      "agree": "Farmer's yes",
+      "next": "Next 7 days"
+    }
   },
   "khata": {
     "title": "Bills and payments",

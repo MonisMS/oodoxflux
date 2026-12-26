@@ -20,7 +20,10 @@ const stage = sql`CASE WHEN jc.id IS NULL THEN 'scheduled' WHEN jc.ended_at IS N
 const summary = sql`b.id, ${stage} AS stage, to_json(coalesce(slot.starts_at, jc.started_at)) #>> '{}' AS "startsAt", to_json(coalesce(slot.ends_at, jc.ended_at, jc.started_at)) #>> '{}' AS "endsAt",
   rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", fa.full_name AS "farmerName", fa.phone AS "farmerPhone",
   v.name AS "villageName", v.name_hi AS "villageNameHi", fi.label AS "fieldLabel", trim_scale(fi.area_acres)::text AS "fieldAcres",
-  m.code AS "machineCode", m.engine_hours::text AS "machineMeter"`;
+  m.code AS "machineCode", m.engine_hours::text AS "machineMeter",
+  (SELECT string_agg(pulled.code, ' + ' ORDER BY pulled.code) FROM machine_schedule ps JOIN machine pulled ON pulled.id = ps.machine_id JOIN machine_type pt ON pt.id = pulled.machine_type_id
+   WHERE ps.booking_id = b.id AND ps.kind = 'job' AND NOT ps.is_cancelled AND NOT pt.has_engine) AS "pulls",
+  v.latitude::float8 AS latitude, v.longitude::float8 AS longitude`;
 // The slot is the machine with the engine: its meter is the one the operator reads. Work starts after the drive.
 // A breakdown can free the slot of a job that has started, so a started job keeps its last slot.
 // A job card without a slot, such as one brought in from old records, is still a job.
