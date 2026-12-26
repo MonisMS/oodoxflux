@@ -75,6 +75,8 @@ interface RequestBaseRow {
   waitedSeconds: number;
   lastCall: RequestItem["lastCall"];
   asked: LinkRequest | null;
+  booking: RequestItem["booking"];
+  declined: RequestItem["declined"];
 }
 
 async function attachFields(db: Db, items: RequestBaseRow[]): Promise<RequestItem[]> {
@@ -139,7 +141,14 @@ const requestSelectSql = sql`
          CASE WHEN calls.action IN ('request.no_answer', 'request.call_later') THEN json_build_object(
            'outcome', CASE calls.action WHEN 'request.no_answer' THEN 'no_answer' ELSE 'later' END,
            'at', to_char(calls.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'tries', calls.tries, 'due', calls.at <= now()) END AS "lastCall",
-         link.details AS asked
+         link.details AS asked,
+         CASE WHEN br.status = 'booked' THEN (
+           SELECT json_build_object('id', k.id, 'status', k.status, 'startsAt',
+             (SELECT to_json(min(ms.starts_at + make_interval(mins => ms.travel_minutes::int))) #>> '{}' FROM machine_schedule ms WHERE ms.booking_id = k.id AND NOT ms.is_cancelled))
+           FROM booking k WHERE k.booking_request_id = br.id ORDER BY k.id LIMIT 1) END AS booking,
+         CASE WHEN br.status = 'declined' THEN (
+           SELECT jsonb_build_object('reason', d.details ->> 'reason', 'note', d.details ->> 'note') FROM audit_log d
+           WHERE d.entity = 'booking_request' AND d.entity_id = br.id AND d.action = 'request.declined' ORDER BY d.id DESC LIMIT 1) END AS declined
   FROM booking_request br
   LEFT JOIN farmer f ON f.id = br.farmer_id
   LEFT JOIN farmer known ON br.farmer_id IS NULL AND known.phone = br.caller_phone

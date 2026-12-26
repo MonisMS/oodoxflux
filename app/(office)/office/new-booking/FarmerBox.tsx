@@ -71,12 +71,14 @@ export function FarmerBox({ label, value, onValue, onFound, className, ...props 
 const LINK = "font-semibold text-brand-700 underline underline-offset-2";
 
 /** What to know before booking: money they owe, work already booked, and what they asked for. Nothing shows when there is nothing to say. */
-export function FarmerNews({ farmer, requestId }: { farmer: NonNullable<FarmerLookupResult["farmer"]>; /** The request this form answers. */ requestId?: number | undefined }) {
+export function FarmerNews({ phone, farmer, requestId }: { phone: string; /** When it is already known. */ farmer?: NonNullable<FarmerLookupResult["farmer"]>; /** The request that is open now. */ requestId?: number | undefined }) {
   const { t, i18n } = useTranslation();
   const clock = useClock();
   // Read again on the way back to a half-filled form, because a bill may be paid by then.
-  const fresh = useQuery({ queryKey: ["farmers", "about", farmer.phone], queryFn: () => call<FarmerLookupResult>(`/api/farmers/lookup?phone=${farmer.phone}`), initialData: { farmer }, staleTime: 0 });
-  const { due, overdueSince, bookings, requests } = (fresh.data.farmer ?? farmer).about;
+  const fresh = useQuery({ queryKey: ["farmers", "about", phone], queryFn: () => call<FarmerLookupResult>(`/api/farmers/lookup?phone=${phone}`), staleTime: 0, ...(farmer && { initialData: { farmer } }) });
+  const known = fresh.data?.farmer ?? farmer;
+  if (!known) return null;
+  const { due, overdueSince, bookings, requests } = known.about;
   const work = (item: { serviceName: string | null; serviceNameHi: string | null }) => villageLabel({ name: item.serviceName!, nameHi: item.serviceNameHi }, i18n.language);
   const open = requests.filter((request) => request.id !== requestId);
   if (!(Number(due) > 0) && !bookings.length && !open.length) return null;
@@ -85,7 +87,7 @@ export function FarmerNews({ farmer, requestId }: { farmer: NonNullable<FarmerLo
     <ul className="grid gap-1.5 rounded-lg bg-canvas px-3 py-2.5 text-sm sm:col-span-2">
       {Number(due) > 0 && (
         <li className={`${line} ${overdueSince ? "text-danger" : ""}`}><IndianRupee aria-hidden size={16} />
-          <span>{overdueSince ? t("desk.owesLate", { amount: formatMoney(due), date: dateText(new Date(`${overdueSince}T12:00:00+05:30`), i18n.language) }) : t("desk.owes", { amount: formatMoney(due) })} <Link href={`/office/farmers/${farmer.id}`} className={LINK}>{t("desk.openFarmer")}</Link></span>
+          <span>{overdueSince ? t("desk.owesLate", { amount: formatMoney(due), date: dateText(new Date(`${overdueSince}T12:00:00+05:30`), i18n.language) }) : t("desk.owes", { amount: formatMoney(due) })} <Link href={`/office/farmers/${known.id}`} className={LINK}>{t("desk.openFarmer")}</Link></span>
         </li>
       )}
       {bookings.map((booking) => (

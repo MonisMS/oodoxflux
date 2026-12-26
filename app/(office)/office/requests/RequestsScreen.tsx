@@ -34,6 +34,7 @@ import {
   type ServiceOption,
 } from "@/shared/schemas/requests";
 import { villageLabel } from "../farmers/VillagePicker";
+import { boardLink, FarmerNews } from "../new-booking/FarmerBox";
 import { waitText } from "../new-booking/NewBooking";
 
 /** New requests come in while this page is open, so the list is read again this often. */
@@ -253,7 +254,10 @@ function RequestDetails({ item, sound, onOpen }: { item: RequestItem; sound: num
       </span>
     )],
     [`requests.statuses.${item.status}`, !isOpen(item) && item.handledAt && <When at={item.handledAt} />],
-    ["requests.said", item.note && <span className="whitespace-pre-line">{item.note}</span>],
+    ["requests.workStarts", item.booking && (item.booking.startsAt ? <When at={item.booking.startsAt} /> : (item.booking.status === "cancelled" || item.booking.status === "queued") && t(`requests.bookingIs.${item.booking.status}`))],
+    ["requests.why", item.declined?.reason],
+    // Declining writes the reason under the farmer's own words. Here they stand apart.
+    ["requests.said", (item.declined ? item.declined.note : item.note) && <span className="whitespace-pre-line">{item.declined ? item.declined.note : item.note}</span>],
   ];
   return (
     <Card className="gap-0 overflow-hidden border-border py-0 shadow-none">
@@ -273,6 +277,7 @@ function RequestDetails({ item, sound, onOpen }: { item: RequestItem; sound: num
             </div>
           ))}
         </dl>
+        {isOpen(item) && item.farmerId && item.channel !== "group" && <div className="mt-2"><FarmerNews phone={item.callerPhone} requestId={item.id} /></div>}
         {item.hasVoiceNote && <audio key={sound} controls preload="none" src={`/api/requests/${item.id}/voice-note?v=${sound}`} className="mt-2 h-10 w-full" />}
       </CardContent>
       {isOpen(item) && (
@@ -286,6 +291,12 @@ function RequestDetails({ item, sound, onOpen }: { item: RequestItem; sound: num
               <DropdownMenuItem className="pointer-coarse:min-h-11" variant="destructive" onSelect={() => onOpen("decline")}><X aria-hidden /> {t("requests.decline")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+        </CardFooter>
+      )}
+      {item.booking && (item.booking.startsAt || item.booking.status === "queued") && (
+        <CardFooter className="gap-2 border-t border-border bg-canvas px-5 py-3 pt-3!">
+          <Button asChild variant="outline" className="flex-1 border-input pointer-coarse:h-11"><Link href={boardLink(item.booking.id, item.booking.startsAt)}><CalendarCheck aria-hidden /> {t(item.booking.startsAt ? "desk.seeOnBoard" : "desk.seeInList")}</Link></Button>
+          <Button asChild variant="outline" className="flex-1 border-input pointer-coarse:h-11"><a href={`tel:+91${item.callerPhone}`}><Phone aria-hidden /> {t("requests.callNow")}</a></Button>
         </CardFooter>
       )}
     </Card>

@@ -415,7 +415,13 @@
     "wait": "Waiting",
     "lastCall": "Last call",
     "said": "They said",
-    "late": "Call now"
+    "late": "Call now",
+    "workStarts": "Work starts",
+    "why": "Why",
+    "bookingIs": {
+      "queued": "In the waiting list",
+      "cancelled": "Booking cancelled later"
+    }
   },
   "rain": {
     "intro": "Track rainfall since 1 June for each village. Soybean sowing waits until a village reaches 100 mm.",

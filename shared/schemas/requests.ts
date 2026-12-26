@@ -175,5 +175,9 @@ export interface RequestItem {
   waitedSeconds: number;
   /** How the last call ended, while nobody has got further than that. */
   lastCall: { outcome: "no_answer" | "later"; at: string; tries: number; due: boolean } | null;
+  /** What the request became. A group's request has one for each farmer, and names the first. */
+  booking: { id: number; status: "queued" | "scheduled" | "in_progress" | "completed" | "cancelled"; startsAt: string | null } | null;
+  /** Why staff said no, and what the farmer had said before that. */
+  declined: { reason: string; note: string | null } | null;
   fields: RequestFieldSummary[];
 }

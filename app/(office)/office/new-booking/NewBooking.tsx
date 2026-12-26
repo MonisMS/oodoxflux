@@ -429,7 +429,7 @@ function Form({ draft, ready: inBrowser, kept: keptNow, request, work: startWork
               ? input("fullName", t("desk.farmerName"), { value: farmer.fullName, readOnly: true }, { help: <>{t("requests.knownFarmer")}. <Link href={`/office/farmers/${farmer.id}`} className="font-semibold text-brand-700 underline">{t("desk.openFarmer")}</Link></> })
               : known ? input("fullName", t("desk.farmerName"), {}, { help: t("desk.isNew") })
               : row("fullName", t("desk.farmerName"), ({ value, onChange }) => <FormControl><FarmerBox name="fullName" label={t("desk.farmerName")} placeholder={t("desk.searchName")} className={TALL} value={value} onValue={onChange} onFound={pickFarmer} /></FormControl>)}
-            {farmer && <FarmerNews key={farmer.id} farmer={farmer} requestId={request?.id} />}
+            {farmer && <FarmerNews key={farmer.id} phone={farmer.phone} farmer={farmer} requestId={request?.id} />}
           </Step>
 
           <Step number={2} title={t("desk.what")}>
