@@ -31,3 +31,23 @@ export async function queueMessage(
   );
   return saved.length > 0;
 }
+
+/** Saves a message to someone who is not a farmer, such as the mechanic. The same `key` is saved only once. */
+export async function queueMessageToPhone(
+  tx: Tx,
+  message: { phone: string; language: "hi" | "en"; template: string; key: string; values: Record<string, string> },
+): Promise<boolean> {
+  const [template] = await rows<{ body: string }>(
+    tx,
+    sql`SELECT body FROM message_template WHERE code = ${message.template} AND language = ${message.language}`,
+  );
+  if (!template) throw new Error(`No message template ${message.template}`);
+  const body = template.body.replace(/\{([a-z_]+)\}/g, (whole, name: string) => message.values[name] ?? whole);
+  const saved = await rows(
+    tx,
+    sql`INSERT INTO notification_outbox (channel, to_phone, template_code, language, body, dedupe_key)
+        VALUES ('whatsapp', ${message.phone}, ${message.template}, ${message.language}, ${body}, ${message.key})
+        ON CONFLICT (dedupe_key) DO NOTHING RETURNING id`,
+  );
+  return saved.length > 0;
+}

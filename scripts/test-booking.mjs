@@ -1,55 +1,6 @@
 // Checks the booking rules through the real API, including people booking at the same second.
 //   npm run test:booking     with the app running on a LOCAL database. It adds rows: run npm run db:reset after it.
-import pg from "pg";
-
-const base = process.argv[2] ?? "http://localhost:3000";
-const url = new URL(process.env.DATABASE_URL);
-if (!["localhost", "127.0.0.1"].includes(url.hostname)) throw new Error("This test changes data: use a local database");
-const db = new pg.Client({ connectionString: url.href });
-await db.connect();
-const q = async (text, values) => (await db.query(text, values)).rows;
-const one = async (text, values) => (await q(text, values))[0];
-let failed = 0;
-const check = (name, ok, detail) => {
-  if (!ok) failed += 1;
-  console.log(ok ? "PASS" : "FAIL", name, ok ? "" : JSON.stringify(detail));
-};
-let cookie = "";
-const send = async (method, path, body, as = cookie) => {
-  const response = await fetch(base + path, { method, headers: { cookie: as, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
-  return { status: response.status, headers: response.headers, data: await response.json().catch(() => null) };
-};
-const login = async (phone) => (await send("POST", "/api/auth/login", { phone, pin: process.env.DEMO_PIN || "1234" })).headers.getSetCookie()[0].split(";")[0];
-cookie = await login("9000000021");
-const operatorCookie = await login("9000000030");
-const code = (r) => r.data?.error?.code;
-
-// Each test uses its own day, so tests do not get in each other's way.
-let days = 14;
-const nextDay = () => new Date(Date.now() + 5.5 * 3_600_000 + days++ * 86_400_000).toISOString().slice(0, 10);
-const time = (day, hour) => `${day}T${String(Math.floor(hour)).padStart(2, "0")}:${String((hour % 1) * 60).padStart(2, "0")}:00+05:30`;
-const services = Object.fromEntries((await q("SELECT id, code FROM rental_service")).map((r) => [r.code, r.id]));
-const machine = async (name) => (await one("SELECT id FROM machine WHERE code = $1", [name])).id;
-const operators = (await q("SELECT id FROM app_user WHERE role = 'operator' AND is_active ORDER BY id")).map((r) => Number(r.id));
-const used = new Set();
-/** A farmer with a field in a village, a new one each time. */
-const farmerIn = async (village) => {
-  const row = await one(
-    `SELECT f.id AS "farmerId", fi.id AS "fieldId", fi.area_acres::float8 AS acres, v.id AS village FROM farmer f JOIN field fi ON fi.farmer_id = f.id
-     JOIN village v ON v.id = fi.village_id WHERE v.name = $1 AND NOT f.id = ANY($2::bigint[]) AND f.farmer_group_id IS NULL AND fi.area_acres <= 8
-     AND NOT EXISTS (SELECT 1 FROM booking b WHERE b.farmer_id = f.id AND b.status IN ('queued', 'scheduled')) LIMIT 1`,
-    [village, [...used]],
-  );
-  used.add(row.farmerId);
-  return { ...row, farmerId: Number(row.farmerId), fieldId: Number(row.fieldId) };
-};
-const book = async (day, village, extra = {}, who) => {
-  const farmer = who ?? (await farmerIn(village));
-  return send("POST", "/api/bookings", {
-    farmerId: farmer.farmerId, fieldId: farmer.fieldId, serviceId: services.tractor_rotavator, crop: "wheat", preferredDate: day, estimatedQuantity: 2, ...extra,
-  });
-};
-const slot = (day, hour, hours, more = {}) => ({ slot: { startsAt: time(day, hour), hours, ...more } });
+import { base, book, check, code, farmerIn, finish, machine, nextDay, one, operatorCookie, operators, q, send, services, slot, time } from "./test-help.mjs";
 
 // ---------- The last tractor ----------
 {
@@ -225,6 +176,4 @@ const slot = (day, hour, hours, more = {}) => ({ slot: { startsAt: time(day, hou
   const board = await send("GET", `/api/schedule?date=${day}`);
   check("the board shows the day", board.data.machines.length === 25 && board.data.operators.length === 10 && board.data.machineBlocks.length > 0, board.data);
 }
-console.log(failed ? `\n${failed} FAILED` : "\nAll passed");
-process.exitCode = failed ? 1 : 0;
-await db.end();
+await finish();

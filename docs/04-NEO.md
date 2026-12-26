@@ -29,7 +29,7 @@ Read `00-TEAM-PLAN.md` first.
 - One button opens WhatsApp with the phone number and text ready (`https://wa.me/91<phone>?text=...`). Staff press send, then mark it as sent.
 - **Never show "sent" unless someone marked it.**
 - To add a new kind of message, add its Hindi and English text to `message_template` in the seed file.
-- The mechanic isn't a farmer, so add a second function for messages to a plain phone number.
+- The mechanic isn't a farmer: use `queueMessageToPhone`. A breakdown on the re-plan screen already saves the mechanic's message.
 
 ### Tools: `/office/tools`
 

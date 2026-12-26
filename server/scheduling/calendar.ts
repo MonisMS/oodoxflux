@@ -1,7 +1,7 @@
 import "server-only";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
-import { indiaDay } from "@/shared/dates";
+import { indiaDayNumber } from "@/shared/dates";
 import { travelMinutes, type Place } from "./travel";
 
 // Who and what is free. The calendar is read once and checked in memory, so searching many slots stays fast.
@@ -111,12 +111,12 @@ export async function loadCalendar(db: Db, from: Date, to: Date): Promise<Calend
  * last job was (or the depot), and on to the next job already promised that day.
  */
 function driveTo(blocks: Block[], depot: Place, place: Place, start: number, end: number): number | null {
-  const today = indiaDay(start);
-  const before = blocks.filter((b) => b.end <= start && indiaDay(b.end) === today).at(-1);
+  const today = indiaDayNumber(start);
+  const before = blocks.filter((b) => b.end <= start && indiaDayNumber(b.end) === today).at(-1);
   const travel = travelMinutes(before?.place ?? depot, place);
   const departure = start - travel * MINUTE;
   if (blocks.some((b) => b.start < end && b.end > departure)) return null;
-  const next = blocks.find((b) => b.start >= end && b.place !== null && indiaDay(b.workStart) === today);
+  const next = blocks.find((b) => b.start >= end && b.place !== null && indiaDayNumber(b.workStart) === today);
   if (next && end + travelMinutes(place, next.place!) * MINUTE > next.workStart) return null;
   return travel;
 }
@@ -162,6 +162,8 @@ export function checkSlot(
   start: Date,
   hours: number,
   want: { machineIds?: number[] | undefined; operatorId?: number | undefined } = {},
+  /** Taken first when free, so a moved job keeps its machine and operator if it can. */
+  prefer: { machineIds: number[]; operatorId: number | null } = { machineIds: [], operatorId: null },
 ): SlotCheck {
   const from = start.getTime();
   const end = from + hours * 60 * MINUTE;
@@ -176,7 +178,12 @@ export function checkSlot(
         const travel = driveTo(m.blocks, calendar.depot, place, from, end);
         return travel === null ? [] : [{ machineId: m.id, code: m.code, travelMinutes: travel, hoursLeft: m.hoursLeft }];
       })
-      .sort((a, b) => a.travelMinutes - b.travelMinutes || a.code.localeCompare(b.code));
+      .sort(
+        (a, b) =>
+          Number(prefer.machineIds.includes(b.machineId)) - Number(prefer.machineIds.includes(a.machineId)) ||
+          a.travelMinutes - b.travelMinutes ||
+          a.code.localeCompare(b.code),
+      );
     const asked = options.filter((o) => wanted.has(o.machineId));
     const chosen = [...asked, ...options.filter((o) => !wanted.has(o.machineId))].slice(0, need.quantity);
     chosen.forEach((o) => wanted.delete(o.machineId));
@@ -190,7 +197,7 @@ export function checkSlot(
   const machineDeparture = Math.min(from, ...machines.map((m) => from - m.travelMinutes * MINUTE));
   const operators: { operatorId: number; name: string; departure: number }[] = [];
   if (service.needsOperator) {
-    for (const o of [...calendar.operators].sort((a, b) => a.load - b.load || a.id - b.id)) {
+    for (const o of [...calendar.operators].sort((a, b) => Number(b.id === prefer.operatorId) - Number(a.id === prefer.operatorId) || a.load - b.load || a.id - b.id)) {
       const travel = driveTo(o.blocks, calendar.depot, place, from, end);
       if (travel === null) continue;
       const departure = Math.min(machineDeparture, from - travel * MINUTE);
@@ -208,6 +215,26 @@ export function checkSlot(
     pick: problems.length > 0 ? null : { machines, operatorId: operator?.operatorId ?? null, departure: operator?.departure ?? machineDeparture },
     problems,
   };
+}
+
+/** Marks a job in a loaded calendar, so the next search sees it without reading the database again. */
+export function addToCalendar(calendar: Calendar, place: Place, start: Date, hours: number, pick: NonNullable<SlotCheck["pick"]>) {
+  const workStart = start.getTime();
+  const end = workStart + hours * 60 * MINUTE;
+  const add = (blocks: Block[], departure: number) => {
+    blocks.push({ start: departure, workStart, end, place });
+    blocks.sort((a, b) => a.start - b.start);
+  };
+  for (const chosen of pick.machines) {
+    const machine = calendar.machines.find((m) => m.id === chosen.machineId)!;
+    add(machine.blocks, workStart - chosen.travelMinutes * MINUTE);
+    if (machine.hoursLeft !== null) machine.hoursLeft -= hours;
+  }
+  const operator = calendar.operators.find((o) => o.id === pick.operatorId);
+  if (operator) {
+    add(operator.blocks, pick.departure);
+    operator.load += hours;
+  }
 }
 
 export async function villagePlace(db: Db, villageId: number): Promise<Place> {

@@ -4,6 +4,8 @@ const OFFSET = 5.5 * 3_600_000; // India has no daylight saving.
 
 /** The India day of a moment, as 2026-06-25. */
 export const indiaDay = (at: Date | number) => new Date(Number(at) + OFFSET).toISOString().slice(0, 10);
+/** The same day as a plain number: quicker when comparing many times. */
+export const indiaDayNumber = (at: number) => Math.floor((at + OFFSET) / 86_400_000);
 /** Hours since midnight in India, such as 6.5 for 6:30 am. */
 export const indiaHour = (at: Date | number) => ((Number(at) + OFFSET) % 86_400_000) / 3_600_000;
 /** A moment from an India day and hour. */

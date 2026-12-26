@@ -1,6 +1,6 @@
 // Written by `npm run db:types`. Do not edit. The master copy is db/migrations.
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import { pgTable, index, check, bigint, text, numeric, timestamp, unique, smallint, integer, type AnyPgColumn, boolean, date, uuid, uniqueIndex, jsonb, primaryKey, pgView, pgEnum } from "drizzle-orm/pg-core"
+import { pgTable, text, timestamp, unique, check, smallint, numeric, integer, type AnyPgColumn, bigint, index, boolean, date, uuid, uniqueIndex, jsonb, primaryKey, pgView, pgEnum } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 export const areaUnit = pgEnum("area_unit", ['acre', 'bigha'])
@@ -34,28 +34,6 @@ export const toolCondition = pgEnum("tool_condition", ['good', 'worn', 'damaged'
 export const toolKind = pgEnum("tool_kind", ['battery_sprayer', 'water_pump'])
 export const userRole = pgEnum("user_role", ['owner', 'staff', 'operator', 'partner', 'farmer'])
 
-
-export const invoiceLine = pgTable("invoice_line", {
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "invoice_line_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	invoiceId: bigint("invoice_id", { mode: "number" }).notNull(),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	jobCardId: bigint("job_card_id", { mode: "number" }),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	toolCheckoutId: bigint("tool_checkout_id", { mode: "number" }),
-	description: text().notNull(),
-	quantity: numeric({ precision: 8, scale:  2 }).notNull(),
-	unit: lineUnit().notNull(),
-	rate: numeric({ precision: 10, scale:  2 }).notNull(),
-	amount: numeric({ precision: 12, scale:  2 }).generatedAlwaysAs(sql`round((quantity * rate), 2)`),
-}, (table) => [
-	index("invoice_line_invoice_idx").using("btree", table.invoiceId.asc().nullsLast().op("int8_ops")),
-	index("invoice_line_job_card_idx").using("btree", table.jobCardId.asc().nullsLast().op("int8_ops")),
-	check("invoice_line_quantity_check", sql`quantity > (0)::numeric`),
-	check("invoice_line_rate_check", sql`rate >= (0)::numeric`),
-	check("one_source_per_line", sql`num_nonnulls(job_card_id, tool_checkout_id) <= 1`),
-]);
 
 export const schemaMigration = pgTable("schema_migration", {
 	file: text().primaryKey().notNull(),
@@ -94,25 +72,6 @@ export const farmerGroup = pgTable("farmer_group", {
 	unique("farmer_group_village_id_name_key").on(table.name, table.villageId),
 ]);
 
-export const farmer = pgTable("farmer", {
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "farmer_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
-	fullName: text("full_name").notNull(),
-	phone: text().notNull(),
-	villageId: integer("village_id").notNull(),
-	farmerGroupId: integer("farmer_group_id"),
-	preferredLanguage: languageCode("preferred_language").default('hi').notNull(),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	linkVersion: integer("link_version").default(1).notNull(),
-}, (table) => [
-	index("farmer_name_trgm_idx").using("gin", table.fullName.asc().nullsLast().op("gin_trgm_ops")),
-	index("farmer_village_idx").using("btree", table.villageId.asc().nullsLast().op("int4_ops")),
-	unique("farmer_phone_key").on(table.phone),
-	check("farmer_full_name_check", sql`length(TRIM(BOTH FROM full_name)) > 0`),
-	check("farmer_link_version_check", sql`link_version > 0`),
-	check("farmer_phone_check", sql`phone ~ '^[6-9][0-9]{9}$'::text`),
-]);
-
 export const field = pgTable("field", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "field_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
@@ -131,6 +90,45 @@ export const field = pgTable("field", {
 	check("field_area_acres_check", sql`(area_acres > (0)::numeric) AND (area_acres <= (500)::numeric)`),
 	check("field_entered_area_check", sql`entered_area > (0)::numeric`),
 	check("field_label_check", sql`length(TRIM(BOTH FROM label)) > 0`),
+]);
+
+export const rentalService = pgTable("rental_service", {
+	id: smallint().primaryKey().generatedAlwaysAsIdentity({ name: "rental_service_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 32767, cache: 1 }),
+	code: text().notNull(),
+	name: text().notNull(),
+	nameHi: text("name_hi").notNull(),
+	billingUnit: billingUnit("billing_unit").notNull(),
+	needsOperator: boolean("needs_operator").notNull(),
+	isTakeHome: boolean("is_take_home").default(false).notNull(),
+	depositAmount: numeric("deposit_amount", { precision: 10, scale:  2 }).default('0').notNull(),
+	engineHoursPerAcre: numeric("engine_hours_per_acre", { precision: 4, scale:  2 }),
+	minimumCharge: numeric("minimum_charge", { precision: 10, scale:  2 }).default('0').notNull(),
+}, (table) => [
+	unique("rental_service_code_key").on(table.code),
+	check("hours_per_acre_only_for_acre_billing", sql`(engine_hours_per_acre IS NULL) OR (billing_unit = 'acre'::billing_unit)`),
+	check("rental_service_deposit_amount_check", sql`deposit_amount >= (0)::numeric`),
+	check("rental_service_engine_hours_per_acre_check", sql`engine_hours_per_acre > (0)::numeric`),
+	check("rental_service_minimum_charge_check", sql`minimum_charge >= (0)::numeric`),
+	check("take_home_has_no_operator", sql`NOT (is_take_home AND needs_operator)`),
+]);
+
+export const farmer = pgTable("farmer", {
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "farmer_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	fullName: text("full_name").notNull(),
+	phone: text().notNull(),
+	villageId: integer("village_id").notNull(),
+	farmerGroupId: integer("farmer_group_id"),
+	preferredLanguage: languageCode("preferred_language").default('hi').notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	linkVersion: integer("link_version").default(1).notNull(),
+}, (table) => [
+	index("farmer_name_trgm_idx").using("gin", table.fullName.asc().nullsLast().op("gin_trgm_ops")),
+	index("farmer_village_idx").using("btree", table.villageId.asc().nullsLast().op("int4_ops")),
+	unique("farmer_phone_key").on(table.phone),
+	check("farmer_full_name_check", sql`length(TRIM(BOTH FROM full_name)) > 0`),
+	check("farmer_link_version_check", sql`link_version > 0`),
+	check("farmer_phone_check", sql`phone ~ '^[6-9][0-9]{9}$'::text`),
 ]);
 
 export const machineType = pgTable("machine_type", {
@@ -168,26 +166,6 @@ export const tool = pgTable("tool", {
 	unique("tool_code_key").on(table.code),
 ]);
 
-export const rentalService = pgTable("rental_service", {
-	id: smallint().primaryKey().generatedAlwaysAsIdentity({ name: "rental_service_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 32767, cache: 1 }),
-	code: text().notNull(),
-	name: text().notNull(),
-	nameHi: text("name_hi").notNull(),
-	billingUnit: billingUnit("billing_unit").notNull(),
-	needsOperator: boolean("needs_operator").notNull(),
-	isTakeHome: boolean("is_take_home").default(false).notNull(),
-	depositAmount: numeric("deposit_amount", { precision: 10, scale:  2 }).default('0').notNull(),
-	engineHoursPerAcre: numeric("engine_hours_per_acre", { precision: 4, scale:  2 }),
-	minimumCharge: numeric("minimum_charge", { precision: 10, scale:  2 }).default('0').notNull(),
-}, (table) => [
-	unique("rental_service_code_key").on(table.code),
-	check("hours_per_acre_only_for_acre_billing", sql`(engine_hours_per_acre IS NULL) OR (billing_unit = 'acre'::billing_unit)`),
-	check("rental_service_deposit_amount_check", sql`deposit_amount >= (0)::numeric`),
-	check("rental_service_engine_hours_per_acre_check", sql`engine_hours_per_acre > (0)::numeric`),
-	check("rental_service_minimum_charge_check", sql`minimum_charge >= (0)::numeric`),
-	check("take_home_has_no_operator", sql`NOT (is_take_home AND needs_operator)`),
-]);
-
 export const machine = pgTable("machine", {
 	id: integer().primaryKey().generatedAlwaysAsIdentity({ name: "machine_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 2147483647, cache: 1 }),
 	code: text().notNull(),
@@ -208,6 +186,27 @@ export const machine = pgTable("machine", {
 	check("machine_last_service_engine_hours_check", sql`last_service_engine_hours >= (0)::numeric`),
 	check("machine_purchase_cost_check", sql`purchase_cost >= (0)::numeric`),
 	check("machine_service_interval_hours_check", sql`service_interval_hours > 0`),
+]);
+
+export const appUser = pgTable("app_user", {
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "app_user_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	fullName: text("full_name").notNull(),
+	phone: text().notNull(),
+	role: userRole().notNull(),
+	passwordHash: text("password_hash").notNull(),
+	hourlyWage: numeric("hourly_wage", { precision: 8, scale:  2 }),
+	isActive: boolean("is_active").default(true).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	sessionVersion: integer("session_version").default(1).notNull(),
+}, (table) => [
+	unique("app_user_id_role_key").on(table.id, table.role),
+	unique("app_user_phone_key").on(table.phone),
+	check("app_user_full_name_check", sql`length(TRIM(BOTH FROM full_name)) > 0`),
+	check("app_user_hourly_wage_check", sql`hourly_wage >= (0)::numeric`),
+	check("app_user_phone_check", sql`phone ~ '^[6-9][0-9]{9}$'::text`),
+	check("app_user_session_version_check", sql`session_version > 0`),
+	check("operator_has_wage", sql`(role <> 'operator'::user_role) OR (hourly_wage IS NOT NULL)`),
 ]);
 
 export const bookingRequest = pgTable("booking_request", {
@@ -235,47 +234,6 @@ export const bookingRequest = pgTable("booking_request", {
 	check("handled_request_has_handler", sql`(status = 'new'::request_status) OR ((handled_by IS NOT NULL) AND (handled_at IS NOT NULL))`),
 ]);
 
-export const machineSchedule = pgTable("machine_schedule", {
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "machine_schedule_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
-	machineId: integer("machine_id").notNull(),
-	kind: machineBlockKind().notNull(),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	bookingId: bigint("booking_id", { mode: "number" }),
-	startsAt: timestamp("starts_at", { withTimezone: true, mode: 'string' }).notNull(),
-	endsAt: timestamp("ends_at", { withTimezone: true, mode: 'string' }).notNull(),
-	travelMinutes: smallint("travel_minutes").default(0).notNull(),
-	isCancelled: boolean("is_cancelled").default(false).notNull(),
-	note: text(),
-}, (table) => [
-	index("machine_schedule_booking_idx").using("btree", table.bookingId.asc().nullsLast().op("int8_ops")),
-	check("job_has_booking", sql`(kind = 'job'::machine_block_kind) = (booking_id IS NOT NULL)`),
-	check("machine_schedule_check", sql`ends_at > starts_at`),
-	check("machine_schedule_travel_minutes_check", sql`(travel_minutes >= 0) AND (travel_minutes <= 600)`),
-	check("travel_fits_in_block", sql`(ends_at - starts_at) > make_interval(mins => (travel_minutes)::integer)`),
-]);
-
-export const appUser = pgTable("app_user", {
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "app_user_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
-	fullName: text("full_name").notNull(),
-	phone: text().notNull(),
-	role: userRole().notNull(),
-	passwordHash: text("password_hash").notNull(),
-	hourlyWage: numeric("hourly_wage", { precision: 8, scale:  2 }),
-	isActive: boolean("is_active").default(true).notNull(),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	sessionVersion: integer("session_version").default(1).notNull(),
-}, (table) => [
-	unique("app_user_id_role_key").on(table.id, table.role),
-	unique("app_user_phone_key").on(table.phone),
-	check("app_user_full_name_check", sql`length(TRIM(BOTH FROM full_name)) > 0`),
-	check("app_user_hourly_wage_check", sql`hourly_wage >= (0)::numeric`),
-	check("app_user_phone_check", sql`phone ~ '^[6-9][0-9]{9}$'::text`),
-	check("app_user_session_version_check", sql`session_version > 0`),
-	check("operator_has_wage", sql`(role <> 'operator'::user_role) OR (hourly_wage IS NOT NULL)`),
-]);
-
 export const season = pgTable("season", {
 	id: smallint().primaryKey().generatedAlwaysAsIdentity({ name: "season_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 32767, cache: 1 }),
 	name: text().notNull(),
@@ -284,45 +242,6 @@ export const season = pgTable("season", {
 }, (table) => [
 	unique("season_name_key").on(table.name),
 	check("season_check", sql`ends_on > starts_on`),
-]);
-
-export const fuelLog = pgTable("fuel_log", {
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "fuel_log_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
-	machineId: integer("machine_id").notNull(),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	jobCardId: bigint("job_card_id", { mode: "number" }),
-	litres: numeric({ precision: 6, scale:  1 }).notNull(),
-	amount: numeric({ precision: 10, scale:  2 }).notNull(),
-	engineHoursAtFill: numeric("engine_hours_at_fill", { precision: 9, scale:  1 }).notNull(),
-	filledAt: timestamp("filled_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	filledBy: bigint("filled_by", { mode: "number" }).notNull(),
-}, (table) => [
-	index("fuel_log_machine_idx").using("btree", table.machineId.asc().nullsLast().op("int4_ops"), table.filledAt.asc().nullsLast().op("int4_ops")),
-	check("fuel_log_amount_check", sql`amount > (0)::numeric`),
-	check("fuel_log_engine_hours_at_fill_check", sql`engine_hours_at_fill >= (0)::numeric`),
-	check("fuel_log_litres_check", sql`(litres > (0)::numeric) AND (litres <= (500)::numeric)`),
-]);
-
-export const operatorSchedule = pgTable("operator_schedule", {
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "operator_schedule_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	operatorId: bigint("operator_id", { mode: "number" }).notNull(),
-	operatorRole: userRole("operator_role").default('operator').notNull(),
-	kind: operatorBlockKind().notNull(),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	bookingId: bigint("booking_id", { mode: "number" }),
-	startsAt: timestamp("starts_at", { withTimezone: true, mode: 'string' }).notNull(),
-	endsAt: timestamp("ends_at", { withTimezone: true, mode: 'string' }).notNull(),
-	isCancelled: boolean("is_cancelled").default(false).notNull(),
-	note: text(),
-}, (table) => [
-	index("operator_schedule_booking_idx").using("btree", table.bookingId.asc().nullsLast().op("int8_ops")),
-	check("job_has_booking", sql`(kind = 'job'::operator_block_kind) = (booking_id IS NOT NULL)`),
-	check("operator_schedule_check", sql`ends_at > starts_at`),
-	check("operator_schedule_operator_role_check", sql`operator_role = 'operator'::user_role`),
 ]);
 
 export const jobCard = pgTable("job_card", {
@@ -368,6 +287,65 @@ export const jobCard = pgTable("job_card", {
 	check("job_card_operator_role_check", sql`operator_role = 'operator'::user_role`),
 ]);
 
+export const fuelLog = pgTable("fuel_log", {
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "fuel_log_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	machineId: integer("machine_id").notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	jobCardId: bigint("job_card_id", { mode: "number" }),
+	litres: numeric({ precision: 6, scale:  1 }).notNull(),
+	amount: numeric({ precision: 10, scale:  2 }).notNull(),
+	engineHoursAtFill: numeric("engine_hours_at_fill", { precision: 9, scale:  1 }).notNull(),
+	filledAt: timestamp("filled_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	filledBy: bigint("filled_by", { mode: "number" }).notNull(),
+}, (table) => [
+	index("fuel_log_machine_idx").using("btree", table.machineId.asc().nullsLast().op("int4_ops"), table.filledAt.asc().nullsLast().op("int4_ops")),
+	check("fuel_log_amount_check", sql`amount > (0)::numeric`),
+	check("fuel_log_engine_hours_at_fill_check", sql`engine_hours_at_fill >= (0)::numeric`),
+	check("fuel_log_litres_check", sql`(litres > (0)::numeric) AND (litres <= (500)::numeric)`),
+]);
+
+export const operatorSchedule = pgTable("operator_schedule", {
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "operator_schedule_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	operatorId: bigint("operator_id", { mode: "number" }).notNull(),
+	operatorRole: userRole("operator_role").default('operator').notNull(),
+	kind: operatorBlockKind().notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	bookingId: bigint("booking_id", { mode: "number" }),
+	startsAt: timestamp("starts_at", { withTimezone: true, mode: 'string' }).notNull(),
+	endsAt: timestamp("ends_at", { withTimezone: true, mode: 'string' }).notNull(),
+	isCancelled: boolean("is_cancelled").default(false).notNull(),
+	note: text(),
+}, (table) => [
+	index("operator_schedule_booking_idx").using("btree", table.bookingId.asc().nullsLast().op("int8_ops")),
+	check("job_has_booking", sql`(kind = 'job'::operator_block_kind) = (booking_id IS NOT NULL)`),
+	check("operator_schedule_check", sql`ends_at > starts_at`),
+	check("operator_schedule_operator_role_check", sql`operator_role = 'operator'::user_role`),
+]);
+
+export const machineSchedule = pgTable("machine_schedule", {
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "machine_schedule_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	machineId: integer("machine_id").notNull(),
+	kind: machineBlockKind().notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	bookingId: bigint("booking_id", { mode: "number" }),
+	startsAt: timestamp("starts_at", { withTimezone: true, mode: 'string' }).notNull(),
+	endsAt: timestamp("ends_at", { withTimezone: true, mode: 'string' }).notNull(),
+	travelMinutes: smallint("travel_minutes").default(0).notNull(),
+	isCancelled: boolean("is_cancelled").default(false).notNull(),
+	note: text(),
+}, (table) => [
+	index("machine_schedule_booking_idx").using("btree", table.bookingId.asc().nullsLast().op("int8_ops")),
+	check("job_has_booking", sql`(kind = 'job'::machine_block_kind) = (booking_id IS NOT NULL)`),
+	check("machine_schedule_check", sql`ends_at > starts_at`),
+	check("machine_schedule_travel_minutes_check", sql`(travel_minutes >= 0) AND (travel_minutes <= 600)`),
+	check("travel_fits_in_block", sql`(ends_at - starts_at) > make_interval(mins => (travel_minutes)::integer)`),
+]);
+
 export const booking = pgTable("booking", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "booking_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
@@ -401,7 +379,7 @@ export const booking = pgTable("booking", {
 	toolKind: toolKind("tool_kind"),
 }, (table) => [
 	index("booking_farmer_idx").using("btree", table.farmerId.asc().nullsLast().op("int8_ops")),
-	index("booking_queue_idx").using("btree", table.rentalServiceId.asc().nullsLast().op("int2_ops"), table.queuePriority.desc().nullsFirst().op("timestamptz_ops"), table.queuedAt.asc().nullsLast().op("int2_ops")).where(sql`(status = 'queued'::booking_status)`),
+	index("booking_queue_idx").using("btree", table.rentalServiceId.asc().nullsLast().op("timestamptz_ops"), table.queuePriority.desc().nullsFirst().op("int2_ops"), table.queuedAt.asc().nullsLast().op("int2_ops")).where(sql`(status = 'queued'::booking_status)`),
 	unique("booking_continues_booking_id_key").on(table.continuesBookingId),
 	check("booked_by_is_named", sql`((booked_by_name IS NULL) AND (booked_by_phone IS NULL)) OR ((booked_by_name IS NOT NULL) AND (length(TRIM(BOTH FROM booked_by_name)) > 0))`),
 	check("booking_booked_by_phone_check", sql`booked_by_phone ~ '^[6-9][0-9]{9}$'::text`),
@@ -532,6 +510,28 @@ export const sparePartMovement = pgTable("spare_part_movement", {
 	check("spare_part_movement_quantity_check", sql`quantity <> 0`),
 	check("spare_part_movement_unit_cost_check", sql`unit_cost >= (0)::numeric`),
 	check("use_names_the_repair", sql`(kind <> 'used'::part_movement_kind) OR ((quantity < 0) AND (maintenance_event_id IS NOT NULL))`),
+]);
+
+export const invoiceLine = pgTable("invoice_line", {
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "invoice_line_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	invoiceId: bigint("invoice_id", { mode: "number" }).notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	jobCardId: bigint("job_card_id", { mode: "number" }),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	toolCheckoutId: bigint("tool_checkout_id", { mode: "number" }),
+	description: text().notNull(),
+	quantity: numeric({ precision: 8, scale:  2 }).notNull(),
+	unit: lineUnit().notNull(),
+	rate: numeric({ precision: 10, scale:  2 }).notNull(),
+	amount: numeric({ precision: 12, scale:  2 }).generatedAlwaysAs(sql`round((quantity * rate), 2)`),
+}, (table) => [
+	index("invoice_line_invoice_idx").using("btree", table.invoiceId.asc().nullsLast().op("int8_ops")),
+	index("invoice_line_job_card_idx").using("btree", table.jobCardId.asc().nullsLast().op("int8_ops")),
+	check("invoice_line_quantity_check", sql`quantity > (0)::numeric`),
+	check("invoice_line_rate_check", sql`rate >= (0)::numeric`),
+	check("one_source_per_line", sql`num_nonnulls(job_card_id, tool_checkout_id) <= 1`),
 ]);
 
 export const machineLoan = pgTable("machine_loan", {
@@ -668,15 +668,19 @@ export const reportShare = pgTable("report_share", {
 	check("report_share_report_check", sql`report = ANY (ARRAY['owner_summary'::text, 'dues_by_village'::text, 'machine_profit'::text])`),
 ]);
 
-export const partner = pgTable("partner", {
+export const jobCardPhoto = pgTable("job_card_photo", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	userId: bigint("user_id", { mode: "number" }).primaryKey().notNull(),
-	userRole: userRole("user_role").default('partner').notNull(),
-	villageId: integer("village_id"),
-	upiId: text("upi_id"),
+	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "job_card_photo_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	jobCardId: bigint("job_card_id", { mode: "number" }).notNull(),
+	photoPath: text("photo_path").notNull(),
+	takenAt: timestamp("taken_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	uploadedBy: bigint("uploaded_by", { mode: "number" }).notNull(),
 }, (table) => [
-	check("partner_upi_id_check", sql`upi_id ~ '^[A-Za-z0-9._-]{2,64}@[A-Za-z]{2,64}$'::text`),
-	check("partner_user_role_check", sql`user_role = 'partner'::user_role`),
+	index("job_card_photo_card_idx").using("btree", table.jobCardId.asc().nullsLast().op("int8_ops"), table.id.asc().nullsLast().op("int8_ops")),
+	unique("job_card_photo_photo_path_key").on(table.photoPath),
+	check("job_card_photo_photo_path_check", sql`length(TRIM(BOTH FROM photo_path)) > 0`),
 ]);
 
 export const fieldCash = pgTable("field_cash", {
@@ -699,19 +703,15 @@ export const fieldCash = pgTable("field_cash", {
 	check("handover_is_complete", sql`(handed_over_at IS NULL) = (handed_over_to IS NULL)`),
 ]);
 
-export const jobCardPhoto = pgTable("job_card_photo", {
+export const partner = pgTable("partner", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "job_card_photo_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	jobCardId: bigint("job_card_id", { mode: "number" }).notNull(),
-	photoPath: text("photo_path").notNull(),
-	takenAt: timestamp("taken_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	uploadedBy: bigint("uploaded_by", { mode: "number" }).notNull(),
+	userId: bigint("user_id", { mode: "number" }).primaryKey().notNull(),
+	userRole: userRole("user_role").default('partner').notNull(),
+	villageId: integer("village_id"),
+	upiId: text("upi_id"),
 }, (table) => [
-	index("job_card_photo_card_idx").using("btree", table.jobCardId.asc().nullsLast().op("int8_ops"), table.id.asc().nullsLast().op("int8_ops")),
-	unique("job_card_photo_photo_path_key").on(table.photoPath),
-	check("job_card_photo_photo_path_check", sql`length(TRIM(BOTH FROM photo_path)) > 0`),
+	check("partner_upi_id_check", sql`upi_id ~ '^[A-Za-z0-9._-]{2,64}@[A-Za-z]{2,64}$'::text`),
+	check("partner_user_role_check", sql`user_role = 'partner'::user_role`),
 ]);
 
 export const partnerEquipment = pgTable("partner_equipment", {
@@ -785,32 +785,21 @@ export const farmerAccount = pgTable("farmer_account", {
 	check("farmer_account_user_role_check", sql`user_role = 'farmer'::user_role`),
 ]);
 
-export const signupRequest = pgTable("signup_request", {
-	id: integer().primaryKey().generatedAlwaysAsIdentity({ name: "signup_request_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 2147483647, cache: 1 }),
-	fullName: text("full_name").notNull(),
-	phone: text().notNull(),
-	role: userRole().notNull(),
-	status: signupStatus().default('pending').notNull(),
-	hourlyWage: numeric("hourly_wage", { precision: 8, scale:  2 }),
+export const loginSession = pgTable("login_session", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	reviewedBy: bigint("reviewed_by", { mode: "number" }),
-	reviewedAt: timestamp("reviewed_at", { withTimezone: true, mode: 'string' }),
-	rejectReason: text("reject_reason"),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	userId: bigint("user_id", { mode: "number" }),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	userId: bigint("user_id", { mode: "number" }).notNull(),
+	tokenHash: text("token_hash").notNull(),
+	previousHashes: text("previous_hashes").array().default([""]).notNull(),
+	rotatedAt: timestamp("rotated_at", { withTimezone: true, mode: 'string' }),
+	signedInAt: timestamp("signed_in_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	revokedAt: timestamp("revoked_at", { withTimezone: true, mode: 'string' }),
 }, (table) => [
-	uniqueIndex("signup_request_one_pending_per_phone").using("btree", table.phone.asc().nullsLast().op("text_ops")).where(sql`(status = 'pending'::signup_status)`),
-	index("signup_request_status_idx").using("btree", table.status.asc().nullsLast().op("timestamptz_ops"), table.createdAt.asc().nullsLast().op("enum_ops")),
-	unique("signup_request_user_id_key").on(table.userId),
-	check("signup_approval_creates_user", sql`(status = 'approved'::signup_status) = (user_id IS NOT NULL)`),
-	check("signup_operator_approval_has_wage", sql`(status <> 'approved'::signup_status) OR (role <> 'operator'::user_role) OR (hourly_wage IS NOT NULL)`),
-	check("signup_rejection_is_explained", sql`(status = 'rejected'::signup_status) = ((reject_reason IS NOT NULL) AND (length(TRIM(BOTH FROM reject_reason)) > 0))`),
-	check("signup_request_full_name_check", sql`length(TRIM(BOTH FROM full_name)) > 0`),
-	check("signup_request_hourly_wage_check", sql`hourly_wage >= (0)::numeric`),
-	check("signup_request_phone_check", sql`phone ~ '^[6-9][0-9]{9}$'::text`),
-	check("signup_request_role_check", sql`role = ANY (ARRAY['staff'::user_role, 'operator'::user_role])`),
-	check("signup_review_names_reviewer", sql`(status = 'pending'::signup_status) = ((reviewed_by IS NULL) AND (reviewed_at IS NULL))`),
+	index("login_session_signed_in_idx").using("btree", table.signedInAt.asc().nullsLast().op("timestamptz_ops")),
+	index("login_session_user_idx").using("btree", table.userId.asc().nullsLast().op("int8_ops")),
+	check("login_session_previous_has_time", sql`(cardinality(previous_hashes) = 0) = (rotated_at IS NULL)`),
+	check("login_session_previous_hashes_check", sql`(array_to_string(previous_hashes, ''::text) ~ '^([0-9a-f]{64})*$'::text) AND (cardinality(previous_hashes) <= 8)`),
+	check("login_session_token_hash_check", sql`token_hash ~ '^[0-9a-f]{64}$'::text`),
 ]);
 
 export const paymentClaim = pgTable("payment_claim", {
@@ -840,21 +829,32 @@ export const paymentClaim = pgTable("payment_claim", {
 	check("payment_claim_reference_check", sql`reference ~ '^[A-Z0-9]{6,35}$'::text`),
 ]);
 
-export const loginSession = pgTable("login_session", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
+export const signupRequest = pgTable("signup_request", {
+	id: integer().primaryKey().generatedAlwaysAsIdentity({ name: "signup_request_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 2147483647, cache: 1 }),
+	fullName: text("full_name").notNull(),
+	phone: text().notNull(),
+	role: userRole().notNull(),
+	status: signupStatus().default('pending').notNull(),
+	hourlyWage: numeric("hourly_wage", { precision: 8, scale:  2 }),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	userId: bigint("user_id", { mode: "number" }).notNull(),
-	tokenHash: text("token_hash").notNull(),
-	previousHashes: text("previous_hashes").array().default([""]).notNull(),
-	rotatedAt: timestamp("rotated_at", { withTimezone: true, mode: 'string' }),
-	signedInAt: timestamp("signed_in_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	revokedAt: timestamp("revoked_at", { withTimezone: true, mode: 'string' }),
+	reviewedBy: bigint("reviewed_by", { mode: "number" }),
+	reviewedAt: timestamp("reviewed_at", { withTimezone: true, mode: 'string' }),
+	rejectReason: text("reject_reason"),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	userId: bigint("user_id", { mode: "number" }),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
-	index("login_session_signed_in_idx").using("btree", table.signedInAt.asc().nullsLast().op("timestamptz_ops")),
-	index("login_session_user_idx").using("btree", table.userId.asc().nullsLast().op("int8_ops")),
-	check("login_session_previous_has_time", sql`(cardinality(previous_hashes) = 0) = (rotated_at IS NULL)`),
-	check("login_session_previous_hashes_check", sql`(array_to_string(previous_hashes, ''::text) ~ '^([0-9a-f]{64})*$'::text) AND (cardinality(previous_hashes) <= 8)`),
-	check("login_session_token_hash_check", sql`token_hash ~ '^[0-9a-f]{64}$'::text`),
+	uniqueIndex("signup_request_one_pending_per_phone").using("btree", table.phone.asc().nullsLast().op("text_ops")).where(sql`(status = 'pending'::signup_status)`),
+	index("signup_request_status_idx").using("btree", table.status.asc().nullsLast().op("timestamptz_ops"), table.createdAt.asc().nullsLast().op("enum_ops")),
+	unique("signup_request_user_id_key").on(table.userId),
+	check("signup_approval_creates_user", sql`(status = 'approved'::signup_status) = (user_id IS NOT NULL)`),
+	check("signup_operator_approval_has_wage", sql`(status <> 'approved'::signup_status) OR (role <> 'operator'::user_role) OR (hourly_wage IS NOT NULL)`),
+	check("signup_rejection_is_explained", sql`(status = 'rejected'::signup_status) = ((reject_reason IS NOT NULL) AND (length(TRIM(BOTH FROM reject_reason)) > 0))`),
+	check("signup_request_full_name_check", sql`length(TRIM(BOTH FROM full_name)) > 0`),
+	check("signup_request_hourly_wage_check", sql`hourly_wage >= (0)::numeric`),
+	check("signup_request_phone_check", sql`phone ~ '^[6-9][0-9]{9}$'::text`),
+	check("signup_request_role_check", sql`role = ANY (ARRAY['staff'::user_role, 'operator'::user_role])`),
+	check("signup_review_names_reviewer", sql`(status = 'pending'::signup_status) = ((reviewed_by IS NULL) AND (reviewed_at IS NULL))`),
 ]);
 
 export const replan = pgTable("replan", {
@@ -871,30 +871,19 @@ export const replan = pgTable("replan", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	createdBy: bigint("created_by", { mode: "number" }).notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	clientKey: uuid("client_key"),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	machineBlockId: bigint("machine_block_id", { mode: "number" }),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	operatorBlockId: bigint("operator_block_id", { mode: "number" }),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	maintenanceEventId: bigint("maintenance_event_id", { mode: "number" }),
+	endedAt: timestamp("ended_at", { withTimezone: true, mode: 'string' }),
 }, (table) => [
+	unique("replan_client_key_key").on(table.clientKey),
 	check("replan_check", sql`ends_at > starts_at`),
 	check("replan_names_what_stopped", sql`((cause = 'breakdown'::replan_cause) = (machine_id IS NOT NULL)) AND ((cause = 'leave'::replan_cause) = (operator_id IS NOT NULL))`),
 	check("replan_operator_role_check", sql`operator_role = 'operator'::user_role`),
-]);
-
-export const replanItem = pgTable("replan_item", {
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "replan_item_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	replanId: bigint("replan_id", { mode: "number" }).notNull(),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	bookingId: bigint("booking_id", { mode: "number" }).notNull(),
-	oldStartsAt: timestamp("old_starts_at", { withTimezone: true, mode: 'string' }).notNull(),
-	newStartsAt: timestamp("new_starts_at", { withTimezone: true, mode: 'string' }),
-	result: replanResult().notNull(),
-	reason: text(),
-	answer: replanAnswer(),
-	answeredAt: timestamp("answered_at", { withTimezone: true, mode: 'string' }),
-}, (table) => [
-	index("replan_item_booking_idx").using("btree", table.bookingId.asc().nullsLast().op("int8_ops")),
-	unique("replan_item_once").on(table.bookingId, table.replanId),
-	check("answer_has_time", sql`(answered_at IS NOT NULL) = ((answer IS NOT NULL) AND (answer <> 'waiting'::replan_answer))`),
-	check("moved_has_new_time", sql`(result = 'moved'::replan_result) = ((new_starts_at IS NOT NULL) AND (answer IS NOT NULL))`),
 ]);
 
 export const appSettings = pgTable("app_settings", {
@@ -916,6 +905,26 @@ export const loginAttempt = pgTable("login_attempt", {
 	tries: integer().notNull(),
 	firstAt: timestamp("first_at", { withTimezone: true, mode: 'string' }).notNull(),
 });
+
+export const replanItem = pgTable("replan_item", {
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "replan_item_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	replanId: bigint("replan_id", { mode: "number" }).notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	bookingId: bigint("booking_id", { mode: "number" }).notNull(),
+	oldStartsAt: timestamp("old_starts_at", { withTimezone: true, mode: 'string' }).notNull(),
+	newStartsAt: timestamp("new_starts_at", { withTimezone: true, mode: 'string' }),
+	result: replanResult().notNull(),
+	reason: text(),
+	answer: replanAnswer(),
+	answeredAt: timestamp("answered_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("replan_item_booking_idx").using("btree", table.bookingId.asc().nullsLast().op("int8_ops")),
+	unique("replan_item_once").on(table.bookingId, table.replanId),
+	check("answer_has_time", sql`(answered_at IS NOT NULL) = ((answer IS NOT NULL) AND (answer <> 'waiting'::replan_answer))`),
+	check("moved_has_new_time", sql`((result = 'moved'::replan_result) = (new_starts_at IS NOT NULL)) AND ((answer IS NULL) OR ((result = 'moved'::replan_result) AND (new_starts_at <> old_starts_at)))`),
+]);
 
 export const seedApplied = pgTable("seed_applied", {
 	file: text().primaryKey().notNull(),
@@ -997,6 +1006,22 @@ export const farmerBalance = pgView("farmer_balance", {	// You can use { mode: "
 	oldestDueOn: date("oldest_due_on"),
 }).as(sql`SELECT f.id AS farmer_id, f.full_name, f.phone, f.village_id, COALESCE(billed.total, 0::numeric) AS total_billed, COALESCE(paid.total, 0::numeric) AS total_paid, COALESCE(billed.total, 0::numeric) - COALESCE(paid.total, 0::numeric) AS balance_due, billed.oldest_due_on FROM farmer f LEFT JOIN ( SELECT i.farmer_id, sum(il.amount) AS total, min(i.due_on) AS oldest_due_on FROM invoice i JOIN invoice_line il ON il.invoice_id = i.id WHERE NOT i.is_void GROUP BY i.farmer_id) billed ON billed.farmer_id = f.id LEFT JOIN ( SELECT payment.farmer_id, sum(payment.amount) AS total FROM payment GROUP BY payment.farmer_id) paid ON paid.farmer_id = f.id`);
 
+export const jobCardBillable = pgView("job_card_billable", {	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	jobCardId: bigint("job_card_id", { mode: "number" }),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	bookingId: bigint("booking_id", { mode: "number" }),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	farmerId: bigint("farmer_id", { mode: "number" }),
+	billingUnit: billingUnit("billing_unit"),
+	quotedRate: numeric("quoted_rate", { precision: 10, scale:  2 }),
+	meterHours: numeric("meter_hours"),
+	downtimeHours: numeric("downtime_hours"),
+	billableQuantity: numeric("billable_quantity"),
+	minimumCharge: numeric("minimum_charge", { precision: 10, scale:  2 }),
+	minimumChargeAdjustment: numeric("minimum_charge_adjustment"),
+	billableAmount: numeric("billable_amount"),
+}).as(sql`SELECT jc.id AS job_card_id, b.id AS booking_id, b.farmer_id, rs.billing_unit, b.quoted_rate, jc.hour_meter_end - jc.hour_meter_start AS meter_hours, round(jc.downtime_minutes::numeric / 60.0, 2) AS downtime_hours, q.billable_quantity, m.minimum_charge, GREATEST(m.minimum_charge - round(q.billable_quantity * b.quoted_rate, 2), 0::numeric) AS minimum_charge_adjustment, GREATEST(round(q.billable_quantity * b.quoted_rate, 2), m.minimum_charge) AS billable_amount FROM job_card jc JOIN booking b ON b.id = jc.booking_id JOIN rental_service rs ON rs.id = b.rental_service_id CROSS JOIN LATERAL ( SELECT CASE rs.billing_unit WHEN 'hour'::billing_unit THEN GREATEST(round(jc.hour_meter_end - jc.hour_meter_start - CASE WHEN jc.stuck_engine_on THEN jc.downtime_minutes::numeric / 60.0 ELSE 0::numeric END, 2), 0::numeric) WHEN 'acre'::billing_unit THEN jc.area_covered_acres ELSE NULL::numeric END AS billable_quantity) q CROSS JOIN LATERAL ( SELECT CASE WHEN (EXISTS ( SELECT 1 FROM booking next WHERE next.continues_booking_id = b.id AND next.status <> 'cancelled'::booking_status)) THEN 0::numeric(10,2) ELSE b.minimum_charge END AS minimum_charge) m WHERE jc.farmer_confirmed_at IS NOT NULL`);
+
 export const duesByVillage = pgView("dues_by_village", {	villageId: integer("village_id"),
 	villageName: text("village_name"),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
@@ -1019,22 +1044,6 @@ export const toolCheckoutSettlement = pgView("tool_checkout_settlement", {	// Yo
 	refundDue: numeric("refund_due"),
 	shortfallToKhata: numeric("shortfall_to_khata"),
 }).as(sql`SELECT id AS tool_checkout_id, tool_id, farmer_id, due_back_at, returned_at, returned_at IS NULL AND now() > due_back_at AS is_overdue_now, GREATEST(ceil(EXTRACT(epoch FROM COALESCE(returned_at, now()) - due_back_at) / 86400::numeric), 0::numeric)::integer AS late_days, GREATEST(ceil(EXTRACT(epoch FROM COALESCE(returned_at, now()) - due_back_at) / 86400::numeric), 0::numeric) * daily_rate AS late_fee, damage_charge, deposit_amount, GREATEST(deposit_amount - GREATEST(ceil(EXTRACT(epoch FROM COALESCE(returned_at, now()) - due_back_at) / 86400::numeric), 0::numeric) * daily_rate - damage_charge, 0::numeric) AS refund_due, GREATEST(GREATEST(ceil(EXTRACT(epoch FROM COALESCE(returned_at, now()) - due_back_at) / 86400::numeric), 0::numeric) * daily_rate + damage_charge - deposit_amount, 0::numeric) AS shortfall_to_khata FROM tool_checkout tc`);
-
-export const jobCardBillable = pgView("job_card_billable", {	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	jobCardId: bigint("job_card_id", { mode: "number" }),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	bookingId: bigint("booking_id", { mode: "number" }),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	farmerId: bigint("farmer_id", { mode: "number" }),
-	billingUnit: billingUnit("billing_unit"),
-	quotedRate: numeric("quoted_rate", { precision: 10, scale:  2 }),
-	meterHours: numeric("meter_hours"),
-	downtimeHours: numeric("downtime_hours"),
-	billableQuantity: numeric("billable_quantity"),
-	minimumCharge: numeric("minimum_charge", { precision: 10, scale:  2 }),
-	minimumChargeAdjustment: numeric("minimum_charge_adjustment"),
-	billableAmount: numeric("billable_amount"),
-}).as(sql`SELECT jc.id AS job_card_id, b.id AS booking_id, b.farmer_id, rs.billing_unit, b.quoted_rate, jc.hour_meter_end - jc.hour_meter_start AS meter_hours, round(jc.downtime_minutes::numeric / 60.0, 2) AS downtime_hours, q.billable_quantity, m.minimum_charge, GREATEST(m.minimum_charge - round(q.billable_quantity * b.quoted_rate, 2), 0::numeric) AS minimum_charge_adjustment, GREATEST(round(q.billable_quantity * b.quoted_rate, 2), m.minimum_charge) AS billable_amount FROM job_card jc JOIN booking b ON b.id = jc.booking_id JOIN rental_service rs ON rs.id = b.rental_service_id CROSS JOIN LATERAL ( SELECT CASE rs.billing_unit WHEN 'hour'::billing_unit THEN GREATEST(round(jc.hour_meter_end - jc.hour_meter_start - CASE WHEN jc.stuck_engine_on THEN jc.downtime_minutes::numeric / 60.0 ELSE 0::numeric END, 2), 0::numeric) WHEN 'acre'::billing_unit THEN jc.area_covered_acres ELSE NULL::numeric END AS billable_quantity) q CROSS JOIN LATERAL ( SELECT CASE WHEN (EXISTS ( SELECT 1 FROM booking next WHERE next.continues_booking_id = b.id AND next.status <> 'cancelled'::booking_status)) THEN 0::numeric(10,2) ELSE b.minimum_charge END AS minimum_charge) m WHERE jc.farmer_confirmed_at IS NOT NULL`);
 
 export const sparePartStock = pgView("spare_part_stock", {	sparePartId: integer("spare_part_id"),
 	partNo: text("part_no"),
@@ -1071,6 +1080,17 @@ export const operatorHours = pgView("operator_hours", {	// You can use { mode: "
 	clockHours: numeric("clock_hours", { precision: 7, scale:  2 }),
 }).as(sql`SELECT operator_id, started_at::date AS work_date, sum(hour_meter_end - hour_meter_start) AS meter_hours, sum(EXTRACT(epoch FROM ended_at - started_at) / 3600::numeric)::numeric(7,2) AS clock_hours FROM job_card jc WHERE ended_at IS NOT NULL GROUP BY operator_id, (started_at::date)`);
 
+export const machineServiceDue = pgView("machine_service_due", {	machineId: integer("machine_id"),
+	code: text(),
+	machineType: text("machine_type"),
+	engineHours: numeric("engine_hours", { precision: 9, scale:  1 }),
+	lastServiceEngineHours: numeric("last_service_engine_hours", { precision: 9, scale:  1 }),
+	serviceIntervalHours: integer("service_interval_hours"),
+	hoursSinceService: numeric("hours_since_service"),
+	hoursOverdue: numeric("hours_overdue"),
+	isDue: boolean("is_due"),
+}).as(sql`SELECT m.id AS machine_id, m.code, mt.code AS machine_type, m.engine_hours, m.last_service_engine_hours, COALESCE(m.service_interval_hours, mt.service_interval_hours) AS service_interval_hours, m.engine_hours - m.last_service_engine_hours AS hours_since_service, m.engine_hours - m.last_service_engine_hours - COALESCE(m.service_interval_hours, mt.service_interval_hours)::numeric AS hours_overdue, (m.engine_hours - m.last_service_engine_hours) >= COALESCE(m.service_interval_hours, mt.service_interval_hours)::numeric AS is_due FROM machine m JOIN machine_type mt ON mt.id = m.machine_type_id WHERE mt.has_engine AND m.status <> 'retired'::machine_status`);
+
 export const operatorJob = pgView("operator_job", {	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	operatorId: bigint("operator_id", { mode: "number" }),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
@@ -1097,17 +1117,6 @@ export const operatorJob = pgView("operator_job", {	// You can use { mode: "bigi
 	jobEndedAt: timestamp("job_ended_at", { withTimezone: true, mode: 'string' }),
 	jobConfirmedAt: timestamp("job_confirmed_at", { withTimezone: true, mode: 'string' }),
 }).as(sql`SELECT os.operator_id, b.id AS booking_id, os.starts_at, os.ends_at, f.id AS farmer_id, f.full_name AS farmer_name, f.phone AS farmer_phone, fl.label AS field_label, fl.area_acres, v.name AS village_name, v.name_hi AS village_name_hi, rs.name AS service_name, rs.name_hi AS service_name_hi, rs.billing_unit, ms.machine_id, m.code AS machine_code, m.engine_hours AS machine_engine_hours, jc.id AS job_card_id, jc.started_at AS job_started_at, jc.ended_at AS job_ended_at, jc.farmer_confirmed_at AS job_confirmed_at FROM operator_schedule os JOIN booking b ON b.id = os.booking_id JOIN farmer f ON f.id = b.farmer_id JOIN field fl ON fl.id = b.field_id JOIN village v ON v.id = fl.village_id JOIN rental_service rs ON rs.id = b.rental_service_id JOIN machine_schedule ms ON ms.booking_id = b.id AND ms.kind = 'job'::machine_block_kind AND NOT ms.is_cancelled AND tstzrange(ms.starts_at, ms.ends_at, '[)'::text) && tstzrange(os.starts_at, os.ends_at, '[)'::text) JOIN machine m ON m.id = ms.machine_id JOIN machine_type mt ON mt.id = m.machine_type_id AND mt.has_engine LEFT JOIN job_card jc ON jc.booking_id = b.id WHERE os.kind = 'job'::operator_block_kind AND NOT os.is_cancelled AND b.status <> 'cancelled'::booking_status`);
-
-export const machineServiceDue = pgView("machine_service_due", {	machineId: integer("machine_id"),
-	code: text(),
-	machineType: text("machine_type"),
-	engineHours: numeric("engine_hours", { precision: 9, scale:  1 }),
-	lastServiceEngineHours: numeric("last_service_engine_hours", { precision: 9, scale:  1 }),
-	serviceIntervalHours: integer("service_interval_hours"),
-	hoursSinceService: numeric("hours_since_service"),
-	hoursOverdue: numeric("hours_overdue"),
-	isDue: boolean("is_due"),
-}).as(sql`SELECT m.id AS machine_id, m.code, mt.code AS machine_type, m.engine_hours, m.last_service_engine_hours, COALESCE(m.service_interval_hours, mt.service_interval_hours) AS service_interval_hours, m.engine_hours - m.last_service_engine_hours AS hours_since_service, m.engine_hours - m.last_service_engine_hours - COALESCE(m.service_interval_hours, mt.service_interval_hours)::numeric AS hours_overdue, (m.engine_hours - m.last_service_engine_hours) >= COALESCE(m.service_interval_hours, mt.service_interval_hours)::numeric AS is_due FROM machine m JOIN machine_type mt ON mt.id = m.machine_type_id WHERE mt.has_engine AND m.status <> 'retired'::machine_status`);
 
 export const machineServiceBudget = pgView("machine_service_budget", {	machineId: integer("machine_id"),
 	code: text(),

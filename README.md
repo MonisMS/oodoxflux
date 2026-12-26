@@ -38,7 +38,7 @@ After pulling a change to `db/migrations`, run `npm run db:reset` again. It eras
 - Show an error with `throw new AppError(409, "CODE", "Message")`.
 - Put all text in `locales/en.json` and `locales/hi.json`.
 - Never run `drizzle-kit push`. Only Monis changes `db/migrations`.
-- Tests, with the app running on your laptop: `npm run test:access` (who can open what) and `npm run test:booking` (booking rules). Run `npm run db:reset` afterwards.
+- Tests, with the app running on your laptop: `npm run test:access` (who can open what), `npm run test:booking` (booking rules) and `npm run test:replan` (rain, breakdown, leave). Run `npm run db:reset` afterwards.
 
 ## Send your work
 

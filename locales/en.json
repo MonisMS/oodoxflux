@@ -48,6 +48,7 @@
     "SIGN_IN": "Sign in first.",
     "NOT_ALLOWED": "Your login cannot do this.",
     "SERVER_ERROR": "Something went wrong. Try again.",
+    "PREVIEW_OLD": "Bookings have changed since you looked. See the new times again.",
     "NOT_FOUND": "Not found.",
     "JOB_NOT_STARTED": "Start the job first.",
     "JOB_NOT_FINISHED": "Finish the job first.",
@@ -64,7 +65,79 @@
   },
   "soon": "This screen is being built.",
   "link": {
-    "title": "Your bookings and bills"
+    "title": "Your bookings and bills",
+    "newTime": "New time for your booking",
+    "why": {
+      "rain": "The field is too wet.",
+      "breakdown": "The machine broke down.",
+      "leave": "The operator is away."
+    },
+    "before": "Before",
+    "now": "New time",
+    "ok": "OK",
+    "other": "Another time",
+    "saidOk": "You said OK. We will come at this time.",
+    "saidOther": "You asked for another time. You keep your old place in the queue. We will tell you soon."
+  },
+  "replan": {
+    "title": "Re-plan",
+    "intro": "Rain, a breakdown or leave? See new times first. Nothing changes until you approve.",
+    "cause": {
+      "rain": "Too wet",
+      "breakdown": "Machine broke down",
+      "leave": "Operator away"
+    },
+    "villages": "Which villages are too wet?",
+    "machine": "Which machine?",
+    "operator": "Who is away?",
+    "choose": "Choose",
+    "from": "From",
+    "to": "Until",
+    "note": "Note (optional)",
+    "wrong": "What went wrong?",
+    "preview": "See new times",
+    "working": "Working…",
+    "none": "No booked jobs are affected. You can still approve to block this time.",
+    "found_one": "{{count}} job is affected",
+    "found_other": "{{count}} jobs are affected",
+    "old": "Now",
+    "new": "New",
+    "noSlot": "No free time found in the next days",
+    "sameTime": "Same time",
+    "move": "Give the new time",
+    "queue": "Back in the queue",
+    "keep": "Leave as it is",
+    "action": "What to do",
+    "approve": "Approve",
+    "back": "Change details",
+    "after": "Farmers' messages are saved when you approve. Staff then send them from Messages.",
+    "done": "Saved. {{moved}} moved, {{queued}} back in the queue.",
+    "changed": "{{count}} had changed and were left alone.",
+    "recent": "Recent re-plans",
+    "noRecent": "No re-plans yet.",
+    "open": "Still blocked",
+    "end": {
+      "rain": "Dry now, open again",
+      "breakdown": "Repaired, open again",
+      "leave": "Back now, open again"
+    },
+    "answer": {
+      "waiting": "No answer yet",
+      "accepted": "Farmer said OK",
+      "another_time": "Wants another time"
+    },
+    "result": {
+      "queued": "Back in the queue",
+      "failed": "Changed before approval"
+    },
+    "slotTaken": "Back in the queue, that time was taken",
+    "errVillages": "Choose at least one village.",
+    "errMachine": "Choose the machine.",
+    "errOperator": "Choose the operator.",
+    "errNote": "Say what went wrong.",
+    "errTime": "The end must be after the start, and within 15 days.",
+    "replaced": "Changed again later",
+    "sameTimeKept": "Same time, other machine or operator"
   },
   "jobs": {
     "title": "My jobs today",

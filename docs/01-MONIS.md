@@ -36,45 +36,22 @@ Code: `server/scheduling/`. Test: `npm run test:booking`.
 
 The new tables are in `db/migrations/0019_replan_rain_and_splits.sql`. **Once Neon has been loaded, never edit an old migration. Add `0020` instead.**
 
-## Next: re-plan
+## ✅ Done: re-plan
 
-One screen for rain, breakdown and leave.
+Code: `server/scheduling/replan.ts`. Screen: `/office/replan`. Test: `npm run test:replan`.
 
-**Inputs**
-- Rain: villages, from, until
-- Breakdown: machine, from, expected hours
-- Leave: driver, from, until
+- Three causes: too wet (by village), machine broke down, operator away.
+- **Preview** really moves the jobs in the database, then undoes it all. So staff see what would happen, and nothing is saved.
+- Whoever asked first gets the first free time. A job keeps its time, machine and operator if it can.
+- **Approve** checks everything again. If someone took a slot meanwhile, their booking stays and our job goes back in the queue. If a new job is now affected, staff must preview again.
+- Tapping Approve twice saves once.
+- Farmers get a Hindi or English message. If only the machine changed, they are not disturbed.
+- On their private page, **OK** keeps the time and **Another time** puts them back in their old queue place. The first answer counts.
+- A breakdown also saves a message for the mechanic.
+- "Dry now", "Repaired" and "Back now" open the blocked time again early.
+- A wet village can't be booked until the rain time ends.
 
-### Preview: `POST /api/replans/preview`
-
-1. Start a transaction.
-2. Find affected bookings that are `scheduled` and have no job card.
-3. Free their slots, then block the machine, driver or villages.
-4. In queue order (`queued_at`), find each one a new slot: same time on another machine first, then later times. Search 5 days, 6 am to 8 pm, in 30-minute steps.
-5. Collect the results, then **roll everything back**.
-
-Because each new slot is really placed before the next search, two farmers can't be offered the same one.
-
-It returns, for each booking: farmer, village, old slot, new slot, machines, driver and reason.
-
-### Apply: `POST /api/replans`
-
-1. Send the rows staff ticked, with their old and new slots.
-2. In one transaction, lock those bookings.
-3. If a booking changed since the preview, mark it `failed` and leave it alone.
-4. Free the old slots, then place each new one inside its own savepoint, so one clash doesn't stop the rest.
-5. If there was no free slot, set the booking back to `queued` and keep `queued_at` unchanged.
-6. Save the `replan` rows, an audit record and the farmer messages in the same transaction.
-
-**Farmer's answer:** it comes from the private link page that Ansh builds. The new slot is held straight away.
-- **OK** keeps it.
-- **Another time** frees the slot and puts the farmer back in their old queue place.
-- **No reply** stays "waiting", and staff phone them.
-- Only the first answer counts.
-
-**Watch out:** the old `breakdown.service.ts` moves jobs immediately, with no preview. Don't leave a button that still calls it.
-
-## Hour 4–8: mid-field breakdown
+## Next: mid-field breakdown
 
 One booking can have only one job card, so don't try to put two on it. Use a linked booking.
 
