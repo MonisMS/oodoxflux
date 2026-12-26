@@ -40,7 +40,7 @@ export function DemoLogin() {
           const Icon = ICONS[role];
           return (
             <button key={role} type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-1 text-[0.9375rem] font-semibold hover:border-leaf hover:bg-brand-50 disabled:opacity-55" disabled={busy} onClick={() => void open(role)}>
-              <Icon size={19} className="shrink-0 text-leaf" aria-hidden />
+              <Icon size={19} data-login-icon={role} className="shrink-0 text-leaf" aria-hidden />
               {t(`roles.${role}`)}
             </button>
           );

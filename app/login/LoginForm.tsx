@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { CloudRain, Eye, EyeOff, Leaf, ListOrdered, LockKeyhole, ReceiptText, Sprout, UserRound } from "lucide-react";
+import { ArrowRight, CircleCheck, CloudRain, Eye, EyeOff, ListOrdered, LoaderCircle, LockKeyhole, ReceiptText, Sprout, Phone } from "lucide-react";
 import Link from "next/link";
 import { useState, type ComponentProps, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,8 +8,11 @@ import { InstallButton } from "@/components/InstallApp";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { LogoMark } from "@/components/Logo";
 import { ApiError, call } from "@/lib/api-client";
+import { Button } from "@/components/ui/button";
+import { Card, CardDescription, CardHeader } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { loginSchema } from "@/shared/schemas/auth";
+import { loginSchema, phoneSchema } from "@/shared/schemas/auth";
 import { DemoLogin } from "./DemoLogin";
 
 /** What the app does, along the foot of the photo. */
@@ -25,6 +28,7 @@ function phoneText(value: string) {
 
 export function LoginForm({ demo }: { demo: boolean }) {
   const { t } = useTranslation();
+  const [phoneValid, setPhoneValid] = useState(false);
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -84,29 +88,35 @@ export function LoginForm({ demo }: { demo: boolean }) {
       <div className="absolute top-6 right-6 z-10 rounded-lg border border-line bg-surface/90 lg:right-8 [&_button]:text-ink">
         <LanguageToggle />
       </div>
-      <div className="flex justify-center px-6 pb-4 lg:items-center lg:px-10 lg:pt-16">
-        <div className="grid w-full max-w-sm content-start gap-2.5">
-          <div className="grid justify-items-center text-center">
-            <LogoMark className="size-11 lg:size-12" />
-            <p className="mt-1 font-serif text-[1.750rem] leading-tight font-semibold tracking-tight lg:text-[2.125rem]">{first} <span className="text-leaf">{rest.join(" ")}</span></p>
-            <span aria-hidden className="mt-2 h-[3px] w-12 rounded-full bg-leaf" />
-            <h1 className="mt-2 text-xl text-brand-800">{t("auth.welcome")}</h1>
-            <p className="text-muted">{t("auth.subtitle")}</p>
-          </div>
-          <form className="login-form grid gap-2.5" noValidate onSubmit={send}>
+      <div className="flex flex-col items-center justify-center px-4 pb-5 lg:px-8 lg:pt-20">
+        <Card className="w-full max-w-[27rem] gap-5 rounded-3xl border-[#dce3d4] bg-white px-5 py-6 shadow-[0_5px_0_#e4ebdb,0_16px_36px_rgba(38,61,33,0.08)] sm:px-8">
+          <CardHeader className="justify-items-center gap-1 px-0 text-center">
+            <div className="mb-2 flex items-center gap-2.5">
+              <LogoMark className="size-9" />
+              <p className="font-serif text-xl font-semibold tracking-tight text-brand-800">{first} <span className="text-leaf">{rest.join(" ")}</span></p>
+            </div>
+            <h1 className="text-3xl text-brand-800">{t("auth.welcome")}</h1>
+            <CardDescription className="text-base">{t("auth.subtitle")}</CardDescription>
+          </CardHeader>
+          <form className="login-form grid gap-4" noValidate onSubmit={send}>
             <Field
               {...field("phone")}
               label={t("auth.phone")}
               type="tel"
+              suffix={phoneValid && !fields.phone && (
+                <CircleCheck aria-hidden className="pointer-events-none absolute top-1/2 right-4 size-5 -translate-y-1/2 text-brand-600" />
+              )}
               inputMode="numeric"
               onChange={(event) => {
                 clear("phone");
                 const input = event.currentTarget;
                 // Only while typing at the end, so fixing a digit in the middle doesn't move the cursor.
                 if (input.selectionStart === input.value.length) input.value = phoneText(input.value);
+                setPhoneValid(phoneSchema.safeParse(input.value.replace(" ", "")).success);
               }}
               onBlur={(event) => {
                 event.currentTarget.value = phoneText(event.currentTarget.value);
+                setPhoneValid(phoneSchema.safeParse(event.currentTarget.value.replace(" ", "")).success);
               }}
               autoComplete="username"
             />
@@ -116,14 +126,14 @@ export function LoginForm({ demo }: { demo: boolean }) {
               label={t("auth.pin")}
               type={visible ? "text" : "password"}
               suffix={
-                <button
+                <Button variant="ghost" size="icon-lg"
                   type="button"
-                  className="absolute top-0 right-1 grid size-11 place-items-center text-muted"
+                  className="absolute top-1/2 right-1 size-11 -translate-y-1/2 rounded-lg text-muted hover:text-brand-700"
                   aria-label={t(visible ? "design.hide" : "design.show")}
                   onClick={() => setVisible(!visible)}
                 >
                   {visible ? <EyeOff size={20} /> : <Eye size={20} />}
-                </button>
+                </Button>
               }
               inputMode="numeric"
               autoComplete="current-password"
@@ -133,19 +143,19 @@ export function LoginForm({ demo }: { demo: boolean }) {
                 {problem}
               </p>
             )}
-            <button type="submit" className="relative mt-1 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#263d21] px-4 text-base font-semibold text-white hover:bg-brand-600 disabled:opacity-55" disabled={busy}>
+            <Button type="submit" size="lg" className="mt-1 h-12 rounded-xl bg-brand-700 text-base font-semibold shadow-[0_3px_0_#172c12] hover:bg-brand-600 active:shadow-none motion-safe:active:translate-y-[3px] motion-reduce:transition-none" disabled={busy} aria-busy={busy}>
               {t(busy ? "auth.wait" : "auth.signIn")}
-              <Leaf size={20} strokeWidth={1.6} aria-hidden className="absolute right-5" />
-            </button>
+              {busy ? <LoaderCircle aria-hidden className="size-5 motion-safe:animate-spin" /> : <ArrowRight aria-hidden data-login-icon="signin" className="size-5" />}
+            </Button>
           </form>
           {demo && <DemoLogin />}
-          <p className="text-center">
-            <Link href="/queue" className="inline-flex min-h-11 items-center font-semibold text-leaf hover:underline">
-              {t("auth.seeQueue")}
-            </Link>
-          </p>
-          <InstallButton />
-        </div>
+        </Card>
+        <p className="mt-2 text-center">
+          <Link href="/queue" className="inline-flex min-h-11 items-center font-semibold text-leaf hover:underline">
+            {t("auth.seeQueue")}
+          </Link>
+        </p>
+        <InstallButton />
       </div>
     </main>
   );
@@ -158,17 +168,20 @@ function Field({
   ...input
 }: { suffix?: React.ReactNode; label: string; error?: string } & ComponentProps<"input">) {
   return (
-    <div className="grid gap-1">
-      <label htmlFor={input.name} className="text-[0.9375rem] font-medium">{label}</label>
+    <div className="group grid gap-2">
+      <Label htmlFor={input.name} className="text-[0.9375rem] font-semibold text-brand-800 group-focus-within:text-brand-600">{label}</Label>
       <div className="relative">
-        <span aria-hidden className="pointer-events-none absolute inset-y-0 left-4 flex items-center gap-3 text-muted">
-          {input.name === "phone" ? <><UserRound size={20} /> +91</> : <LockKeyhole size={20} />}
+        <span aria-hidden className="pointer-events-none absolute inset-y-0 left-2 z-10 flex items-center gap-2 text-brand-700">
+          <span className="grid size-8 place-items-center rounded-lg bg-brand-50 group-focus-within:bg-brand-700 group-focus-within:text-white motion-safe:transition-colors">
+            {input.name === "phone" ? <Phone size={17} /> : <LockKeyhole size={17} />}
+          </span>
+          {input.name === "phone" && <span className="border-r border-line-strong pr-2 font-medium text-ink">+91</span>}
         </span>
         <Input
           id={input.name}
           placeholder=" "
           {...input}
-          className={`control h-11! rounded-lg! border-line-strong bg-surface! text-base! text-ink focus-visible:ring-brand-600/30 ${input.name === "phone" ? "pl-[5.25rem]!" : "pr-14! pl-12! not-placeholder-shown:tracking-[0.2em]"}`}
+          className={`h-12 rounded-xl border-line-strong bg-[#fafbf7] text-ink shadow-none focus:border-brand-600 focus:bg-white focus:ring-4 focus:ring-brand-100 focus-visible:ring-4 focus-visible:ring-brand-100 aria-invalid:focus:ring-danger-50 md:text-base ${input.name === "phone" ? "pr-10 pl-24" : "pr-14 pl-12 not-placeholder-shown:tracking-[0.2em]"}`}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? input.name + "-error" : undefined}
         />
