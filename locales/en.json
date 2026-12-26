@@ -222,7 +222,8 @@
     "WRONG_MACHINE": "That machine is not on this job.",
     "RAIN_SERVICE_DOWN": "The weather service is not answering. Try again later, or enter the rain yourself.",
     "ALREADY_BOOKED": "You already have this booking.",
-    "TOO_MANY_REQUESTS": "You have several open requests. The office will call you about them first."
+    "TOO_MANY_REQUESTS": "You have several open requests. The office will call you about them first.",
+    "REQUEST_OF_OTHER_GROUP": "This request did not come from this group."
   },
   "farmers": {
     "count_one": "{{count}} farmer",
@@ -346,7 +347,8 @@
     "declineTitle": "Decline this request",
     "intro": "Log calls, missed calls, WhatsApp voice notes, walk-ins and group requests. The farmer keeps the time they first asked.",
     "fromLink": "From their own link",
-    "askField": "Field not saved yet: please ask"
+    "askField": "Field not saved yet: please ask",
+    "bookGroup": "Book the group"
   },
   "rain": {
     "intro": "Track rainfall since 1 June for each village. Soybean sowing waits until a village reaches 100 mm.",
@@ -408,7 +410,11 @@
     "book": "Book",
     "none": "No groups yet. Make one to book for several families together.",
     "bookAll_one": "Book {{count}} family",
-    "booked_one": "Saved {{count}} booking in the queue."
+    "booked_one": "Saved {{count}} booking in the queue.",
+    "request": "The sarpanch's request",
+    "noRequest": "Not from a saved request",
+    "requestHelp": "Choose it, so the families keep their place from the time it came.",
+    "requestKeeps": "Every family gets its place in the queue from this time."
   },
   "publicQueue": {
     "title": "Public Queue",

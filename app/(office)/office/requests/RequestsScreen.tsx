@@ -502,7 +502,9 @@ export function RequestsScreen({
                         </button>
                       )}
 
-                      {item.farmerId && (
+                      {item.channel === "group" ? (
+                        <Link href={`/office/groups?book=${item.farmerGroupId ?? ""}&request=${item.id}`} className={`${ui.primary} -order-1`}>{t("requests.bookGroup")}</Link>
+                      ) : item.farmerId && (
                         <button
                           type="button"
                           disabled={actionBusy}

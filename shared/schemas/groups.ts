@@ -23,6 +23,8 @@ export const groupBookingRowSchema = z.object({
 });
 
 export const groupBookingSchema = z.object({
+  /** The sarpanch's request this answers. The families keep its place in the queue. */
+  requestId: idSchema.optional(),
   serviceId: idSchema,
   preferredDate: z.iso.date({ error: "Choose the preferred date" }),
   rows: z.array(groupBookingRowSchema).min(1, { error: "Add at least one family" }).max(40, { error: "At most 40 families at once" }),
