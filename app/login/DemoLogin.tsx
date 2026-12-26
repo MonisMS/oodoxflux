@@ -24,18 +24,18 @@ export function DemoLogin() {
     }
   }
   return (
-    <section className="grid gap-4" aria-labelledby="demo-login">
+    <section className="grid gap-2" aria-labelledby="demo-login">
       <h2
         id="demo-login"
         className="flex items-center gap-3 text-sm font-sans font-normal text-muted before:h-px before:flex-1 before:bg-line-strong after:h-px after:flex-1 after:bg-line-strong"
       >
         {t("auth.demo")}
       </h2>
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-2 gap-2">
         {DEMO_ROLES.map((role) => {
           const Icon = ICONS[role];
           return (
-            <button key={role} type="button" className="inline-flex min-h-[3.25rem] items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-1 text-[0.9375rem] font-semibold hover:border-leaf hover:bg-brand-50 disabled:opacity-55" disabled={busy} onClick={() => void open(role)}>
+            <button key={role} type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-1 text-[0.9375rem] font-semibold hover:border-leaf hover:bg-brand-50 disabled:opacity-55" disabled={busy} onClick={() => void open(role)}>
               <Icon size={19} className="shrink-0 text-leaf" aria-hidden />
               {t(`roles.${role}`)}
             </button>
