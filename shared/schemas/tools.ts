@@ -11,6 +11,7 @@ export const TOOL_KINDS = ["battery_sprayer", "water_pump"] as const;
 export const handOutSchema = z
   .object({
     bookingId: idSchema,
+    condition: z.enum(["good", "worn"]).optional(),
     toolId: z.preprocess(parseStrictNumber, z.number({ error: "tools.errors.tool" }).int().positive({ error: "tools.errors.tool" })),
     days: z.preprocess(parseStrictNumber, z.number({ error: "tools.errors.days" }).int({ error: "tools.errors.days" }).min(1, { error: "tools.errors.days" }).max(30, { error: "tools.errors.days" })),
     /** How the deposit was paid. */
@@ -34,6 +35,7 @@ export type TakeBackInput = z.infer<typeof takeBackSchema>;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 type Person = { farmerId: number; farmerName: string; phone: string; villageName: string; villageNameHi: string | null };
 export type ToolOut = Person & {
+  conditionOut: "good" | "worn";
   id: number; code: string; kind: ToolKind; outAt: string; dueOn: string;
   /** What it costs if it comes back today. */
   rentDays: number; lateDays: number; dailyRate: string; rent: string; lateFee: string; deposit: string;

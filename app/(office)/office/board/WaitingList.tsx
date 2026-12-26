@@ -4,11 +4,12 @@ import { useTranslation } from "react-i18next";
 import { ui } from "@/lib/ui";
 import type { QueueRow } from "@/shared/schemas/board";
 import { Day } from "../khata/parts";
+import { QueuePlan } from "./QueuePlan";
 import { ReasonForm, useName } from "./parts";
 import { SlotForm } from "./SlotForm";
 
 /** Farmers waiting for a machine, first asked first, for each service. */
-export function WaitingList({ rows, onBooked }: { rows: QueueRow[]; onBooked: (day: string, farmer: string) => void }) {
+export function WaitingList({ rows, onBooked, onPlanned }: { rows: QueueRow[]; onBooked: (day: string, farmer: string) => void; onPlanned: (day: string) => void }) {
   const { t } = useTranslation();
   const name = useName();
   const [only, setOnly] = useState("");
@@ -19,10 +20,10 @@ export function WaitingList({ rows, onBooked }: { rows: QueueRow[]; onBooked: (d
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
   const title = (row: QueueRow) => (row.toolKind ? t(`board.tool.${row.toolKind}`) : name(row.serviceName, row.serviceNameHi));
-  if (rows.length === 0) return <p className={`${ui.card} p-6`}>{t("board.queue.empty")}</p>;
   return (
     <div className="grid gap-4">
-      <p className="text-sm text-muted">{t("board.queue.help")}</p>
+      <QueuePlan onSaved={onPlanned} />
+      {rows.length === 0 ? <p className={`${ui.card} p-6`}>{t("board.queue.empty")}</p> : <p className="text-sm text-muted">{t("board.queue.help")}</p>}
       <div className="flex flex-wrap gap-2" role="group" aria-label={t("board.queue.filter")}>
         {[["", t("board.queue.all")] as const, ...[...groups].map(([key, list]) => [key, `${title(list[0]!)} (${list.length})`] as const)].map(([key, label]) => (
           <button key={key} type="button" aria-pressed={only === key} onClick={() => setOnly(key)} className={`min-h-11 rounded-xl border px-3 text-sm font-medium ${only === key ? "border-brand-600 bg-brand-100" : "border-line bg-surface"}`}>{label}</button>

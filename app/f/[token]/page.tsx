@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { LanguageToggle } from "@/components/LanguageToggle";
+import { upiAccount } from "@/server/billing/upi";
 import { getDb } from "@/server/db";
 import { readFarmerLink } from "@/server/farmers/link";
 import { getFarmerPortalData } from "@/server/farmers/portal";
@@ -31,7 +32,7 @@ export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">
       </div>
       <h1 className="text-2xl font-bold">{farmer.fullName}</h1>
       <NewTimes token={token} times={times} />
-      <FarmerPortalContent data={portalData} />
+      <FarmerPortalContent data={portalData} token={token} farmerId={farmer.id} upi={upiAccount()} />
     </main>
   );
 }

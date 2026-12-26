@@ -1,15 +1,18 @@
 "use client";
 import { useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { CalendarCheck, Wallet, Phone, ChevronRight } from "lucide-react";
+import { CalendarCheck, Wallet, Phone, ChevronRight, Printer } from "lucide-react";
+import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { CalendarDate } from "@/components/CalendarDate";
+import { PayByUpi } from "@/components/PayByUpi";
 import { When } from "@/components/When";
 import { ui } from "@/lib/ui";
 import { formatAcres, formatMoney } from "@/shared/format";
 import type { FarmerPortalData } from "@/shared/schemas/portal";
+import type { UpiAccount } from "@/shared/upi";
 
-export function FarmerPortalContent({ data }: { data: FarmerPortalData }) {
+export function FarmerPortalContent({ data, token, farmerId, upi }: { data: FarmerPortalData; token: string; farmerId: number; upi: UpiAccount | null }) {
   const [tab, setTab] = useState("jobs");
   const { t, i18n } = useTranslation();
 
@@ -129,6 +132,12 @@ export function FarmerPortalContent({ data }: { data: FarmerPortalData }) {
             </div>
           </div>
 
+          {upi && Number(data.summary.balanceDue) > 0 && (
+            <div className={`${ui.card} p-4`}>
+              <PayByUpi account={upi} farmerId={farmerId} amount={data.summary.balanceDue} tap />
+            </div>
+          )}
+
           {data.invoices.length === 0 ? (
             <p className={`${ui.card} p-4 text-sm text-muted`}>{t("portal.noBills")}</p>
           ) : (
@@ -161,6 +170,9 @@ export function FarmerPortalContent({ data }: { data: FarmerPortalData }) {
                     </ul>
                     <p className="text-xs text-muted">{inv.taxNote}</p>
                   </details>
+                  <Link href={`/f/${token}/bill/${inv.id}`} className={ui.secondary}>
+                    <Printer aria-hidden className="size-4" /> {t("bill.print")}
+                  </Link>
                 </li>
               ))}
             </ul>

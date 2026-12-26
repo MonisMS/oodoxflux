@@ -3,16 +3,22 @@ import { CheckCheck, Clock, CircleAlert, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { When } from "@/components/When";
+import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
+import type { Message } from "./MessageList";
 
 export function Delivery({
-  summary,
+  summary: saved,
 }: {
   summary: { sent: number; queued: number; failed: number; latest: string | null };
 }) {
   const { t } = useTranslation();
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const { data: waiting } = useQuery({ queryKey: ["messages"], queryFn: () => call<Message[]>("/api/messages") });
+  const summary = { ...saved, queued: waiting?.length ?? saved.queued };
   const [pending, start] = useTransition();
   const states = { sent: CheckCheck, queued: Clock, failed: CircleAlert };
   const total = summary.sent + summary.queued + summary.failed;
@@ -20,17 +26,17 @@ export function Delivery({
     <section className="grid gap-5">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h1>{t("design.outbox")}</h1>
-        <button className={ui.secondary} disabled={pending} onClick={() => start(() => router.refresh())}>
+        <button className={ui.secondary} disabled={pending} onClick={() => { void queryClient.invalidateQueries({ queryKey: ["messages"] }); start(() => router.refresh()); }}>
           <RefreshCw size={17} />
           {t(pending ? "auth.wait" : "design.refresh")}
         </button>
       </header>
-      <dl aria-live="polite" className="grid gap-3 sm:grid-cols-3">
+      <dl aria-live="polite" className="grid grid-cols-3 gap-2 sm:gap-3">
         {(["sent", "queued", "failed"] as const).map((key) => {
           const Icon = states[key];
           return (
-            <div key={key} className={ui.card + " grid gap-3 p-5"}>
-              <dt className="flex items-center gap-2">
+            <div key={key} className={ui.card + " grid content-between gap-3 p-3 sm:p-5"}>
+              <dt className="flex flex-wrap items-center gap-x-2 text-sm sm:text-base">
                 <Icon size={20} />
                 {t("design." + key)}
               </dt>
@@ -50,7 +56,6 @@ export function Delivery({
           {t("design.latest")} · <When at={summary.latest} />
         </p>
       )}
-      {!total && <p>{t("design.none")}</p>}
     </section>
   );
 }
