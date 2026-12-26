@@ -106,7 +106,7 @@ export function AskForMachine({ token, options, listens, waiting }: {
       router.refresh();
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
-      setFields(Object.fromEntries(Object.keys(error.fields).map((field) => [field, t(`ask.need.${field}`, error.fields[field]!)])));
+      setFields(Object.fromEntries(Object.keys(error.fields).map((field) => [field, t(`ask.need.${field}`, t(error.fields[field]!))])));
       setProblem(error.status === 0 ? t("errors.noConnection") : t(`api.${error.code}`, error.message));
     } finally {
       setBusy(false);

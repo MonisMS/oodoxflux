@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
-import { Badge, Section, Sheet } from "@/components/kit";
+import { Badge, Section, Sheet, Paged } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { machineType } from "@/lib/machine-text";
 import { ui } from "@/lib/ui";
@@ -24,15 +24,17 @@ export function PartsSection({ board }: { board: MachineBoard }) {
       <Section className="xl:col-start-2" title={t("machines.buyTitle")} note={t("machines.buyHelp")}>
         {buy.length === 0 ? <p className="border-y border-line py-4 text-muted">{t("machines.nothingToBuy")}</p> : (
           <>
-            <ul className="divide-y divide-line border-y border-line">
-              {buy.map((part) => (
-                <li key={part.id} className="flex justify-between gap-3 py-2.5">
-                  <span><span className="font-semibold">{part.toBuy} ×</span> {part.name}<span className="block text-sm text-muted">{part.partNo}</span></span>
-                  <span className="shrink-0">{rupees(part.cost)}</span>
-                </li>
-              ))}
-              <li className="flex justify-between gap-3 py-2.5 font-semibold"><span>{t("machines.total")}</span><span>{rupees(board.buyTotal)}</span></li>
-            </ul>
+            <Paged rows={buy}>{(page) => (
+              <ul className="divide-y divide-line border-y border-line">
+                {page.map((part) => (
+                  <li key={part.id} className="flex justify-between gap-3 py-2.5">
+                    <span><span className="font-semibold">{part.toBuy} ×</span> {part.name}<span className="block text-sm text-muted">{part.partNo}</span></span>
+                    <span className="shrink-0">{rupees(part.cost)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}</Paged>
+            <p className="flex justify-between gap-3 border-b border-line py-2.5 font-semibold"><span>{t("machines.total")}</span><span>{rupees(board.buyTotal)}</span></p>
             <a className={`${ui.secondary} mt-4`} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">{t("machines.sendList")}</a>
           </>
         )}
@@ -42,17 +44,19 @@ export function PartsSection({ board }: { board: MachineBoard }) {
         title={t("machines.parts")}
         actions={<button type="button" className={`${ui.ghost}`} aria-haspopup="dialog" onClick={() => setAdding(true)}><Plus size={16} aria-hidden /> {t("machines.newPart")}</button>}
       >
-        <table className="data">
-          <thead>
-            <tr>
-              <th>{t("machines.partName")}</th>
-              <th className="num">{t("machines.priceShort")}</th>
-              <th className="num">{t("machines.stock")}</th>
-              <th><span className="sr-only">{t("replan.action")}</span></th>
-            </tr>
-          </thead>
-          <tbody>{board.parts.map((part) => <Part key={part.id} part={part} />)}</tbody>
-        </table>
+        <Paged rows={board.parts}>{(page) => (
+          <table className="data">
+            <thead>
+              <tr>
+                <th>{t("machines.partName")}</th>
+                <th className="num">{t("machines.priceShort")}</th>
+                <th className="num">{t("machines.stock")}</th>
+                <th><span className="sr-only">{t("replan.action")}</span></th>
+              </tr>
+            </thead>
+            <tbody>{page.map((part) => <Part key={part.id} part={part} />)}</tbody>
+          </table>
+        )}</Paged>
         <Sheet title={t("machines.newPart")} open={adding} onClose={() => setAdding(false)}>
           <NewPart types={board.types} close={() => setAdding(false)} />
         </Sheet>

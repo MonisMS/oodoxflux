@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Day, Problem, useErrorText } from "@/app/(office)/office/khata/parts";
 import { Field } from "@/components/Field";
-import { Badge, Empty, Section } from "@/components/kit";
+import { Badge, Empty, Section, Paged } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
@@ -41,18 +41,22 @@ export function PaySection() {
         <Problem text={pay.isError ? errorText(pay.error) : undefined} />
         {pay.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
         {pay.data && !pay.isError && (pay.data.rows.length === 0 ? <Empty>{t("rates.noWork")}</Empty> : (
-          <table className="data">
-            <thead><tr><th>{t("portal.operator")}</th><th>{t("rates.hoursWage")}</th><th className="num">{t("bill.amount")}</th><th className="md:w-1/4" /></tr></thead>
-            <tbody>{pay.data.rows.map((row) => <Operator key={`${row.operatorId}-${pay.data.range.from}-${pay.data.range.to}`} row={row} range={pay.data.range} stale={pay.isPlaceholderData} />)}</tbody>
-          </table>
+          <Paged rows={pay.data.rows}>{(page) => (
+            <table className="data">
+              <thead><tr><th>{t("portal.operator")}</th><th>{t("rates.hoursWage")}</th><th className="num">{t("bill.amount")}</th><th className="md:w-1/4" /></tr></thead>
+              <tbody>{page.map((row) => <Operator key={`${row.operatorId}-${pay.data.range.from}-${pay.data.range.to}`} row={row} range={pay.data.range} stale={pay.isPlaceholderData} />)}</tbody>
+            </table>
+          )}</Paged>
         ))}
       </Section>
       {pay.data && !pay.isError && pay.data.payouts.length > 0 && (
         <Section title={t("rates.payouts")}>
-          <table className="data">
-            <thead><tr><th>{t("portal.operator")}</th><th>{t("bill.date")}</th><th className="num">{t("bill.amount")}</th><th className="md:w-1/4" /></tr></thead>
-            <tbody>{pay.data.payouts.map((payout) => <PayoutLine key={payout.id} payout={payout} />)}</tbody>
-          </table>
+          <Paged rows={pay.data.payouts}>{(page) => (
+            <table className="data">
+              <thead><tr><th>{t("portal.operator")}</th><th>{t("bill.date")}</th><th className="num">{t("bill.amount")}</th><th className="md:w-1/4" /></tr></thead>
+              <tbody>{page.map((payout) => <PayoutLine key={payout.id} payout={payout} />)}</tbody>
+            </table>
+          )}</Paged>
         </Section>
       )}
     </div>
@@ -71,7 +75,7 @@ function Operator({ row, range, stale }: { row: PayRow; range: PayRange; stale: 
       <td className="num">
         {row.state === "ready" ? (
           <button type="button" className={rowButton} disabled={busy || stale || row.hours <= 0}
-            onClick={() => void run(() => call("/api/pay", { body: { operatorId: row.operatorId, ...range, amount: row.amount } }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>
+            onClick={() => window.confirm(t("rates.sure", { amount: rupees(row.amount), name: row.name })) && void run(() => call("/api/pay", { body: { operatorId: row.operatorId, ...range, amount: row.amount } }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>
         ) : <span className="text-sm text-muted">{t(`rates.payState.${row.state}`)}</span>}
         <Problem text={problem ?? toError} />
       </td>
@@ -89,7 +93,7 @@ function PayoutLine({ payout }: { payout: Payout }) {
       <td className="num end font-semibold">{rupees(payout.amount)}</td>
       <td className="num">
         {payout.paidAt ? <Badge tone="good">{t("rates.paid")}</Badge> : (
-          <button type="button" className={rowButton} disabled={busy} onClick={() => void run(() => call(`/api/pay/${payout.id}/paid`, { method: "POST" }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>
+          <button type="button" className={rowButton} disabled={busy} onClick={() => window.confirm(t("rates.sure", { amount: rupees(payout.amount), name: payout.name })) && void run(() => call(`/api/pay/${payout.id}/paid`, { method: "POST" }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>
         )}
         <Problem text={problem} />
       </td>

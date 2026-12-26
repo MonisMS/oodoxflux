@@ -61,7 +61,7 @@ export async function readId(params: Promise<Record<string, string | string[] | 
   return id;
 }
 
-const LONGEST_WAIT = 3 * 24 * 3600;
+const LONGEST_WAIT = 14 * 24 * 3600;
 
 /**
  * Seconds since the operator really did this. A phone without signal keeps the work and sends it later, and operators

@@ -157,7 +157,7 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       sql`SELECT id, amount::text AS amount, method,
                  to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "receivedAt"
           FROM payment
-          WHERE farmer_id = ${farmerId}
+          WHERE farmer_id = ${farmerId} AND cancelled_at IS NULL
           ORDER BY received_at DESC, id DESC
           LIMIT 20`,
     ),

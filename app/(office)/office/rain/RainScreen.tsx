@@ -4,7 +4,7 @@ import { CloudDownload, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, Empty, Notice, PageHeader, Section, Sheet, useShort } from "@/components/kit";
+import { Badge, Empty, Notice, PageHeader, Section, Sheet, Paged } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { dateText, fromIndia } from "@/shared/dates";
@@ -31,7 +31,7 @@ export function RainScreen({
   const { t, i18n } = useTranslation();
   const [summaries, setSummaries] = useState(initialVillages);
   // The villages nearest to sowing first.
-  const [rows, more] = useShort(summaries.toSorted((a, b) => b.totalMm / b.targetMm - a.totalMm / a.targetMm), 10);
+  const rows = summaries.toSorted((a, b) => b.totalMm / b.targetMm - a.totalMm / a.targetMm);
   const [recent, setRecent] = useState(initialRecent);
   const [villageId, setVillageId] = useState<number | "">(villageOptions[0]?.id ?? "");
   const [rainedOn, setRainedOn] = useState(today);
@@ -71,7 +71,7 @@ export function RainScreen({
     setBanner("");
     setFields({});
     if (!villageId) {
-      setFields({ villageId: t("farmers.chooseVillage") });
+      setFields({ villageId: "farmers.chooseVillage" });
       return;
     }
     setBusy(true);
@@ -152,7 +152,7 @@ export function RainScreen({
               onChange={setVillageId}
               invalid={Boolean(fields.villageId)}
             />
-            {fields.villageId && <span className="mt-1 block text-danger">{fields.villageId}</span>}
+            {fields.villageId && <span className="mt-1 block text-danger">{t(fields.villageId)}</span>}
           </div>
           <label className="block text-sm font-medium">
             <span className="mb-1.5 block">{t("rain.date")}</span>
@@ -163,7 +163,7 @@ export function RainScreen({
               onChange={(e) => setRainedOn(e.target.value)}
               className={ui.input}
             />
-            {fields.rainedOn && <span className="mt-1 block text-danger">{fields.rainedOn}</span>}
+            {fields.rainedOn && <span className="mt-1 block text-danger">{t(fields.rainedOn)}</span>}
           </label>
           <label className="block text-sm font-medium">
             <span className="mb-1.5 block">{t("rain.mm")}</span>
@@ -176,7 +176,7 @@ export function RainScreen({
               onChange={(e) => setMm(e.target.value)}
               className={ui.input}
             />
-            {fields.mm && <span className="mt-1 block text-danger">{fields.mm}</span>}
+            {fields.mm && <span className="mt-1 block text-danger">{t(fields.mm)}</span>}
           </label>
           <div className="mt-1 flex gap-2 border-t border-line pt-5">
             <button type="submit" disabled={busy} className={ui.primary}>
@@ -204,69 +204,72 @@ export function RainScreen({
 
       <div className="grid items-start gap-10 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <Section title={t("rain.progressTitle")}>
-          <table className="data">
-            <thead>
-              <tr>
-                <th>{t("farmers.village")}</th>
-                <th>{t("design.rain")}</th>
-                <th>{t("rain.last")}</th>
-                <th className="num">{t("home.state")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((v) => {
-                const pct = Math.min(100, Math.round((v.totalMm / v.targetMm) * 100));
-                const ahead = forecast.data?.find((each) => each.villageId === v.villageId)?.days ?? [];
-                return (
-                  <tr key={v.villageId}>
-                    <td>
-                      <span className="block font-medium">{village(v)}</span>
-                      <span className="block text-sm text-muted">{v.districtName}</span>
-                    </td>
-                    <td>
-                      <span className="flex items-center gap-3">
-                        <span className="h-1.5 w-28 overflow-hidden rounded-full bg-line" role="progressbar" aria-label={village(v)} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-                          <span className={`block h-full rounded-full ${v.readyForSowing ? "bg-brand-600" : "bg-[#d3a04c]"}`} style={{ width: `${pct}%` }} />
+          <Paged rows={rows}>{(page) => (
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>{t("farmers.village")}</th>
+                  <th>{t("design.rain")}</th>
+                  <th>{t("rain.last")}</th>
+                  <th className="num">{t("home.state")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {page.map((v) => {
+                  const pct = Math.min(100, Math.round((v.totalMm / v.targetMm) * 100));
+                  const ahead = forecast.data?.find((each) => each.villageId === v.villageId)?.days ?? [];
+                  return (
+                    <tr key={v.villageId}>
+                      <td>
+                        <span className="block font-medium">{village(v)}</span>
+                        <span className="block text-sm text-muted">{v.districtName}</span>
+                      </td>
+                      <td>
+                        <span className="flex items-center gap-3">
+                          <span className="h-1.5 w-28 overflow-hidden rounded-full bg-line" role="progressbar" aria-label={village(v)} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                            <span className={`block h-full rounded-full ${v.readyForSowing ? "bg-brand-600" : "bg-[#d3a04c]"}`} style={{ width: `${pct}%` }} />
+                          </span>
+                          <span className="whitespace-nowrap">{t("rain.ofTarget", { total: v.totalMm, target: v.targetMm })}</span>
                         </span>
-                        <span className="whitespace-nowrap">{t("rain.ofTarget", { total: v.totalMm, target: v.targetMm })}</span>
-                      </span>
-                      {v.estimatedMm > 0 && <span className="mt-1 block text-sm text-muted">{t("rain.auto.part", { mm: v.estimatedMm })}</span>}
-                      {ahead.length > 0 && (
-                        <span className="mt-1 block text-sm text-muted">
-                          {t("rain.auto.ahead")} {ahead.map(({ day, mm: rain }) => `${dateText(fromIndia(day, 12), i18n.language)}: ${rain} mm`).join(" · ")}
-                        </span>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap text-muted" {...(v.lastRainedOn && { "data-label": t("rain.last") })}>
-                      {v.lastRainedOn && <>{v.lastMm ?? 0} mm, <Day day={v.lastRainedOn} /></>}
-                    </td>
-                    <td className="num end"><Badge tone={v.readyForSowing ? "good" : "neutral"}>{v.readyForSowing ? t("rain.ready") : t("rain.waiting")}</Badge></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {more}
+                        {v.estimatedMm > 0 && <span className="mt-1 block text-sm text-muted">{t("rain.auto.part", { mm: v.estimatedMm })}</span>}
+                        {ahead.length > 0 && (
+                          <span className="mt-1 block text-sm text-muted">
+                            {t("rain.auto.ahead")} {ahead.map(({ day, mm: rain }) => `${dateText(fromIndia(day, 12), i18n.language)}: ${rain} mm`).join(" · ")}
+                          </span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap text-muted" {...(v.lastRainedOn && { "data-label": t("rain.last") })}>
+                        {v.lastRainedOn && <>{v.lastMm ?? 0} mm, <Day day={v.lastRainedOn} /></>}
+                      </td>
+                      <td className="num end"><Badge tone={v.readyForSowing ? "good" : "neutral"}>{v.readyForSowing ? t("rain.ready") : t("rain.waiting")}</Badge></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}</Paged>
         </Section>
 
         <Section title={t("rain.recentTitle")} className="max-xl:order-first">
           {recent.length === 0 ? (
             <Empty>{t("rain.noLogs")}</Empty>
           ) : (
-            <ul className="divide-y divide-line border-y border-line">
-              {recent.map((log) => (
-                <li key={`${log.villageId}-${log.rainedOn}`} className="flex items-center gap-3 py-2">
-                  <span className="flex-1">
-                    <span className="block font-medium">{village(log)}</span>
-                    <span className="block text-sm text-muted"><Day day={log.rainedOn} />{log.estimate && <> · {t("rain.auto.estimate")}</>}</span>
-                  </span>
-                  <span className="whitespace-nowrap">{log.mm} mm</span>
-                  <button type="button" className={ui.ghost} onClick={() => open(log)}>
-                    {t("rain.edit")}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <Paged rows={recent}>{(page) => (
+              <ul className="divide-y divide-line border-y border-line">
+                {page.map((log) => (
+                  <li key={`${log.villageId}-${log.rainedOn}`} className="flex items-center gap-3 py-2">
+                    <span className="flex-1">
+                      <span className="block font-medium">{village(log)}</span>
+                      <span className="block text-sm text-muted"><Day day={log.rainedOn} />{log.estimate && <> · {t("rain.auto.estimate")}</>}</span>
+                    </span>
+                    <span className="whitespace-nowrap">{log.mm} mm</span>
+                    <button type="button" className={ui.ghost} onClick={() => open(log)}>
+                      {t("rain.edit")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}</Paged>
           )}
         </Section>
       </div>

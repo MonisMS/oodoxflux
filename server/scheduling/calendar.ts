@@ -80,11 +80,13 @@ export async function loadCalendar(db: Db, from: Date, to: Date): Promise<Calend
   const place = sql`LEFT JOIN booking b ON b.id = s.booking_id
     LEFT JOIN farmer fa ON fa.id = b.farmer_id LEFT JOIN field fi ON fi.id = b.field_id
     LEFT JOIN village v ON v.id = coalesce(fi.village_id, fa.village_id)`;
-  const within = sql`NOT s.is_cancelled AND s.starts_at < ${last}::timestamptz AND s.ends_at > ${first}::timestamptz`;
+  // A job that runs over its time keeps its machine and operator busy until the operator finishes it.
+  const end = sql`CASE WHEN b.status = 'in_progress' THEN greatest(s.ends_at, now() + interval '30 minutes') ELSE s.ends_at END`;
+  const within = sql`NOT s.is_cancelled AND s.starts_at < ${last}::timestamptz AND ${end} > ${first}::timestamptz`;
   const machineBlocks = await rows<Row>(
     db,
     sql`SELECT s.machine_id AS owner, s.starts_at, s.starts_at + make_interval(mins => s.travel_minutes::int) AS work_starts_at,
-               s.ends_at, v.latitude::float8 AS latitude, v.longitude::float8 AS longitude
+               ${end} AS ends_at, v.latitude::float8 AS latitude, v.longitude::float8 AS longitude
         FROM machine_schedule s ${place} WHERE ${within} ORDER BY s.starts_at`,
   );
   const operatorBlocks = await rows<Row>(
@@ -92,7 +94,7 @@ export async function loadCalendar(db: Db, from: Date, to: Date): Promise<Calend
     sql`SELECT s.operator_id AS owner, s.starts_at, coalesce((
                  SELECT min(ms.starts_at + make_interval(mins => ms.travel_minutes::int)) FROM machine_schedule ms
                  WHERE ms.booking_id = s.booking_id AND NOT ms.is_cancelled), s.starts_at) AS work_starts_at,
-               s.ends_at, v.latitude::float8 AS latitude, v.longitude::float8 AS longitude
+               ${end} AS ends_at, v.latitude::float8 AS latitude, v.longitude::float8 AS longitude
         FROM operator_schedule s ${place} WHERE ${within} ORDER BY s.starts_at`,
   );
   const blocksOf = (list: Row[], owner: number): Block[] =>

@@ -1,6 +1,6 @@
 "use client";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowLeft, ChevronLeft, ChevronRight, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -105,37 +105,47 @@ export function Tabs<V extends string>({ label, value, items, onSelect }: {
   );
 }
 
-/** The first rows of a long list, and the button that shows more. Without a step it shows all the rest. */
-export function useShort<T>(rows: T[], first: number, step?: number) {
+/** Which rows are shown, and buttons to the rows before and after. Put data-paged on the box around the list. */
+export function Pager({ page, size, total, busy = false, onPage }: { page: number; size: number; total: number; busy?: boolean; onPage: (page: number) => void }) {
   const { t } = useTranslation();
-  const [limit, setLimit] = useState(first);
-  const rest = rows.length - limit;
-  const next = step === undefined ? rest : Math.min(step, rest);
-  const more = rest > 0 && (
-    <button type="button" className={`${ui.secondary} mt-4`} onClick={() => setLimit(limit + next)}>
-      {step === undefined ? t("design.showAll", { count: rows.length }) : t("design.showMore", { count: next })}
+  if (total <= size) return null;
+  const last = Math.ceil(total / size);
+  // aria-disabled, not disabled: on the last page the button keeps the keyboard's place.
+  const button = (to: number, text: string) => (
+    <button
+      type="button"
+      aria-disabled={busy || to < 1 || to > last}
+      className={`${ui.secondary} aria-disabled:cursor-not-allowed aria-disabled:opacity-55`}
+      onClick={(event) => {
+        if (busy || to < 1 || to > last) return;
+        const list = event.currentTarget.closest("[data-paged]");
+        onPage(to);
+        // The next rows are read from the top.
+        if (list && list.getBoundingClientRect().top < 0) requestAnimationFrame(() => list.scrollIntoView({ block: "start" }));
+      }}
+    >
+      {text}
     </button>
   );
-  return [rows.slice(0, limit), more] as const;
-}
-
-/** One page of a long list, with its Previous and Next. Give the list a new key when its filter changes, so it starts at page 1. */
-export function usePages<T>(rows: T[], size: number) {
-  const { t } = useTranslation();
-  const [asked, setPage] = useState(0);
-  // The list can get shorter while someone is on its last page.
-  const last = Math.max(Math.ceil(rows.length / size) - 1, 0);
-  const page = Math.min(asked, last);
-  const pager = rows.length > size && (
-    <nav aria-label={t("pages.label")} className="mt-3 flex flex-wrap items-center justify-between gap-3">
-      <p className="text-sm text-muted" aria-live="polite">{t("pages.range", { from: page * size + 1, to: Math.min((page + 1) * size, rows.length), total: rows.length })}</p>
-      <div className="flex gap-2">
-        <button type="button" className={ui.secondary} disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft aria-hidden size={16} /> {t("pages.back")}</button>
-        <button type="button" className={ui.secondary} disabled={page === last} onClick={() => setPage(page + 1)}>{t("pages.next")} <ChevronRight aria-hidden size={16} /></button>
-      </div>
+  return (
+    <nav aria-label={t("design.pages")} className="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <span role="status" className="text-sm text-muted">{t("design.rows", { from: (page - 1) * size + 1, to: Math.min(page * size, total), total })}</span>
+      <span className="flex gap-2">{button(page - 1, t("design.prevPage"))}{button(page + 1, t("design.nextPage"))}</span>
     </nav>
   );
-  return [rows.slice(page * size, (page + 1) * size), pager] as const;
+}
+
+/** A long list, a few rows at a time: 10 short rows, or 6 tall ones. Give it a key that changes with the filter, to start again at the first page. */
+export function Paged<T>({ rows, size = 10, children }: { rows: readonly T[]; size?: number; children: (page: T[]) => ReactNode }) {
+  const [wanted, setPage] = useState(1);
+  // Rows can leave the list while someone is on its last page.
+  const page = Math.min(wanted, Math.max(1, Math.ceil(rows.length / size)));
+  return (
+    <div data-paged className="min-w-0 scroll-mt-20">
+      {children(rows.slice((page - 1) * size, page * size))}
+      <Pager page={page} size={size} total={rows.length} onPage={setPage} />
+    </div>
+  );
 }
 
 /** One choice from a few, such as cash, UPI or bank. */

@@ -6,6 +6,7 @@ import {
   CalendarPlus,
   ClipboardList,
   Users,
+  UserCog,
   UserRound,
   Tractor,
   CloudRain,
@@ -36,7 +37,7 @@ import { Logo } from "./Logo";
 const groups = {
   overview: ["office", "business", "flow"],
   plan: ["newBooking", "requests", "board", "replan", "review", "rain"],
-  people: ["farmers", "groups", "khata", "messages"],
+  people: ["farmers", "groups", "khata", "messages", "people"],
   fleet: ["tools", "machines", "rates"],
 };
 const icons: Record<string, LucideIcon> = {
@@ -51,6 +52,7 @@ const icons: Record<string, LucideIcon> = {
   "menu.rain": CloudRain,
   "menu.farmers": UserRound,
   "menu.groups": Users,
+  "menu.people": UserCog,
   "menu.khata": Wallet,
   "menu.messages": MessagesSquare,
   "menu.tools": Wrench,
@@ -63,19 +65,26 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
   const { t } = useTranslation();
   const path = usePathname();
   const [leaving, setLeaving] = useState(false);
+  // For every login: job photos are kept on office computers too.
+  const forget = async () => {
+    await forgetJobs();
+    await forgetFarmerPages();
+  };
   async function signOut() {
     const count = waitingCount();
     if (count > 0 && !window.confirm(t("offline.leave", { count }))) return;
     setLeaving(true);
     try {
       await call("/api/auth/logout", { method: "POST" });
-      if (role === "operator") await forgetJobs();
-      await forgetFarmerPages();
+      await forget();
       // A full page load, so nothing from this login stays in memory for the next person.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign("/login");
     } catch {
+      // Without signal the login cannot be closed, but farmers' details must not stay on a shared phone.
+      await forget();
       setLeaving(false);
+      window.alert(t("auth.stillIn"));
     }
   }
   const [open, setOpen] = useState(false);

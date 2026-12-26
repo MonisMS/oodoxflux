@@ -152,6 +152,8 @@ async function demoPhotos(client, after = 0) {
 
 const command = { migrate, seed, reset, demo, add }[process.argv[2]];
 if (!command) throw new Error("Use: migrate, seed, reset, demo or add");
+// The link in .env.local may be the live one. Its name must be typed, so that is never changed by accident.
+if (!isLocal && !process.argv.includes(`--host=${host}`)) throw new Error(`This would change ${host}, which is not on this computer. To do it on purpose, add --host=${host}`);
 const client = new pg.Client({ connectionString: url });
 await client.connect();
 try {

@@ -30,8 +30,10 @@
     "choose": "Choose village",
     "retry": "Try again",
     "error": "We couldn’t load this page.",
-    "showMore": "Show {{count}} more",
-    "showAll": "Show all {{count}}",
+    "pages": "Pages",
+    "rows": "{{from}}–{{to}} of {{total}}",
+    "prevPage": "Previous",
+    "nextPage": "Next",
     "skip": "Skip to the page"
   },
   "messages": {
@@ -68,6 +70,7 @@
     "farmer": "Farmer"
   },
   "menu": {
+    "people": "Logins",
     "office": "Office home",
     "requests": "Requests",
     "board": "Board and queue",
@@ -87,6 +90,7 @@
     "newBooking": "New booking"
   },
   "auth": {
+    "stillIn": "No internet, so you are still signed in. Farmers’ details were removed from this device. Sign out again when the internet is back.",
     "demo": "Try the demo in one tap",
     "title": "Sign in to Dharti",
     "subtitle": "For staff and operators",
@@ -116,6 +120,10 @@
     "noConnection": "No connection. Check your internet and try again."
   },
   "api": {
+    "DEMO_LOGINS": "Logins cannot be changed while the one-tap demo logins are on.",
+    "OWN_LOGIN": "You cannot close your own login.",
+    "HAS_JOBS": "This operator still has jobs. Move them to someone else first.",
+    "PHONE_USED": "This number already has a login.",
     "NOT_KEPT": "This phone could not save it. Free some space, or write it down and call the office.",
     "BAD_LOGIN": "The phone number or PIN is not right.",
     "TOO_MANY_TRIES": "Too many tries. Wait 15 minutes, or call the office.",
@@ -279,9 +287,6 @@
     "bookingsTitle": "Recent bookings",
     "noBookings": "No bookings yet.",
     "toolsOut": "Tools currently out",
-    "prevPage": "Previous",
-    "nextPage": "Next",
-    "pageOf": "Page {{page}} of {{totalPages}}",
     "fields": "Fields"
   },
   "requests": {
@@ -642,6 +647,7 @@
     "repaired": "Repaired"
   },
   "jobs": {
+    "next": "Jobs in the next 7 days",
     "title": "My jobs today",
     "none": "No jobs for today.",
     "open": "Open",
@@ -660,12 +666,16 @@
       "disputed": "With the office"
     },
     "start": {
+      "wrong": "Start reading {{meter}} is wrong",
+      "fix": "Correct the start reading",
+      "fixSave": "Save the reading",
       "title": "Start the job",
       "meter": "Start meter reading",
       "last": "Last reading: {{meter}}",
       "button": "Start job"
     },
     "photo": {
+      "gallery": "Choose from gallery",
       "title": "Photo of the finished field",
       "help": "At least one photo is needed to finish.",
       "add": "Take photo",
@@ -782,6 +792,10 @@
       "make": "Make the bill: {{amount}}"
     },
     "pay": {
+      "wrong": "This payment is wrong",
+      "wrongHelp": "The payment is cancelled and kept in the list. The farmer owes that money again, so record the right payment next.",
+      "wrongSave": "Cancel this payment",
+      "more": "{{amount}} is {{extra}} more than the farmer owes. Save it, with the extra as an advance?",
       "title": "Record a payment",
       "help": "Part payments are fine. The money settles the oldest bill first.",
       "how": "How the farmer paid",
@@ -1014,7 +1028,7 @@
       "give": "Give a time",
       "save": "Book this time",
       "up": "Move up",
-      "upHelp": "{{name}} goes ahead of everyone in this line. The reason is shown to all staff.",
+      "upHelp": "{{name}} goes ahead of everyone in this line. Everyone can read the reason on the public queue, so keep private things out of it.",
       "upSave": "Move to the front",
       "saved": "{{name}} is booked. The message is ready to send.",
       "see": "See on the board",
@@ -1037,6 +1051,7 @@
     }
   },
   "plan": {
+    "long": "This work needs about {{need}} hours. Only {{hours}} are booked here, so book the rest for another day.",
     "title": "Give everyone a time",
     "help": "The app plans the whole list in one go. The farmer who asked first picks first. You see everything before it is saved.",
     "start": "Plan the whole list",
@@ -1393,6 +1408,7 @@
     "noMoney": "Show {{count}} machines with no money of their own"
   },
   "rates": {
+    "sure": "Mark {{amount}} to {{name}} as paid?",
     "title": "Rates and pay",
     "intro": "Prices, operator pay, EMIs, subsidies and the size of a bigha.",
     "prices": "Prices",
@@ -1655,6 +1671,100 @@
     "due": "Still to pay (Rs)",
     "overdue": "Late since"
   },
+  "notFound": {
+    "page": "This page is not here",
+    "pageHelp": "The address may be wrong, or it was removed.",
+    "link": "This link no longer works",
+    "linkHelp": "The office may have sent you a newer one. Open the latest message, or call the office.",
+    "call": "Call the office",
+    "home": "Go to the start"
+  },
+  "people": {
+    "intro": "Who can sign in. Close a login on the day a person leaves.",
+    "add": "Add a person",
+    "name": "Full name",
+    "role": "Work",
+    "wage": "Pay for an hour (₹)",
+    "pin": "New PIN (6 to 12 digits)",
+    "save": "Save this person",
+    "newPin": "Change PIN",
+    "savePin": "Save the PIN",
+    "pinSaved": "The PIN is changed. Tell them the new one.",
+    "me": "you",
+    "perHour": "{{wage}} an hour",
+    "closed": "Closed",
+    "close": "Close login",
+    "open": "Open again",
+    "closeSure": "Close the login of {{name}}? They are signed out at once. Their old work stays.",
+    "roles": {
+      "owner": "Owner",
+      "staff": "Office staff",
+      "operator": "Operator"
+    },
+    "errors": {
+      "name": "Enter the full name",
+      "role": "Choose the work",
+      "pin": "Enter 6 to 12 digits",
+      "wage": "Enter the pay for an hour"
+    }
+  },
+  "fieldErrors": {
+    "machines": "Choose a number we have, up to 3",
+    "phone": "Enter a 10-digit mobile number starting with 6 to 9",
+    "farmerName": "Enter the farmer's name",
+    "nameLong": "Keep the name under 100 characters",
+    "noChange": "Change at least one detail",
+    "fieldName": "Give the field a name, e.g. Near the canal",
+    "fieldNameLong": "Keep the field name under 60 characters",
+    "area": "Enter the field size",
+    "areaNumber": "Enter the size as a number, such as 2.5",
+    "areaZero": "The size must be more than 0",
+    "tooLarge": "That is too large",
+    "unit": "Choose acre or bigha",
+    "channel": "Choose how the farmer reached us",
+    "noteLong": "This note is too long",
+    "dateTime": "Enter a date and time",
+    "nameAndVillage": "Give both the name and the village",
+    "reason": "Give a short reason",
+    "date": "Choose the date",
+    "rain": "Enter the rain in mm, up to 1000",
+    "groupName": "Enter the group name",
+    "crop": "Choose the crop",
+    "tool": "Choose the tool",
+    "field": "Choose one of this farmer's fields",
+    "quantity": "Enter how much work it is",
+    "moreThanZero": "Enter more than zero",
+    "oneFamily": "Add at least one family",
+    "families40": "At most 40 families at once",
+    "choose": "Choose from the list",
+    "hours": "Enter the hours, from half an hour to 12",
+    "priority": "Choose 1 to 9",
+    "priorityHigher": "Choose a higher number",
+    "leaveEnd": "The leave must end after it starts",
+    "time": "Enter the time",
+    "meter": "Enter the meter reading",
+    "acres": "Enter the acres done",
+    "wrong": "Say what went wrong",
+    "twice": "This is listed twice",
+    "otherGroup": "This farmer is in another group",
+    "future": "This cannot be in the future",
+    "week": "Choose a time in the last 7 days",
+    "today": "Choose today or a later day",
+    "laterTime": "Choose a later time",
+    "workHours": "Choose a time between 6 am and 8 pm",
+    "noPrice": "There is no price for this date",
+    "season": "Choose a nearer date",
+    "exists": "This name is already used",
+    "phoneUsed": "This number is already used",
+    "days30": "Enter 1 to 30 days"
+  },
+  "record": {
+    "start": "Record voice",
+    "stop": "Stop",
+    "blocked": "The microphone is blocked. Allow it in the browser settings, then try again.",
+    "none": "No microphone was found on this device.",
+    "empty": "Nothing was recorded. Try again."
+  },
   "flow": {
     "title": "Flow",
     "note": "See where requests, money and machine time go, and what is behind each part.",
@@ -1883,11 +1993,5 @@
     "seed_drill": "Seed drill",
     "combine_harvester": "Combine harvester",
     "straw_reaper": "Straw reaper"
-  },
-  "pages": {
-    "label": "Pages",
-    "range": "{{from}}–{{to}} of {{total}}",
-    "back": "Previous",
-    "next": "Next"
   }
 }

@@ -124,7 +124,8 @@ async function load<T>(key: string, path: string, late?: (fresh: Loaded<T>) => v
     return { value: copy.value, savedAt: copy.at };
   }
 }
-type List = { jobs: JobSummary[] };
+/** `next`: the days after. Copies saved by an older version do not have it. */
+type List = { jobs: JobSummary[]; next?: JobSummary[] };
 const show = (key: unknown[]) => (fresh: Loaded<unknown>) => void queries?.setQueryData(key, fresh.value);
 export const loadJob = async (id: number) => (await load<Job>(`job:${id}`, `/api/jobs/${id}`, show(["job", id]))).value;
 export const loadCash = async (id: number) => (await load<FieldCash[]>(`cash:${id}`, `/api/jobs/${id}/cash`, show(["job-cash", id]))).value;
@@ -143,7 +144,7 @@ export async function loadJobs(day: string): Promise<Loaded<List>> {
     const last = await kept.get<Copy<List>>("list").catch(() => undefined);
     if (!last || !(error instanceof ApiError) || (error.status !== 0 && error.status !== 401)) throw error;
     const open = last.value.jobs.filter((job) => !["agreed", "disputed"].includes(stageOf(job)));
-    return { value: { jobs: open }, savedAt: last.at };
+    return { value: { jobs: open, next: last.value.next?.filter((job) => Date.parse(job.startsAt) > Date.now() && !open.some((one) => one.id === job.id)) }, savedAt: last.at };
   }
 }
 
@@ -229,7 +230,7 @@ export async function perform({ job, action, body, photo }: Work): Promise<Answe
   if (state.user === null) throw new ApiError(401, "SIGN_IN", "Sign in first.");
   const entry = { user: state.user, jobId: job.id, farmerName: job.farmerName, action, body, photo, doneAt: Date.now() };
   // Anything already waiting goes first, or the server would see a finish before its start.
-  if (state.entries.length === 0 && navigator.onLine) {
+  if (of(job.id).length === 0 && !nextToSend(new Set()) && navigator.onLine) {
     try {
       const answer = await deliver(entry, false);
       await remember(entry, answer);
@@ -256,8 +257,19 @@ export async function perform({ job, action, body, photo }: Work): Promise<Answe
 }
 async function otherJobRunning(id: number) {
   const list = await kept.get<Copy<List>>("list").catch(() => undefined);
-  return Boolean(list?.value.jobs.some((job) => job.id !== id && stageOf(job) === "started"));
+  for (const job of list?.value.jobs ?? []) {
+    if (job.id === id) continue;
+    // A job finished with signal is newer in its own copy than in the list.
+    const copy = await kept.get<Copy<Job>>(`job:${job.id}`).catch(() => undefined);
+    if (stageOf(copy && copy.at >= list!.at ? copy.value : job) === "started") return true;
+  }
+  return false;
 }
+/** The first entry to send. A refused one holds back its own job, not the work done for other farmers. */
+const nextToSend = (skip: Set<number>) =>
+  state.entries.find((entry) => !skip.has(entry.jobId) && !of(entry.jobId).some((other) => other.refused));
+/** These only mean that the job before it is not put right yet. */
+const AFTER_OTHER_JOB = ["FINISH_OTHER_JOB", "MACHINE_ON_OTHER_JOB"];
 
 let running = false;
 let again = false;
@@ -273,15 +285,19 @@ export async function flush(): Promise<void> {
   try {
     const work = async () => {
       await reload();
-      for (let entry = state.entries[0]; entry && !entry.refused; entry = state.entries[0]) {
+      /** Jobs left for the next try. */
+      const skip = new Set<number>();
+      for (let entry = nextToSend(skip); entry; entry = nextToSend(skip)) {
         set({ sending: true });
         try {
           await remember(entry, await deliver(entry, true));
         } catch (error) {
           if (!(error instanceof ApiError)) throw error;
-          if (canWait(error) || error.status >= 500 || error.status === 429 || error.code === "TRY_AGAIN") return;
-          await change({ ...entry, refused: { code: error.code, message: error.message, fields: error.fields } });
-          return;
+          if (canWait(error) || error.status === 429) return;
+          const held = skip.size > 0 || state.entries.some((other) => other.refused);
+          if (error.status >= 500 || error.code === "TRY_AGAIN" || (held && AFTER_OTHER_JOB.includes(error.code))) skip.add(entry.jobId);
+          else await change({ ...entry, refused: { code: error.code, message: error.message, fields: error.fields } });
+          continue;
         }
         await drop([entry]);
         sent += 1;

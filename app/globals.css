@@ -179,7 +179,7 @@ dialog::backdrop {
 .hero::after {
   right: calc(-1 * var(--side, 0rem));
   width: calc(min(46rem, 62%) + var(--side, 0rem));
-  background: url("/field-band.webp") 50% 42% / cover;
+  background: url("./field-band.webp") 50% 42% / cover;
   mask-image: linear-gradient(to right, transparent, #0006 30%, #000c 60%, #000);
 }
 .hero h1 {

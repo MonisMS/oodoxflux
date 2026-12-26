@@ -69,12 +69,12 @@ export async function listFarmersForGroups(db: Db): Promise<GroupFarmerOption[]>
 export async function createGroup(tx: Tx, input: GroupCreateInput, actor: Actor): Promise<{ id: number }> {
   const [village] = await rows<{ id: number }>(tx, sql`SELECT id FROM village WHERE id = ${input.villageId}`);
   if (!village) {
-    throw new AppError(400, "BAD_VILLAGE", "Choose a village from the list.", { villageId: "Choose a village from the list" });
+    throw new AppError(400, "BAD_VILLAGE", "Choose a village from the list.", { villageId: "fieldErrors.choose" });
   }
   if (input.leaderFarmerId) {
     const [leader] = await rows<{ id: number }>(tx, sql`SELECT id FROM farmer WHERE id = ${input.leaderFarmerId}`);
     if (!leader) {
-      throw new AppError(400, "NOT_FOUND", "Choose a saved farmer as contact person.", { leaderFarmerId: "Choose a saved farmer" });
+      throw new AppError(400, "NOT_FOUND", "Choose a saved farmer as contact person.", { leaderFarmerId: "fieldErrors.choose" });
     }
   }
   const [dup] = await rows<{ id: number }>(
@@ -82,7 +82,7 @@ export async function createGroup(tx: Tx, input: GroupCreateInput, actor: Actor)
     sql`SELECT id FROM farmer_group WHERE village_id = ${input.villageId} AND lower(name) = lower(${input.name})`,
   );
   if (dup) {
-    throw new AppError(409, "GROUP_EXISTS", "A group with this name already exists in that village.", { name: "Already exists" });
+    throw new AppError(409, "GROUP_EXISTS", "A group with this name already exists in that village.", { name: "fieldErrors.exists" });
   }
 
   let created: { id: number } | undefined;
@@ -96,7 +96,7 @@ export async function createGroup(tx: Tx, input: GroupCreateInput, actor: Actor)
   } catch (error) {
     if (isUniqueViolation(error, "farmer_group_village_id_name_key")) {
       throw new AppError(409, "GROUP_EXISTS", "A group with this name already exists in that village.", {
-        name: "Already exists",
+        name: "fieldErrors.exists",
       });
     }
     throw error;
@@ -145,7 +145,7 @@ export async function bookGroup(
     const key = `${r.farmerId}:${r.fieldId ?? ""}:${r.toolKind ?? ""}`;
     if (seen.has(key)) {
       throw new AppError(400, "DUPLICATE_ROW", `Row ${i + 1} repeats a family and field already listed above.`, {
-        [`rows.${i}.farmerId`]: "Duplicate row",
+        [`rows.${i}.farmerId`]: "fieldErrors.twice",
       });
     }
     seen.add(key);
@@ -167,18 +167,26 @@ export async function bookGroup(
     }
   }
 
+  // The sarpanch's call keeps its place in the queue for every family, as one farmer's call does.
+  const asked = await rows<{ at: string }>(
+    tx,
+    sql`UPDATE booking_request SET status = 'booked', handled_by = ${actor.id}, handled_at = now()
+        WHERE farmer_group_id = ${groupId} AND channel = 'group' AND status IN ('new', 'called_back')
+          AND (rental_service_id IS NULL OR rental_service_id = ${input.serviceId}) RETURNING received_at AS at`,
+  );
+  const firstAsked = [...asked.map((row) => row.at), ...(request ? [request.receivedAt] : [])].map((at) => new Date(at).toISOString()).sort()[0];
   const bookings: GroupBookingResult["bookings"] = [];
   for (let i = 0; i < input.rows.length; i++) {
     const row = input.rows[i]!;
     if (!farmerGroupById.has(row.farmerId)) {
       throw new AppError(400, "NOT_FOUND", `Row ${i + 1}: Choose a saved farmer.`, {
-        [`rows.${i}.farmerId`]: "Farmer not found",
+        [`rows.${i}.farmerId`]: "fieldErrors.choose",
       });
     }
     const farmerGroupId = farmerGroupById.get(row.farmerId)!;
     if (farmerGroupId !== null && farmerGroupId !== groupId) {
       throw new AppError(409, "OTHER_GROUP", `Row ${i + 1}: This farmer already belongs to another group.`, {
-        [`rows.${i}.farmerId`]: "Belongs to another group",
+        [`rows.${i}.farmerId`]: "fieldErrors.otherGroup",
       });
     }
     if (farmerGroupId === null) {
@@ -199,7 +207,7 @@ export async function bookGroup(
           estimatedQuantity: row.estimatedQuantity,
         },
         actor,
-        request,
+        firstAsked ? { requestId: request?.requestId ?? null, receivedAt: firstAsked } : undefined,
       );
       bookings.push({
         rowIndex: i,
@@ -215,7 +223,7 @@ export async function bookGroup(
           prefixedFields[`rows.${i}.${key}`] = msg;
         }
         if (Object.keys(prefixedFields).length === 0) {
-          prefixedFields[`rows.${i}.farmerId`] = error.message;
+          prefixedFields[`rows.${i}.farmerId`] = `api.${error.code}`;
         }
         throw new AppError(error.status, error.code, `Row ${i + 1}: ${error.message}`, prefixedFields);
       }

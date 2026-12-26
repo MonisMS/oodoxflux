@@ -26,7 +26,9 @@
     "test:business": "node --env-file=.env.local scripts/test-business.mjs",
     "test:rates": "node --env-file=.env.local scripts/test-rates.mjs",
     "test:reminders": "node --env-file=.env.local scripts/test-reminders.mjs",
-    "test:spec": "node --env-file=.env.local scripts/test-spec.mjs"
+    "test:spec": "node --env-file=.env.local scripts/test-spec.mjs",
+    "test:corrections": "node --env-file=.env.local scripts/test-corrections.mjs",
+    "test:offline": "node --experimental-transform-types --no-warnings scripts/test-offline.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^6.0.0",

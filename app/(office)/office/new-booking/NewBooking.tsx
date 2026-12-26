@@ -228,7 +228,7 @@ function Form({ request, phone: startPhone, farmer: startFarmer, services, villa
       setError(problemText(problem));
       for (const [name, text] of Object.entries(problem.fields)) {
         const field = name.split(".").pop()!;
-        if (field in values) form.setError(field as keyof Values, { message: text });
+        if (field in values) form.setError(field as keyof Values, { message: t(text) });
       }
       // Someone took that time a moment ago: show what is free now.
       if (problem.status === 409) {

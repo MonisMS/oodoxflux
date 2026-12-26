@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
-import { Notice, Section } from "@/components/kit";
+import { Notice, Section, Paged } from "@/components/kit";
 import { ui } from "@/lib/ui";
 import { indiaDay } from "@/shared/dates";
 import type { PlanRow, QueuePlan as Plan } from "@/shared/schemas/plan";
@@ -84,35 +84,39 @@ export function QueuePlan({ onSaved, children }: { onSaved: (day: string) => voi
     <div className={`grid gap-8 ${busy === "plan" ? "opacity-60" : ""}`} aria-busy={busy !== null}>
       <Section title={t("plan.preview")} note={<>{t("plan.count", { booked: booked.length, waiting: without.length })} {t("plan.previewHelp")}</>}>
         {booked.length > 0 && (
-          <table className="data">
-            <thead>
-              <tr>
-                <th>{t("home.farmer")}</th>
-                <th>{t("board.work")}</th>
-                <th>{t("board.starts")}</th>
-                <th>{t("board.with")}</th>
-                <th><span className="sr-only">{t("replan.action")}</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {booked.map((row) => <Planned key={row.bookingId} row={row} busy={busy !== null} onSkip={() => void preview([...skip, row.bookingId])} />)}
-            </tbody>
-          </table>
+          <Paged rows={booked}>{(page) => (
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>{t("home.farmer")}</th>
+                  <th>{t("board.work")}</th>
+                  <th>{t("board.starts")}</th>
+                  <th>{t("board.with")}</th>
+                  <th><span className="sr-only">{t("replan.action")}</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {page.map((row) => <Planned key={row.bookingId} row={row} busy={busy !== null} onSkip={() => void preview([...skip, row.bookingId])} />)}
+              </tbody>
+            </table>
+          )}</Paged>
         )}
       </Section>
       {without.length > 0 && (
         <Section title={t("plan.keep")}>
-          <ul className="divide-y divide-line border-y border-line">
-            {without.map((row) => (
-              <li key={row.bookingId} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3">
-                <Who row={row} />
-                <span className="flex flex-wrap items-center gap-2 text-sm text-gold-700">
-                  {t(`plan.why.${row.why}`, { mm: row.rainMm, needed: plan.rainNeeded, days: plan.daysAhead })}
-                  {row.why === "SKIPPED" && <button type="button" className={ui.ghost} disabled={busy !== null} onClick={() => void preview(skip.filter((id) => id !== row.bookingId))}>{t("plan.putBack")}</button>}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <Paged rows={without}>{(page) => (
+            <ul className="divide-y divide-line border-y border-line">
+              {page.map((row) => (
+                <li key={row.bookingId} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3">
+                  <Who row={row} />
+                  <span className="flex flex-wrap items-center gap-2 text-sm text-gold-700">
+                    {t(`plan.why.${row.why}`, { mm: row.rainMm, needed: plan.rainNeeded, days: plan.daysAhead })}
+                    {row.why === "SKIPPED" && <button type="button" className={ui.ghost} disabled={busy !== null} onClick={() => void preview(skip.filter((id) => id !== row.bookingId))}>{t("plan.putBack")}</button>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}</Paged>
         </Section>
       )}
       {/* Stays in sight under a long plan; on phones above the bottom menu. */}
@@ -156,6 +160,7 @@ function Planned({ row, busy, onSkip }: { row: PlanRow; busy: boolean; onSkip: (
       <td>
         <span className="block font-medium text-ink"><When at={job.startsAt} /> · {t("board.slot.hoursValue", { n: row.hours })}</span>
         <span className="block text-sm text-muted">{t("plan.first", { n: job.travelMinutes })}{late > 0 && <span className="text-gold-700"> {t("plan.late", { count: late })}</span>}</span>
+        {row.fullHours && <span className="block text-sm font-medium text-gold-700">{t("plan.long", { need: row.fullHours, hours: row.hours })}</span>}
       </td>
       <td>
         <span className="block whitespace-nowrap text-ink">{job.machines.join(" + ")}</span>

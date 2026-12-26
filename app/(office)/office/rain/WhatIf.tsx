@@ -3,7 +3,7 @@ import { CloudRain } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
-import { Badge, Empty, Notice, Section, Stats, useShort } from "@/components/kit";
+import { Badge, Empty, Notice, Section, Stats, Paged } from "@/components/kit";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -78,7 +78,6 @@ function Result({ result }: { result: WhatIfResult }) {
   const { rows, choices, best, short, have } = result;
   const served = rows.filter((row) => row.job);
   const missed = rows.filter((row) => !row.job);
-  const [shown, more] = useShort(missed, 10);
   if (rows.length === 0) return <Empty icon={CloudRain}>{t("rain.whatIf.nobody")}</Empty>;
   const who = (row: WhatIfResult["rows"][number]) => (
     <span className="block">
@@ -117,31 +116,34 @@ function Result({ result }: { result: WhatIfResult }) {
       )}
       {missed.length > 0 && (
         <Section title={t("rain.whatIf.missList")} note={t("rain.whatIf.missHelp")}>
-          <ul className="divide-y divide-line border-y border-line">
-            {shown.map((row) => (
-              <li key={row.bookingId} className="flex items-center justify-between gap-4 py-2.5">
-                {who(row)}
-                <a className="inline-flex shrink-0 items-center font-medium whitespace-nowrap text-brand-700 hover:underline pointer-coarse:min-h-11" href={`tel:${row.farmerPhone}`}>{row.farmerPhone}</a>
-              </li>
-            ))}
-          </ul>
-          {more}
+          <Paged rows={missed}>{(page) => (
+            <ul className="divide-y divide-line border-y border-line">
+              {page.map((row) => (
+                <li key={row.bookingId} className="flex items-center justify-between gap-4 py-2.5">
+                  {who(row)}
+                  <a className="inline-flex shrink-0 items-center font-medium whitespace-nowrap text-brand-700 hover:underline pointer-coarse:min-h-11" href={`tel:${row.farmerPhone}`}>{row.farmerPhone}</a>
+                </li>
+              ))}
+            </ul>
+          )}</Paged>
         </Section>
       )}
       {served.length > 0 && (
         <details>
           <summary className="cursor-pointer py-2 font-medium text-brand-700">{t("rain.whatIf.getList", { count: served.length })}</summary>
-          <ul className="divide-y divide-line border-y border-line">
-            {served.map((row) => (
-              <li key={row.bookingId} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-2.5">
-                {who(row)}
-                <span className="text-sm">
-                  <span className="block font-medium"><When at={row.job!.startsAt} /> · {t("board.slot.hoursValue", { n: row.hours })}</span>
-                  <span className="block text-muted">{row.job!.machines.join(" + ")}, {row.job!.operator}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
+          <Paged rows={served}>{(page) => (
+            <ul className="divide-y divide-line border-y border-line">
+              {page.map((row) => (
+                <li key={row.bookingId} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-2.5">
+                  {who(row)}
+                  <span className="text-sm">
+                    <span className="block font-medium"><When at={row.job!.startsAt} /> · {t("board.slot.hoursValue", { n: row.hours })}</span>
+                    <span className="block text-muted">{row.job!.machines.join(" + ")}, {row.job!.operator}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}</Paged>
         </details>
       )}
     </div>

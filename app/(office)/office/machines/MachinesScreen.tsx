@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
-import { Badge, Notice, PageHeader, Section, Sheet } from "@/components/kit";
+import { Badge, Notice, PageHeader, Section, Sheet, Paged } from "@/components/kit";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
 import { machineType } from "@/lib/machine-text";
@@ -43,22 +43,24 @@ export function MachinesScreen() {
         <>
           {broken.length > 0 && (
             <Section title={<>{t("machines.broken")} <span className="font-normal text-muted">{broken.length}</span></>}>
-              <div className="grid gap-2">{broken.map((machine) => <Broken key={machine.id} machine={machine} parts={data.parts} />)}</div>
+              <Paged rows={broken} size={6}>{(page) => <div className="grid gap-2">{page.map((machine) => <Broken key={machine.id} machine={machine} parts={data.parts} />)}</div>}</Paged>
             </Section>
           )}
           <Section title={t("machines.service")} note={t("machines.serviceHelp")}>
-            <table className="data">
-              <thead>
-                <tr>
-                  <th>{t("machines.machine")}</th>
-                  <th className="w-1/4">{t("machines.untilService")}</th>
-                  <th className="num">{t("machines.meterNow")}</th>
-                  <th className="num">{t("machines.lastService")}</th>
-                  <th><span className="sr-only">{t("replan.action")}</span></th>
-                </tr>
-              </thead>
-              <tbody>{engines.map((machine) => <Engine key={machine.id} machine={machine} parts={data.parts} />)}</tbody>
-            </table>
+            <Paged rows={engines}>{(page) => (
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>{t("machines.machine")}</th>
+                    <th className="w-1/4">{t("machines.untilService")}</th>
+                    <th className="num">{t("machines.meterNow")}</th>
+                    <th className="num">{t("machines.lastService")}</th>
+                    <th><span className="sr-only">{t("replan.action")}</span></th>
+                  </tr>
+                </thead>
+                <tbody>{page.map((machine) => <Engine key={machine.id} machine={machine} parts={data.parts} />)}</tbody>
+              </table>
+            )}</Paged>
             <p className="mt-3 text-sm text-muted">{t("machines.noEngine")} {others.map((machine) => machine.code).join(", ")}</p>
           </Section>
           <PartsSection board={data} />

@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { CalendarDate } from "@/components/CalendarDate";
-import { Badge, Empty, Face, Section, usePages, type Tone } from "@/components/kit";
+import { Badge, Empty, Face, Section, Paged, type Tone } from "@/components/kit";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { call } from "@/lib/api-client";
 import { timeText } from "@/shared/dates";
@@ -94,11 +94,10 @@ function Table({ heads, children }: { heads: string[]; children: ReactNode }) {
 function Jobs({ rows, none }: { rows: ReturnType<typeof jobsOf>; none: string }) {
   const { t, i18n } = useTranslation();
   const name = useName();
-  const [page, pager] = usePages(rows, PAGE);
   const time = (at: number) => timeText(new Date(at), i18n.language);
   if (rows.length === 0) return <Empty>{none}</Empty>;
   return (
-    <>
+    <Paged rows={rows} size={PAGE}>{(page) => (
       <Table heads={["home.farmer", "home.time", "home.work", "home.state"]}>
         {page.map(({ block, state, start, end, machines }) => (
           <tr key={block.bookingId}>
@@ -109,8 +108,7 @@ function Jobs({ rows, none }: { rows: ReturnType<typeof jobsOf>; none: string })
           </tr>
         ))}
       </Table>
-      {pager}
-    </>
+    )}</Paged>
   );
 }
 
@@ -118,10 +116,10 @@ function Waiting({ rows }: { rows: QueueRow[] }) {
   const { t } = useTranslation();
   const name = useName();
   // Moved up first, then whoever asked first.
-  const [page, pager] = usePages([...rows].sort((a, b) => b.priority - a.priority || Date.parse(a.queuedAt) - Date.parse(b.queuedAt)), PAGE);
+  const sorted = [...rows].sort((a, b) => b.priority - a.priority || Date.parse(a.queuedAt) - Date.parse(b.queuedAt));
   if (rows.length === 0) return <Empty>{t("board.queue.empty")}</Empty>;
   return (
-    <>
+    <Paged rows={sorted} size={PAGE}>{(page) => (
       <Table heads={["home.farmer", "board.queue.wants", "home.work", "home.place"]}>
         {page.map((row) => (
           <tr key={row.bookingId}>
@@ -132,17 +130,16 @@ function Waiting({ rows }: { rows: QueueRow[] }) {
           </tr>
         ))}
       </Table>
-      {pager}
-    </>
+    )}</Paged>
   );
 }
 
 function Villages({ rows }: { rows: VillageRainSummary[] }) {
   const { t } = useTranslation();
   const name = useName();
-  const [page, pager] = usePages([...rows].sort((a, b) => b.totalMm - a.totalMm), PAGE);
+  const sorted = [...rows].sort((a, b) => b.totalMm - a.totalMm);
   return (
-    <>
+    <Paged rows={sorted} size={PAGE}>{(page) => (
       <Table heads={["home.village", "home.rainSoFar", "home.state"]}>
         {page.map((village) => (
           <tr key={village.villageId}>
@@ -152,7 +149,6 @@ function Villages({ rows }: { rows: VillageRainSummary[] }) {
           </tr>
         ))}
       </Table>
-      {pager}
-    </>
+    )}</Paged>
   );
 }

@@ -5,7 +5,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Day, Problem, useErrorText } from "@/app/(office)/office/khata/parts";
 import { Field } from "@/components/Field";
-import { Badge, PageHeader, Section, Sheet } from "@/components/kit";
+import { Badge, PageHeader, Section, Sheet, Paged } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
@@ -45,33 +45,36 @@ function Prices({ board }: { board: RatesBoard }) {
   const [showOld, setShowOld] = useState(false);
   const nameOf = (service: RatesBoard["services"][number]) => (i18n.language === "hi" && service.nameHi) || service.name;
   const chosen = board.services.find((service) => service.id === changing);
+  const lines = board.services.flatMap((service): { service: RatesBoard["services"][number]; price: Price | null; first: boolean }[] => {
+    const prices = board.prices.filter((price) => price.serviceId === service.id && (showOld || price.state !== "past"));
+    return prices.length === 0 ? [{ service, price: null, first: true }] : prices.map((price, index) => ({ service, price, first: index === 0 }));
+  });
   return (
     <Section
       title={t("rates.prices")}
       actions={<button type="button" className={ui.secondary} aria-pressed={showOld} onClick={() => setShowOld(!showOld)}>{t(showOld ? "rates.hideOld" : "rates.showOld")}</button>}
     >
-      <table className="data">
-        <thead>
-          <tr>
-            <th>{t("home.work")}</th>
-            <th>{t("rates.who")}</th>
-            <th>{t("bill.date")}</th>
-            <th className="num">{t("rates.price")}</th>
-            <th><span className="sr-only">{t("replan.action")}</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {board.services.map((service) => {
-            const prices = board.prices.filter((price) => price.serviceId === service.id && (showOld || price.state !== "past"));
-            const change = <button type="button" className={rowButton} aria-haspopup="dialog" aria-expanded={changing === service.id} onClick={() => setChanging(service.id)}>{t("rates.change")}</button>;
-            if (prices.length === 0) return <tr key={service.id}><td className="font-medium">{nameOf(service)}</td><td /><td /><td /><td className="num">{change}</td></tr>;
-            // On a computer the name stands once, on the first of its prices.
-            return prices.map((price, index) => (
-              <PriceLine key={price.id} price={price} unit={service.unit} name={<span className={index > 0 ? "md:sr-only" : ""}>{nameOf(service)}</span>} change={index === 0 && change} />
-            ));
-          })}
-        </tbody>
-      </table>
+      <Paged key={String(showOld)} rows={lines}>{(page) => (
+        <table className="data">
+          <thead>
+            <tr>
+              <th>{t("home.work")}</th>
+              <th>{t("rates.who")}</th>
+              <th>{t("bill.date")}</th>
+              <th className="num">{t("rates.price")}</th>
+              <th><span className="sr-only">{t("replan.action")}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {page.map(({ service, price, first }, index) => {
+              const change = <button type="button" className={rowButton} aria-haspopup="dialog" aria-expanded={changing === service.id} onClick={() => setChanging(service.id)}>{t("rates.change")}</button>;
+              if (!price) return <tr key={service.id}><td className="font-medium">{nameOf(service)}</td><td /><td /><td /><td className="num">{change}</td></tr>;
+              // On a computer the name stands once, on the first of its prices.
+              return <PriceLine key={price.id} price={price} unit={service.unit} name={<span className={first || index === 0 ? "" : "md:sr-only"}>{nameOf(service)}</span>} change={first && change} />;
+            })}
+          </tbody>
+        </table>
+      )}</Paged>
       <Sheet title={t("rates.change")} note={chosen && nameOf(chosen)} open={chosen !== undefined} onClose={() => setChanging(null)}>
         {chosen && <PriceForm board={board} serviceId={chosen.id} close={() => setChanging(null)} />}
       </Sheet>

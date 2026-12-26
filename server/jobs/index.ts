@@ -51,6 +51,16 @@ export const listJobs = (db: Db, operatorId: number, day: string) =>
         ORDER BY slot.starts_at`,
   );
 
+/** What this operator does in the week after that day, so nobody has to ask the office. */
+export const listNextJobs = (db: Db, operatorId: number, day: string) =>
+  rows<JobSummary>(
+    db,
+    sql`SELECT ${summary} FROM ${jobs}
+        WHERE b.status <> 'cancelled' AND ${worker} = ${operatorId} AND ${stage} = 'scheduled'
+          AND (slot.starts_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${day}::date + 1 AND ${day}::date + 7
+        ORDER BY slot.starts_at LIMIT 30`,
+  );
+
 /** One job. For an operator or a farmer, someone else's job is "not found". */
 export async function getJob(db: Db, id: number, user: Who): Promise<Job> {
   const mine = "farmerId" in user ? sql`b.farmer_id = ${user.farmerId}` : user.role === "operator" ? sql`${worker} = ${user.id}` : sql`true`;
@@ -165,7 +175,25 @@ export async function startJob(tx: Tx, id: number, hourMeterStart: string, user:
   return getJob(tx, id, user);
 }
 
-export async function addFuel(tx: Tx, id: number, fill: JobFuel, user: User): Promise<Job> {
+/** The start reading was typed wrong. Without this the true end reading is refused, and the operator and machine are stuck. */
+export async function correctStart(tx: Tx, id: number, hourMeterStart: string, user: User): Promise<Job> {
+  const job = await lockJob(tx, id, user);
+  mustBeStarted(job);
+  if (job.stage !== "started") throw new AppError(409, "JOB_FINISHED", "This job is finished.");
+  if (Number(hourMeterStart) === Number(job.hourMeterStart)) return job;
+  const [last] = await rows<{ end: string }>(
+    tx,
+    sql`SELECT other.hour_meter_end::text AS end FROM job_card jc JOIN job_card other ON other.machine_id = jc.machine_id AND other.hour_meter_end IS NOT NULL
+        WHERE jc.booking_id = ${id} ORDER BY other.ended_at DESC, other.id DESC LIMIT 1`,
+  );
+  if (last && Number(hourMeterStart) < Number(last.end))
+    throw new AppError(400, "METER_ALREADY_USED", `The last job on this machine ended at ${last.end}. Check the meter.`, { hourMeterStart: "jobs.errors.meterUsed" });
+  await checked(() => tx.execute(sql`UPDATE job_card SET hour_meter_start = ${hourMeterStart}::numeric WHERE booking_id = ${id}`));
+  await audit(tx, user, "job.start_corrected", "booking", id, { from: job.hourMeterStart, to: hourMeterStart });
+  return getJob(tx, id, user);
+}
+
+export async function addFuel(tx: Tx, id: number, fill: JobFuel, user: User, ago = 0): Promise<Job> {
   const job = await lockJob(tx, id, user);
   mustBeStarted(job);
   if (Number(fill.hourMeter) < Number(job.hourMeterStart))
@@ -173,8 +201,8 @@ export async function addFuel(tx: Tx, id: number, fill: JobFuel, user: User): Pr
   if (Number(fill.hourMeter) > Number(job.hourMeterEnd ?? job.hourMeterStart) + FUEL_METER_SLIP)
     throw new AppError(400, "METER_TOO_HIGH", "That reading is too high for this job. Check the meter.", { hourMeter: "jobs.errors.meterStart" });
   // The same litres, cost and meter reading on one job is a second tap, not a second fill.
-  await tx.execute(sql`INSERT INTO fuel_log (machine_id, job_card_id, litres, amount, engine_hours_at_fill, filled_by)
-    SELECT jc.machine_id, jc.id, ${fill.litres}::numeric, ${fill.amount}::numeric, ${fill.hourMeter}::numeric, ${user.id}
+  await tx.execute(sql`INSERT INTO fuel_log (machine_id, job_card_id, litres, amount, engine_hours_at_fill, filled_by, filled_at)
+    SELECT jc.machine_id, jc.id, ${fill.litres}::numeric, ${fill.amount}::numeric, ${fill.hourMeter}::numeric, ${user.id}, now() - make_interval(secs => ${ago})
     FROM job_card jc WHERE jc.booking_id = ${id} AND NOT EXISTS (
       SELECT 1 FROM fuel_log f WHERE f.job_card_id = jc.id AND f.litres = ${fill.litres}::numeric
         AND f.amount = ${fill.amount}::numeric AND f.engine_hours_at_fill = ${fill.hourMeter}::numeric)`);

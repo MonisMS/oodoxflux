@@ -175,7 +175,7 @@ async function payments(db: Db, { from, to }: Span, filter: FlowFilter): Promise
           LEFT JOIN job_card jc ON jc.id = il.job_card_id LEFT JOIN booking b ON b.id = jc.booking_id
           LEFT JOIN tool_checkout tc ON tc.id = il.tool_checkout_id LEFT JOIN tool ON tool.id = tc.tool_id
         ), paid AS (
-          SELECT farmer_id, method, amount, sum(amount) OVER (PARTITION BY farmer_id ORDER BY received_at, id) AS upto FROM payment
+          SELECT farmer_id, method, amount, sum(amount) OVER (PARTITION BY farmer_id ORDER BY received_at, id) AS upto FROM payment WHERE cancelled_at IS NULL
         ), part AS (
           SELECT line.id, paid.method::text AS method, least(line.upto, paid.upto) - greatest(line.upto - line.amount, paid.upto - paid.amount) AS amount
           FROM line JOIN paid ON paid.farmer_id = line.farmer_id AND paid.upto > line.upto - line.amount AND paid.upto - paid.amount < line.upto

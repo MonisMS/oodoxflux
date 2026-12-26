@@ -1,4 +1,5 @@
 import "server-only";
+import { countedCash } from "../billing";
 import { rows, sql, type Db } from "../db";
 import { pendingMessages } from "../messages/pending";
 import type { OfficeToday } from "@/shared/schemas/office";
@@ -19,7 +20,7 @@ export async function officeToday(db: Db): Promise<OfficeToday> {
         WHERE tc.returned_at IS NULL AND (tc.due_back_at AT TIME ZONE 'Asia/Kolkata')::date < ${today}) AS "lateTools",
       (SELECT json_build_object('count', count(*), 'names', coalesce(json_agg(due.code ORDER BY due.code), '[]')) FROM machine_service_due due
         JOIN machine m ON m.id = due.machine_id WHERE due.is_due AND m.status = 'available') AS service,
-      (SELECT json_build_object('count', count(*), 'amount', coalesce(sum(amount), 0)::text, 'since', min(collected_at)) FROM field_cash WHERE handed_over_at IS NULL) AS cash,
+      (SELECT json_build_object('count', count(*), 'amount', coalesce(sum(amount), 0)::text, 'since', min(collected_at)) FROM field_cash fc WHERE handed_over_at IS NULL AND ${countedCash}) AS cash,
       (SELECT json_build_object('count', count(*), 'names', coalesce(json_agg(name ORDER BY name), '[]')) FROM spare_part_stock WHERE needs_reorder) AS parts,
       (SELECT json_build_object('count', count(*)) FROM booking b JOIN rental_service rs ON rs.id = b.rental_service_id WHERE b.status = 'queued' AND NOT rs.is_take_home) AS waiting,
       (SELECT json_build_object(

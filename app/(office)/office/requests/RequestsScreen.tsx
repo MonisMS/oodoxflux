@@ -1,9 +1,10 @@
 "use client";
 import { CalendarPlus, Phone, PhoneMissed } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, Empty, Notice, PageHeader, Segments, Sheet, Tabs, useShort } from "@/components/kit";
+import { VoiceRecorder } from "@/components/VoiceRecorder";
+import { Badge, Empty, Notice, PageHeader, Pager, Segments, Sheet, Tabs } from "@/components/kit";
 import { SpeakButton } from "@/components/SpeakButton";
 import { CalendarDate } from "@/components/CalendarDate";
 import { When } from "@/components/When";
@@ -15,7 +16,9 @@ import {
   LOGGABLE_CHANNELS,
   MAX_VOICE_NOTE_BYTES,
   REQUEST_STATUSES,
+  REQUESTS_PER_PAGE,
   type RequestItem,
+  type RequestPage,
   type RequestStatus,
   type ServiceOption,
 } from "@/shared/schemas/requests";
@@ -23,15 +26,27 @@ import type { Listened } from "@/shared/schemas/desk";
 import { understand } from "@/shared/spoken";
 import { VillagePicker, villageLabel } from "../farmers/VillagePicker";
 
+/** Lets staff hear the sound before they save it. */
+function AudioPreview({ file }: { file: File }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    const made = URL.createObjectURL(file);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address must be made and freed together
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [file]);
+  return <audio controls src={url} className="w-full" />;
+}
+
 export function RequestsScreen({
-  initialItems,
+  first,
   initialStatus,
   services,
   villages,
   groups,
   listens,
 }: {
-  initialItems: RequestItem[];
+  first: RequestPage;
   initialStatus: RequestStatus;
   services: ServiceOption[];
   villages: VillageItem[];
@@ -41,8 +56,9 @@ export function RequestsScreen({
 }) {
   const { t, i18n } = useTranslation();
   const [status, setStatus] = useState<RequestStatus>(initialStatus);
-  const [items, setItems] = useState<RequestItem[]>(initialItems);
-  const [rows, more] = useShort(items, 25, 25);
+  const [items, setItems] = useState<RequestItem[]>(first.items);
+  const [total, setTotal] = useState(first.total);
+  const [page, setPage] = useState(first.page);
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState("");
   const [error, setError] = useState("");
@@ -65,7 +81,7 @@ export function RequestsScreen({
   // Per-row action state
   const [callBackId, setCallBackId] = useState<number | null>(null);
   const [cbName, setCbName] = useState("");
-  const [cbVillageId, setCbVillageId] = useState<number | "">(villages[0]?.id ?? "");
+  const [cbVillageId, setCbVillageId] = useState<number | "">("");
   const [logging, setLogging] = useState(false);
   const [declineId, setDeclineId] = useState<number | null>(null);
   const [declineReason, setDeclineReason] = useState("");
@@ -81,24 +97,30 @@ export function RequestsScreen({
 
   function resetRowActionState() {
     setCbName("");
-    setCbVillageId(villages[0]?.id ?? "");
+    setCbVillageId("");
     setDeclineReason("");
     setActionFields({});
   }
 
-  async function loadList(nextStatus: RequestStatus) {
+  async function loadList(nextStatus: RequestStatus, nextPage = 1) {
     window.history.replaceState(null, "", nextStatus === "new" ? "/office/requests" : `/office/requests?show=${nextStatus}`);
     const seq = ++listSeqRef.current;
     setLoading(true);
+    if (nextStatus !== status) setItems([]);
     setStatus(nextStatus);
     setCallBackId(null);
     setDeclineId(null);
     resetRowActionState();
     try {
-      const data = await call<{ items: RequestItem[] }>(`/api/requests?status=${nextStatus}`);
-      if (seq === listSeqRef.current) setItems(data.items);
+      const data = await call<RequestPage>(`/api/requests?status=${nextStatus}&page=${nextPage}&pageSize=${REQUESTS_PER_PAGE}`);
+      if (seq !== listSeqRef.current) return;
+      setItems(data.items);
+      setTotal(data.total);
+      setPage(data.page);
     } catch (err) {
-      if (seq === listSeqRef.current && err instanceof ApiError) setError(formatApiError(err));
+      if (seq === listSeqRef.current && err instanceof ApiError) {
+        setError(formatApiError(err));
+      }
     } finally {
       if (seq === listSeqRef.current) setLoading(false);
     }
@@ -204,25 +226,19 @@ export function RequestsScreen({
     }
   }
 
-  async function attachAudioToExisting(reqId: number, e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+  async function attachAudioToExisting(reqId: number, file: File | undefined) {
     if (!file) return;
     setError("");
-    if (file.size > MAX_VOICE_NOTE_BYTES) {
-      setError(t("requests.audioTooLarge"));
-      e.target.value = "";
-      return;
-    }
+    if (file.size > MAX_VOICE_NOTE_BYTES) return setError(t("requests.audioTooLarge"));
     setActionBusy(true);
     try {
       await uploadVoiceNote(reqId, file);
       setBanner(t("requests.audioSaved"));
-      await loadList(status);
+      await loadList(status, page);
     } catch (err) {
       if (err instanceof ApiError) setError(formatApiError(err));
     } finally {
       setActionBusy(false);
-      e.target.value = "";
     }
   }
 
@@ -255,7 +271,7 @@ export function RequestsScreen({
       await call(`/api/requests/${itemId}/decline`, { body: { note: declineReason } });
       setDeclineId(null);
       resetRowActionState();
-      await loadList(status);
+      await loadList(status, page);
     } catch (err) {
       if (err instanceof ApiError) {
         setError(formatApiError(err));
@@ -280,7 +296,7 @@ export function RequestsScreen({
       {!logging && banner && <Notice tone="good" role="status">{banner}</Notice>}
       {!logging && !calling && !declining && problem}
 
-        <section>
+        <section data-paged className="scroll-mt-20" aria-busy={loading}>
           <Tabs
             label={t("khata.status")}
             value={status}
@@ -290,13 +306,13 @@ export function RequestsScreen({
               void loadList(st);
             }}
           />
-          {loading ? (
+          {loading && items.length === 0 ? (
             <p role="status" className="py-4 text-muted">{t("auth.wait")}</p>
           ) : items.length === 0 ? (
             <Empty>{t("requests.none")}</Empty>
           ) : (
             <ul className="divide-y divide-line border-b border-line">
-              {rows.map((item) => (
+              {items.map((item) => (
                 <li key={item.id} className="grid gap-3 py-4">
                   <div>
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -378,9 +394,14 @@ export function RequestsScreen({
                           type="file"
                           accept="audio/*"
                           className="sr-only"
-                          onChange={(e) => void attachAudioToExisting(item.id, e)}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            void attachAudioToExisting(item.id, file);
+                          }}
                         />
                       </label>
+                      <VoiceRecorder label={t("record.start")} look={ui.quiet} disabled={actionBusy} onRecorded={(file) => void attachAudioToExisting(item.id, file)} />
 
                       <button
                         type="button"
@@ -400,7 +421,7 @@ export function RequestsScreen({
               ))}
             </ul>
           )}
-          {!loading && more}
+          {items.length > 0 && <Pager page={page} size={REQUESTS_PER_PAGE} total={total} busy={loading} onPage={(next) => void loadList(status, next)} />}
         </section>
 
       <Sheet title={t("requests.logTitle")} note={t("requests.logNote")} open={logging} onClose={() => setLogging(false)}>
@@ -437,7 +458,7 @@ export function RequestsScreen({
                     aria-invalid={Boolean(formFields.callerPhone)}
                     className={ui.input}
                   />
-                  {formFields.callerPhone && <span className="mt-1 block text-danger">{formFields.callerPhone}</span>}
+                  {formFields.callerPhone && <span className="mt-1 block text-danger">{t(formFields.callerPhone)}</span>}
                 </label>
 
                 {channel === "missed_call" && (
@@ -450,7 +471,7 @@ export function RequestsScreen({
                       aria-invalid={Boolean(formFields.calledAt)}
                       className={ui.input}
                     />
-                    {formFields.calledAt && <span className="mt-1 block text-danger">{formFields.calledAt}</span>}
+                    {formFields.calledAt && <span className="mt-1 block text-danger">{t(formFields.calledAt)}</span>}
                     <span className="mt-1.5 block font-normal text-muted">{t("requests.calledAtHelp")}</span>
                   </label>
                 )}
@@ -517,6 +538,13 @@ export function RequestsScreen({
                       <span className="mb-1.5 block">{t("requests.note")}</span>
                       <textarea name="note" autoComplete="off" rows={2} value={note} onChange={(e) => setNote(e.target.value)} className={ui.input} />
                     </label>
+                    <div className="grid justify-items-start gap-2">
+                      <VoiceRecorder label={t("record.start")} disabled={saving} onRecorded={(file) => {
+                        if (audioInputRef.current) audioInputRef.current.value = "";
+                        setAudioFile(file);
+                      }} />
+                      {audioFile && <AudioPreview file={audioFile} />}
+                    </div>
                     <label className="block text-sm font-medium">
                       <span className="mb-1.5 block">{t("requests.voiceNote")}</span>
                       <input name="audioFile"
@@ -568,7 +596,7 @@ export function RequestsScreen({
                   onChange={(e) => setCbName(e.target.value)}
                   className={ui.input}
                 />
-                {actionFields.fullName && <span className="mt-1 block text-danger">{actionFields.fullName}</span>}
+                {actionFields.fullName && <span className="mt-1 block text-danger">{t(actionFields.fullName)}</span>}
               </label>
               <div className="text-sm font-medium">
                 <label htmlFor="caller-village" className="mb-1.5 block">{t("farmers.village")}</label>
@@ -579,7 +607,7 @@ export function RequestsScreen({
                   onChange={setCbVillageId}
                   invalid={Boolean(actionFields.villageId)}
                 />
-                {actionFields.villageId && <span className="mt-1 block text-danger">{actionFields.villageId}</span>}
+                {actionFields.villageId && <span className="mt-1 block text-danger">{t(actionFields.villageId)}</span>}
               </div>
             </div>
             <div className="flex flex-wrap gap-2 border-t border-line pt-5">
@@ -629,7 +657,7 @@ export function RequestsScreen({
                 onChange={(e) => setDeclineReason(e.target.value)}
                 className={ui.input}
               />
-              {actionFields.note && <span className="mt-1 block text-danger">{actionFields.note}</span>}
+              {actionFields.note && <span className="mt-1 block text-danger">{t(actionFields.note)}</span>}
             </label>
             <div className="flex flex-wrap gap-2 border-t border-line pt-5">
               <button type="submit" disabled={actionBusy || declineReason.trim().length < 3} className={ui.danger}>
