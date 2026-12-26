@@ -4,13 +4,13 @@ import { AppError } from "../errors";
 import { queueMessage } from "../messages";
 import { audit, type Actor } from "../scheduling/bookings";
 import { dateText, indiaDay } from "@/shared/dates";
+import { acresLookWrong } from "@/shared/money";
 import type { BillJob, BillPart, CashWithOperator, FarmerKhata, Invoice, KhataFarmer, KhataList, KhataPayment, PaymentInput } from "@/shared/schemas/billing";
 
 // The bill follows from the job card: hours or acres the farmer agreed to, at the price fixed when booked.
 // Payments go to the farmer's account, not to one bill.
 
 const DAYS_TO_PAY = 30;
-const ACRES_MARGIN = 0.15;
 const notFound = () => new AppError(404, "NOT_FOUND", "Not found.");
 
 const liveBill = sql`(SELECT il.invoice_id FROM invoice_line il JOIN invoice i ON i.id = il.invoice_id AND NOT i.is_void WHERE il.job_card_id = jc.id LIMIT 1)`;
@@ -35,6 +35,8 @@ export async function jobsToBill(db: Db, farmerId?: number): Promise<BillJob[]> 
                rs.billing_unit AS unit, trim_scale(v.billable_quantity)::text AS quantity, b.quoted_rate::text AS rate,
                round(v.billable_quantity * b.quoted_rate, 2)::text AS amount,
                CASE WHEN jc.farmer_confirmed_at IS NOT NULL THEN 'agreed' WHEN jc.farmer_disputed_at IS NOT NULL THEN 'disputed' ELSE 'waiting' END AS state,
+               coalesce((SELECT a.details->>'on' = 'office' FROM audit_log a WHERE jc.farmer_confirmed_at IS NOT NULL AND a.entity = 'booking' AND a.entity_id = b.id
+                         AND a.action = 'job.agreed' ORDER BY a.id DESC LIMIT 1), false) AS "agreedByOffice",
                ${liveBill} AS "invoiceId",
                (SELECT trim_scale(CASE rs.billing_unit WHEN 'acre' THEN first.estimated_quantity ELSE fi.area_acres END)::text FROM booking first WHERE first.id = part.root) AS booked
         FROM todo JOIN part USING (root) JOIN booking b ON b.id = part.id AND b.status <> 'cancelled'
@@ -54,7 +56,7 @@ export async function jobsToBill(db: Db, farmerId?: number): Promise<BillJob[]> 
       parts,
       ready,
       total: sum((part) => (part.invoiceId ? null : part.amount)).toFixed(2),
-      acresWarning: ready && booked > 0 && Math.abs(done - booked) > booked * ACRES_MARGIN ? { done: String(done), booked: String(booked) } : null,
+      acresWarning: ready && acresLookWrong(done, booked) ? { done: String(done), booked: String(booked) } : null,
     };
   });
 }
