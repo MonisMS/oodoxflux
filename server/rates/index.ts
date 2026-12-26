@@ -69,12 +69,21 @@ async function lockService(tx: Tx, id: number) {
   if ((await rows(tx, sql`SELECT 1 FROM rental_service WHERE id = ${id} FOR UPDATE`)).length === 0) throw notFound();
 }
 
-/** Ends the price before it and starts the new one. The old amount is never changed. */
+/** Ends the price before it and starts the new one. The old amount is never changed, but a price that starts today can still be corrected today. */
 export async function setPrice(tx: Tx, input: PriceInput, actor: Actor): Promise<{ id: number }> {
   await lockService(tx, input.serviceId);
   if (input.from < today()) throw badForm("from", "rates.errors.past");
   if (input.groupId !== null && (await rows(tx, sql`SELECT 1 FROM farmer_group WHERE id = ${input.groupId}`)).length === 0) throw notFound();
-  const later = await rows(tx, sql`SELECT 1 FROM rate_card WHERE ${sameList(input.serviceId, input.groupId)} AND valid_from >= ${input.from}::date`);
+  const later = await rows<{ id: number; from: string; rate: string }>(
+    tx,
+    sql`SELECT id, valid_from::text AS from, rate::text FROM rate_card WHERE ${sameList(input.serviceId, input.groupId)} AND valid_from >= ${input.from}::date`,
+  );
+  const [first] = later;
+  if (later.length === 1 && first!.from === input.from && input.from === today()) {
+    await tx.execute(sql`UPDATE rate_card SET rate = ${input.rate}, valid_to = NULL WHERE id = ${first!.id}`);
+    await audit(tx, actor, "price.set", "rate_card", first!.id, { ...input, corrected: first!.rate });
+    return { id: first!.id };
+  }
   if (later.length > 0) throw new AppError(409, "PRICE_PLANNED", "A price already starts on that day or later. Remove it, or choose a later day.", { from: "rates.errors.planned" });
   await tx.execute(sql`UPDATE rate_card SET valid_to = ${input.from}::date - 1
     WHERE ${sameList(input.serviceId, input.groupId)} AND (valid_to IS NULL OR valid_to >= ${input.from}::date)`);
@@ -99,12 +108,13 @@ async function lockPrice(tx: Tx, id: number) {
   return price;
 }
 
-/** Takes back a price that has not started. The one before it goes on. */
+/** Takes back a price that has not started. The one before it goes on, unless the owner had stopped it. */
 export async function removePlannedPrice(tx: Tx, id: number, actor: Actor): Promise<void> {
   const price = await lockPrice(tx, id);
   if (price.from <= today()) throw new AppError(409, "PRICE_STARTED", "This price has already started. Set a new price instead.");
   await tx.execute(sql`DELETE FROM rate_card WHERE id = ${id}`);
-  await tx.execute(sql`UPDATE rate_card SET valid_to = NULL WHERE ${sameList(price.service, price.group)} AND valid_to = ${price.from}::date - 1`);
+  await tx.execute(sql`UPDATE rate_card SET valid_to = NULL WHERE ${sameList(price.service, price.group)} AND valid_to = ${price.from}::date - 1
+    AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.entity = 'rate_card' AND a.entity_id = rate_card.id AND a.action = 'price.stopped')`);
   await audit(tx, actor, "price.removed", "rate_card", id, price);
 }
 

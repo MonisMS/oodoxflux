@@ -37,7 +37,11 @@ export function SlotForm({ bookingId, serviceId, villageId, crop, day: askedDay,
   const { t, i18n } = useTranslation();
   const errorText = useErrorText();
   const { busy, problem, run } = useBoardAction();
-  const [{ day, start }, setWhen] = useState(() => firstChoice(askedDay));
+  const [{ day, start }, setWhen] = useState(() => {
+    // A job that is moved starts from the time it has, so changing only the operator keeps the time.
+    const at = now?.startsAt ? new Date(now.startsAt) : null;
+    return at && at.getTime() > Date.now() && STARTS.includes(indiaHour(at)) ? { day: indiaDay(at), start: indiaHour(at) } : firstChoice(askedDay);
+  });
   const [hours, setHours] = useState(Math.min(Math.max(askedHours, 0.5), 12));
   const [machines, setMachines] = useState<Record<string, number[]>>(() => {
     const byType: Record<string, number[]> = {};

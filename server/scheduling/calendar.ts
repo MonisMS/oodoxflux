@@ -98,6 +98,21 @@ export async function loadCalendar(db: Db, from: Date, to: Date, excludeBookingI
                ${end} AS ends_at, v.latitude::float8 AS latitude, v.longitude::float8 AS longitude
         FROM operator_schedule s ${place} WHERE ${within} ORDER BY s.starts_at`,
   );
+  // A job started before its time already has the machine and operator out, besides the time it was booked for.
+  const early = await rows<Row & { machine: number | null; operator: number | null }>(
+    db,
+    sql`SELECT s.machine_id AS machine, s.operator_id AS operator, 0 AS owner, jc.started_at AS starts_at, jc.started_at AS work_starts_at,
+               greatest(jc.started_at + (s.ends_at - s.starts_at), now() + interval '30 minutes') AS ends_at,
+               v.latitude::float8 AS latitude, v.longitude::float8 AS longitude
+        FROM (SELECT booking_id, machine_id, NULL::bigint AS operator_id, starts_at, ends_at FROM machine_schedule WHERE NOT is_cancelled
+              UNION ALL SELECT booking_id, NULL, operator_id, starts_at, ends_at FROM operator_schedule WHERE NOT is_cancelled) s
+        JOIN job_card jc ON jc.booking_id = s.booking_id AND jc.ended_at IS NULL AND jc.started_at < s.starts_at ${place}
+        WHERE b.status = 'in_progress' ${excludeBookingId === undefined ? sql`` : sql`AND s.booking_id <> ${excludeBookingId}::bigint`}`,
+  );
+  for (const row of early) {
+    if (row.machine !== null) machineBlocks.push({ ...row, owner: row.machine });
+    if (row.operator !== null) operatorBlocks.push({ ...row, owner: row.operator });
+  }
   const blocksOf = (list: Row[], owner: number): Block[] =>
     list
       .filter((row) => row.owner === owner)
@@ -106,7 +121,8 @@ export async function loadCalendar(db: Db, from: Date, to: Date, excludeBookingI
         workStart: at(row.work_starts_at),
         end: at(row.ends_at),
         place: row.latitude === null || row.longitude === null ? null : { latitude: row.latitude, longitude: row.longitude },
-      }));
+      }))
+      .sort((a, b) => a.start - b.start);
   return {
     depot,
     machines: machines.map((m) => ({ id: m.id, code: m.code, typeId: m.type_id, hoursLeft: m.hours_left, hoursToService: m.hours_to_service, underRepair: m.under_repair, blocks: blocksOf(machineBlocks, m.id) })),

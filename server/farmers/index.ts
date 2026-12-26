@@ -350,6 +350,9 @@ export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput,
     await tx.execute(sql`UPDATE notification_outbox
       SET to_phone = ${input.phone}, body = replace(body, ${farmerLink(id, current.linkVersion)}, ${farmerLink(id, current.linkVersion + 1)})
       WHERE to_phone = ${current.phone} AND status = 'queued' AND template_code NOT IN ('breakdown_alert', 'mechanic_alert')`);
+    // Their open requests too, or staff would call the old number and could not book them.
+    await tx.execute(sql`UPDATE booking_request SET caller_phone = ${input.phone}
+      WHERE farmer_id = ${id} AND caller_phone = ${current.phone} AND status IN ('new', 'called_back')`);
   }
 
   const changed = Object.entries(input)

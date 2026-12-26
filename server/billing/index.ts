@@ -165,14 +165,18 @@ export async function cancelPayment(tx: Tx, id: number, reason: string, actor: A
   const [found] = await rows<{ farmer_id: number }>(tx, sql`SELECT farmer_id FROM payment WHERE id = ${id}`);
   if (!found) throw notFound();
   await lockFarmer(tx, found.farmer_id);
+  const [before] = await rows<{ reference: string | null }>(tx, sql`SELECT reference FROM payment WHERE id = ${id}`);
+  // The number of a UPI payment is free again, so the right payment can be saved with it. One made online keeps its number: it proves the money came.
   const [payment] = await rows<{ amount: string }>(
     tx,
-    sql`UPDATE payment SET cancelled_at = now(), cancelled_by = ${actor.id}, cancel_reason = ${reason} WHERE id = ${id} AND cancelled_at IS NULL RETURNING amount::text`,
+    sql`UPDATE payment SET cancelled_at = now(), cancelled_by = ${actor.id}, cancel_reason = ${reason},
+          reference = CASE WHEN method = 'upi' AND reference NOT LIKE 'pay\\_%' THEN reference || ' #' || id ELSE reference END
+        WHERE id = ${id} AND cancelled_at IS NULL RETURNING amount::text`,
   );
   // A second tap: the first one has cancelled it already.
   if (!payment) return;
   await dropBillReminder(tx, found.farmer_id);
-  await audit(tx, actor, "payment.cancelled", "payment", id, { reason, amount: payment.amount });
+  await audit(tx, actor, "payment.cancelled", "payment", id, { reason, amount: payment.amount, reference: before?.reference ?? null });
 }
 
 /** Cash an operator took, unless its payment was cancelled as a mistake. */
