@@ -115,6 +115,8 @@ function driveTo(blocks: Block[], depot: Place, place: Place, start: number, end
   const before = blocks.filter((b) => b.end <= start && indiaDayNumber(b.end) === today).at(-1);
   const travel = travelMinutes(before?.place ?? depot, place);
   const departure = start - travel * MINUTE;
+  // Too late to set off in time.
+  if (departure < Date.now()) return null;
   if (blocks.some((b) => b.start < end && b.end > departure)) return null;
   const next = blocks.find((b) => b.start >= end && b.place !== null && indiaDayNumber(b.workStart) === today);
   if (next && end + travelMinutes(place, next.place!) * MINUTE > next.workStart) return null;

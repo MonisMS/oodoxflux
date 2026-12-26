@@ -1,7 +1,8 @@
-import { ComingSoon } from "@/components/ComingSoon";
 import { requirePage } from "@/server/auth/session";
+import { indiaDay } from "@/shared/dates";
+import { MyJobs } from "./MyJobs";
 
 export default async function MyJobsPage() {
   await requirePage(["operator"]);
-  return <ComingSoon title="menu.myJobs" builder="Ujjwal" />;
+  return <MyJobs today={indiaDay(new Date())} />;
 }

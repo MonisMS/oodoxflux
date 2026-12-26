@@ -3,7 +3,7 @@
 Read this first. Then open your own file: `01-MONIS.md`, `02-UJJWAL.md`, `03-ANSH.md` or `04-NEO.md`.
 
 **Problem statement:** `Agri_Equipment_Rental_Management_System.pdf`. If this plan and the PDF disagree, the PDF wins.
-**Built so far:** the database, three logins, private farmer links, the booking rules and the re-plan screen. Every menu page exists as a placeholder with its builder's name. See `README.md` to run it.
+**Built so far:** the database, three logins, private farmer links, the booking rules, the re-plan screen and mid-field breakdown. Every menu page exists as a placeholder with its builder's name. See `README.md` to run it.
 
 ## 1. What we are building
 
@@ -128,6 +128,7 @@ Hiding a menu item is not security.
 | `cancelBooking`, `updateBooking`, `jumpQueue`, `addLeave` | Monis ✅ | Other changes to a booking or an operator |
 | `readFarmerLink(db, token)` | Monis ✅ | The farmer a private link belongs to |
 | `previewReplan`, `applyReplan`, `endReplan` | Monis ✅ | Rain, breakdown and leave |
+| `stopJob`, `runningJobs`, `machineRepaired` | Monis ✅ | A machine breaks in the middle of a field |
 | `queueMessageToPhone(tx, input)` | Monis ✅ | A message to someone who isn't a farmer, like the mechanic |
 | `answerNewTime(tx, itemId, answer, farmerId)` | Monis ✅ | Farmer says OK or asks for another time |
 | `createInvoice(tx, farmerId, jobCardIds, actor)` | Ujjwal | One bill for one or more agreed jobs |

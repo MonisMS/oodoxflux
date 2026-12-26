@@ -15,7 +15,7 @@ Read `00-TEAM-PLAN.md` first.
 
 Copy from `features/bookings/`: `BookingBoardPage`, `DayGrid`, `QueueTable`, `BookingForm`, `BookingActions`.
 
-- One row for each machine and each driver, from 6 am to 8 pm.
+- One row for each machine and each driver, from 5 am to 8 pm. Work starts at 6 am, so the drive to a 6 am job must show before it.
 - Travel time, repairs and leave each look different.
 - Refresh every 5 seconds with TanStack Query's `refetchInterval`, instead of the old live stream.
 - Moving someone up the queue needs a reason, and the reason is shown.
@@ -63,13 +63,14 @@ Operator finishes → Farmer agrees ─────────────→ B
 - Staff see the meter readings, photos, saved field size and the farmer's note together.
 - Staff can correct acres or stuck time, but must give a reason. Keep the old values in `audit_log`.
 - If the farmer is away, staff can agree for them with a reason. Show clearly that staff did it.
-- If acres done differ from the booked acres by more than 15%, show a warning before billing.
+- If acres done differ from the booked acres by more than 15%, show a warning before billing. For a job split by a breakdown, compare the total of both parts with the original booking (4 + 6 against 10).
+- When a harvest job is agreed, by the farmer or by staff, trigger Neo's straw reaper request. For a split harvest, wait for the last part.
 
 ### Bills
 
 - `createInvoice` accepts several job cards, so the 4-acre and 6-acre jobs share **one bill**.
 - Hold the first part's bill until the second part is done.
-- Each line shows the job, date, machine, quantity, unit, rate and amount.
+- Each line shows the job, date, machine, acres done, meter hours, billed quantity, unit, rate and amount. Show both acres and hours on every machine job, even though only one sets the price.
 - Show stuck time as a ₹0 line, so the farmer can see it wasn't charged.
 - When a bill is issued, call `queueMessage` with `bill_ready`, so the farmer gets the link.
 - Print "Hire of agricultural machinery: no GST charged".
@@ -97,6 +98,14 @@ Review Monis's booking and re-plan code, and look for:
 - [ ] A job goes from "scheduled" to "paid" on a real phone.
 - [ ] You can explain how the bill amount comes from what the operator recorded.
 
-## Be ready to help
+## Mid-field breakdown: what is ready
 
-If Monis is behind at hour 4, you take mid-field breakdown. The steps are in `01-MONIS.md`.
+Monis built it. The operator's form is `/op/jobs/[id]/breakdown`, and `RunningJobs` on `/op` links to it. Keep that button on your job screen.
+
+After a breakdown, the job card already has its end time, meter and acres. You add:
+- the photo, on a card that has already ended
+- the farmer's agreement for those acres
+- one bill for both parts: find the other part with `booking.continues_booking_id`
+
+Leave out job cards whose booking is `cancelled`: no work was done.
+When a job starts, set the booking to `in_progress`. When it finishes, set it to `completed`. Re-plan and breakdown depend on this.

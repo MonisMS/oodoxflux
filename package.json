@@ -15,12 +15,15 @@
     "db:types": "node --env-file=.env.local scripts/db-types.mjs",
     "test:access": "node --env-file-if-exists=.env.local scripts/test-access.mjs",
     "test:booking": "node --env-file=.env.local scripts/test-booking.mjs",
-    "test:replan": "node --env-file=.env.local scripts/test-replan.mjs"
+    "test:replan": "node --env-file=.env.local scripts/test-replan.mjs",
+    "test:breakdown": "node --env-file=.env.local scripts/test-breakdown.mjs",
+    "test:jobs": "node --env-file=.env.local scripts/test-jobs.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans-devanagari": "^6.0.0",
     "@hookform/resolvers": "^7.0.29",
     "@tanstack/react-query": "^5.108.10",
+    "@vercel/blob": "^3.0.1",
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.4",
     "i18next": "^27.2.17",

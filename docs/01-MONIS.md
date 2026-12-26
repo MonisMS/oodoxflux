@@ -51,26 +51,27 @@ Code: `server/scheduling/replan.ts`. Screen: `/office/replan`. Test: `npm run te
 - "Dry now", "Repaired" and "Back now" open the blocked time again early.
 - A wet village can't be booked until the rain time ends.
 
-## Next: mid-field breakdown
+## ✅ Done: mid-field breakdown
 
-One booking can have only one job card, so don't try to put two on it. Use a linked booking.
+Code: `server/scheduling/stop-job.ts`. Test: `npm run test:breakdown`.
 
-1. The operator ends the job with acres done (4), the meter reading and a photo.
-2. In one transaction: finish that job, mark the machine `under_repair`, save the breakdown, and message the mechanic, owner and staff.
-3. Create a second booking for the remaining 6 acres with the **same price, same `queued_at`** and `continues_booking_id` set.
-4. Find it a slot on another machine with the normal booking function.
-5. Ujjwal's bill puts both jobs on one invoice.
+- The operator opens `/op`, taps **Machine broke down**, and enters what broke, the meter, the acres done and what went wrong.
+- In one step: the job closes with 4 acres, the machine goes under repair, the mechanic's message is saved, and a linked booking for the other 6 acres gets the first free machine.
+- The linked booking (`continues_booking_id`) has the **same price and the same place in the queue**.
+- If only the rotavator broke, the tractor stays. If no machine is free, the rest waits in the queue.
+- Sending it twice is safe: one linked booking, same answer.
+- **0 acres done:** the first booking is cancelled and never billed. The new one covers the whole field.
+- **Minimum charge:** a field split between two machines has none.
+- Staff see the broken machine on the re-plan screen, with **Move its later jobs** and **Repaired**.
 
-The `UNIQUE` rule on `continues_booking_id` stops a double tap from creating two follow-on jobs.
+## Next: test on the live link
 
-If the acres done are zero, just reschedule. Don't create a bill.
+1. Create the Neon database and load it.
+2. Set the Vercel settings from `.env.example`.
+3. Run through every test in the team plan on the live link.
 
 ## Done when
 
 - [ ] Tests 1 to 6 and 12 in the team plan pass on the live link.
 - [ ] Preview leaves the database exactly as it was.
 - [ ] You can explain to a judge why double booking is impossible.
-
-## If you fall behind
-
-Give mid-field breakdown to Ujjwal at hour 4. Keep re-plan: it is our main feature.

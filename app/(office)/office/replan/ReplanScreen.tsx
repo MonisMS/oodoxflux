@@ -11,7 +11,9 @@ const CAUSES = ["rain", "breakdown", "leave"] as const;
 type Action = "move" | "queue" | "keep";
 const ERRORS: Record<string, string> = { villageIds: "errVillages", machineId: "errMachine", operatorId: "errOperator", note: "errNote", endsAt: "errTime", startsAt: "errTime" };
 
-export function ReplanScreen({ villages, machines, operators, from, to }: {
+export function ReplanScreen({ villages, machines, operators, from, to, broken }: {
+  /** Fills the form for a machine that broke in a field. */
+  broken: { machineId: string; note: string } | undefined;
   villages: { id: number; name: string; nameHi: string | null }[];
   machines: { id: number; code: string; type: string }[];
   operators: { id: number; name: string }[];
@@ -20,8 +22,8 @@ export function ReplanScreen({ villages, machines, operators, from, to }: {
 }) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
-  const [cause, setCause] = useState<ReplanEvent["cause"]>("rain");
-  const [form, setForm] = useState({ villageIds: [] as number[], machineId: "", operatorId: "", note: "", from, to });
+  const [cause, setCause] = useState<ReplanEvent["cause"]>(broken ? "breakdown" : "rain");
+  const [form, setForm] = useState({ villageIds: [] as number[], machineId: broken?.machineId ?? "", operatorId: "", note: broken?.note ?? "", from, to });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<{ key: string; event: ReplanEvent; jobs: ReplanJob[] } | null>(null);
   const [actions, setActions] = useState<Record<number, Action>>({});
