@@ -11,7 +11,6 @@ import { indiaDay } from "@/shared/dates";
 import { formatAcres } from "@/shared/format";
 import type { Listened } from "@/shared/schemas/desk";
 import type { AskOptions } from "@/shared/schemas/portal";
-import { MOST_MACHINES } from "@/shared/schemas/requests";
 import { amountIn, worksIn } from "@/shared/spoken";
 
 const NO_VILLAGES: never[] = [];
@@ -71,7 +70,7 @@ export function AskForMachine({ token, options, listens, waiting }: {
     open({
       picked: Object.fromEntries(choices.flatMap(({ key, service, toolKind }) => {
         const work = works.find((one) => one.serviceCode === service.code && one.toolKind === toolKind);
-        return work ? [[key, { machines: Math.min(work.machines, MOST_MACHINES), amount: amountIn(said.quantity, service.billingUnit, field?.acresPerBigha) ?? "" }]] : [];
+        return work ? [[key, { machines: Math.min(work.machines, service.most), amount: amountIn(said.quantity, service.billingUnit, field?.acresPerBigha) ?? "" }]] : [];
       })),
       fieldId: String(field?.id ?? ""),
       crop: said.crop ?? "",
@@ -153,7 +152,7 @@ export function AskForMachine({ token, options, listens, waiting }: {
                           <span className="mt-1 flex items-center gap-2">
                             <button type="button" aria-label={t("ask.fewer")} disabled={mine.machines <= 1} className={`${ui.secondary} size-11 px-0!`} onClick={() => change({ machines: mine.machines - 1 })}><Minus aria-hidden size={18} /></button>
                             <output aria-live="polite" className="w-8 text-center text-lg font-semibold">{mine.machines}</output>
-                            <button type="button" aria-label={t("ask.more")} disabled={mine.machines >= MOST_MACHINES} className={`${ui.secondary} size-11 px-0!`} onClick={() => change({ machines: mine.machines + 1 })}><Plus aria-hidden size={18} /></button>
+                            <button type="button" aria-label={t("ask.more")} disabled={mine.machines >= service.most} className={`${ui.secondary} size-11 px-0!`} onClick={() => change({ machines: mine.machines + 1 })}><Plus aria-hidden size={18} /></button>
                           </span>
                         </div>
                         <label className="block text-sm">{t(`ask.howMuch.${service.billingUnit}`)}

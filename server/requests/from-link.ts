@@ -3,7 +3,7 @@ import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { audit } from "../scheduling/bookings";
 import { indiaDay } from "@/shared/dates";
-import type { LinkAsk, LinkRequest } from "@/shared/schemas/requests";
+import { MOST_MACHINES, type LinkAsk, type LinkRequest } from "@/shared/schemas/requests";
 import type { AskOptions } from "@/shared/schemas/portal";
 
 // A farmer asks for a machine on their own private link. It joins the staff's Requests list like a phone call does.
@@ -11,12 +11,15 @@ import type { AskOptions } from "@/shared/schemas/portal";
 
 const MOST_OPEN = 8;
 const MOST_DAYS = 180;
+/** How many of one kind a farmer can ask for: never more than Dharti owns. Two harvesters means 2, not 3. */
+const most = sql`least(${MOST_MACHINES}::int, (SELECT min((SELECT count(*) FROM machine m WHERE m.machine_type_id = need.machine_type_id AND m.status <> 'retired') / need.quantity)
+  FROM service_requirement need WHERE need.rental_service_id = rental_service.id))::int`;
 const fromLink = sql`booking_request br JOIN audit_log a ON a.entity = 'booking_request' AND a.entity_id = br.id AND a.action = 'request.from_link'`;
 
 /** What the farmer can choose from. */
 export async function askOptions(db: Db, farmerId: number): Promise<AskOptions> {
   const [services, fields] = await Promise.all([
-    rows<AskOptions["services"][number]>(db, sql`SELECT id, name, name_hi AS "nameHi", code, billing_unit AS "billingUnit", is_take_home AS "isTakeHome" FROM rental_service ORDER BY is_take_home, id`),
+    rows<AskOptions["services"][number]>(db, sql`SELECT id, name, name_hi AS "nameHi", code, billing_unit AS "billingUnit", is_take_home AS "isTakeHome", ${most} AS most FROM rental_service ORDER BY is_take_home, id`),
     rows<AskOptions["fields"][number]>(db, sql`SELECT f.id, f.label, f.area_acres::text AS acres, d.acres_per_bigha::text AS "acresPerBigha"
           FROM field f JOIN village v ON v.id = f.village_id JOIN district d ON d.id = v.district_id WHERE f.farmer_id = ${farmerId} ORDER BY f.label, f.id`),
   ]);
@@ -39,9 +42,10 @@ export async function askFromLink(tx: Tx, farmerId: number, input: LinkAsk): Pro
 }
 
 async function askForWork(tx: Tx, farmerId: number, phone: string, input: LinkAsk, work: LinkAsk["works"][number]) {
-  const [service] = await rows<{ home: boolean; unit: string }>(tx, sql`SELECT is_take_home AS home, billing_unit AS unit FROM rental_service WHERE id = ${work.serviceId}`);
+  const [service] = await rows<{ home: boolean; unit: string; most: number }>(tx, sql`SELECT is_take_home AS home, billing_unit AS unit, ${most} AS most FROM rental_service WHERE id = ${work.serviceId}`);
   if (!service) throw new AppError(400, "BAD_SERVICE", "Choose a service from the list.", { serviceId: "Choose a service" });
   const { machines } = work;
+  if (machines > service.most) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { works: `We have only ${service.most} of these` });
   let quantity = work.estimatedQuantity;
   if (service.home && !work.toolKind) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { toolKind: "Choose the tool" });
   if (!service.home) {

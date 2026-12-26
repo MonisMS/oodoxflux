@@ -210,6 +210,7 @@ check("office home shows how long it took", /speed/.test(await (await fetch(`${b
   const count = async () => (await one("SELECT count(*)::int AS n FROM booking_request WHERE farmer_id = $1", [farmerId])).n;
   const had = await count();
   check("nothing chosen, or too many of one, is refused", is(await sendAll({ works: [] }), 400, "CHECK_FORM") && is(await sendAll({ works: [{ ...works[0], machines: 4 }] }), 400, "CHECK_FORM"));
+  check("3 harvesters are refused, because we own 2", is(await sendAll({ preferredDate: nextDay(), works: [{ ...works[1], machines: 3 }] }), 400, "CHECK_FORM") && (await count()) === had);
   check("when one part is wrong, none is saved", is(await sendAll({ preferredDate: nextDay(), works: [works[0], { serviceId: services.small_tools }] }), 400, "CHECK_FORM") && (await count()) === had);
 }
 // 7. A sarpanch's request is for the whole group
