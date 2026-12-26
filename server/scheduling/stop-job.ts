@@ -5,6 +5,8 @@ import { queueMessage } from "../messages";
 import { dateText, timeText } from "@/shared/dates";
 import type { StopJob, StopJobResult } from "@/shared/schemas/jobs";
 import type { User } from "../auth/session";
+import type { RepairDone } from "@/shared/schemas/machines";
+import { takeParts } from "../machines";
 import { audit, type Actor } from "./bookings";
 import { lockSchedule } from "./calendar";
 import { bookFirstFree, endReplan, loadSearch, SEARCH_DAYS, tellMechanic } from "./replan";
@@ -181,18 +183,31 @@ export function fieldBreakdowns(db: Db) {
   );
 }
 
-/** The machine works again. Also ends any re-plan that was holding its calendar. */
-export async function machineRepaired(tx: Tx, machineId: number, actor: Actor) {
+/** The machine works again. Saves the parts and labour, and frees its calendar, whichever screen the repair came from. */
+export async function machineRepaired(tx: Tx, machineId: number, done: RepairDone, actor: Actor) {
   await lockSchedule(tx);
-  const [machine] = await rows<{ status: string }>(tx, sql`SELECT status FROM machine WHERE id = ${machineId} FOR UPDATE`);
+  const [machine] = await rows<{ status: string; engine_hours: string }>(tx, sql`SELECT status, engine_hours FROM machine WHERE id = ${machineId} FOR UPDATE`);
   if (!machine) throw new AppError(404, "NOT_FOUND", "That machine does not exist.");
   if (machine.status !== "under_repair") throw new AppError(409, "NOT_BROKEN", "That machine is not under repair.");
+  // The newest open report carries the costs. A repair that nobody reported gets its own.
+  const [event] = await rows<{ id: number }>(
+    tx,
+    sql`WITH open AS (SELECT id FROM maintenance_event WHERE machine_id = ${machineId} AND kind <> 'scheduled_service' AND resolved_at IS NULL ORDER BY id DESC LIMIT 1),
+             made AS (INSERT INTO maintenance_event (machine_id, kind, reported_by, engine_hours, description)
+                      SELECT ${machineId}, 'repair', ${actor.id}, ${machine.engine_hours}, 'Repair' WHERE NOT EXISTS (SELECT 1 FROM open) RETURNING id)
+        SELECT id FROM open UNION ALL SELECT id FROM made`,
+  );
   const open = await rows<{ id: number }>(
     tx,
     sql`SELECT id FROM replan WHERE cause = 'breakdown' AND machine_id = ${machineId} AND ended_at IS NULL AND ends_at > now()`,
   );
   for (const { id } of open) await endReplan(tx, id, actor);
-  await tx.execute(sql`UPDATE maintenance_event SET resolved_at = now() WHERE machine_id = ${machineId} AND kind = 'breakdown' AND resolved_at IS NULL`);
+  await tx.execute(sql`UPDATE machine_schedule SET is_cancelled = starts_at >= now(), ends_at = CASE WHEN starts_at < now() THEN now() ELSE ends_at END
+    WHERE machine_id = ${machineId} AND kind = 'breakdown' AND NOT is_cancelled AND ends_at > now()`);
+  await tx.execute(sql`UPDATE maintenance_event SET labour_cost = labour_cost + ${done.labourCost}, description = description || ${done.note ? `. Repair: ${done.note}` : ""}
+    WHERE id = ${event!.id}`);
+  await takeParts(tx, event!.id, done.parts, actor);
+  await tx.execute(sql`UPDATE maintenance_event SET resolved_at = now() WHERE machine_id = ${machineId} AND kind <> 'scheduled_service' AND resolved_at IS NULL`);
   await tx.execute(sql`UPDATE machine SET status = 'available' WHERE id = ${machineId}`);
-  await audit(tx, actor, "machine.repaired", "machine", machineId, {});
+  await audit(tx, actor, "machine.repaired", "machine", machineId, done);
 }
