@@ -1685,7 +1685,6 @@
     "pay": "Pay we owe",
     "cash": "Farmers' cash they hold",
     "balance": "Result",
-    "open": "Open",
     "settled": "Settled",
     "earlier": "+ {{amount}} from before",
     "weGive": "We pay {{amount}}",
@@ -1749,7 +1748,15 @@
       "time": "{{hours}} h {{minutes}} min",
       "copy": "Weak or no signal. This is your account from {{time}}."
     },
-    "upTo": "up to {{day}}"
+    "upTo": "up to {{day}}",
+    "people_one": "{{count}} operator",
+    "people_other": "{{count}} operators",
+    "nobody": "There are no operators yet.",
+    "allSettled": "Every account is settled.",
+    "showSettled_one": "Show {{count}} settled account",
+    "showSettled_other": "Show {{count}} settled accounts",
+    "hideSettled": "Hide settled accounts",
+    "saved": "Saved. This account is settled."
   },
   "rates": {
     "sure": "Mark {{amount}} to {{name}} as paid?",
