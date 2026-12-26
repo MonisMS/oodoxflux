@@ -9,7 +9,7 @@ import { AppError } from "../errors";
 const MAX_BYTES = 4_500_000;
 const TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
 
-const useBlob = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+const hasBlobStore = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 /** On a laptop without Vercel Blob, photos go to the uploads folder. */
 const localFile = (name: string) => {
   if (process.env.VERCEL) throw new Error("Vercel Blob is not set up: photos would be lost");
@@ -33,7 +33,7 @@ export async function storePhoto(jobId: number, request: Request): Promise<strin
   const kind = imageKind(bytes);
   if (!kind) throw new AppError(400, "BAD_PHOTO", "Choose a JPEG, PNG or WebP photo.");
   const name = `jobs/${jobId}/${createHash("sha256").update(bytes).digest("hex")}.${kind}`;
-  if (useBlob()) {
+  if (hasBlobStore()) {
     await put(name, bytes, { access: "private", contentType: TYPES[kind], addRandomSuffix: false, allowOverwrite: true });
   } else {
     const file = localFile(name);
@@ -45,7 +45,7 @@ export async function storePhoto(jobId: number, request: Request): Promise<strin
 
 /** Sends a stored photo. Check first that this login may see the job. */
 export async function photoResponse(name: string): Promise<Response> {
-  const body = useBlob()
+  const body = hasBlobStore()
     ? ((await get(name, { access: "private" }))?.stream ?? null)
     : await readFile(localFile(name)).then((bytes) => new Uint8Array(bytes), () => null);
   if (!body) throw new AppError(404, "NOT_FOUND", "Not found.");
