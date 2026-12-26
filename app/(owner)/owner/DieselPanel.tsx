@@ -1,7 +1,7 @@
 "use client";
 import { useTranslation } from "react-i18next";
 import { machineType } from "@/lib/machine-text";
-import { Notice, Section } from "@/components/kit";
+import { Badge, Notice, Section } from "@/components/kit";
 import { When } from "@/components/When";
 import type { DieselCheck } from "@/shared/schemas/business";
 
@@ -9,6 +9,10 @@ import type { DieselCheck } from "@/shared/schemas/business";
 export function DieselPanel({ check }: { check: DieselCheck }) {
   const { t } = useTranslation();
   const high = check.machines.filter((machine) => machine.high);
+  // The rows named in the warnings stand out in the table too, and come first.
+  const twice = new Set(check.close.map((pair) => pair.code));
+  const toCheck = (machine: DieselCheck["machines"][number]) => machine.high || twice.has(machine.code);
+  const rows = [...check.machines.filter(toCheck), ...check.machines.filter((machine) => !toCheck(machine))];
   const quiet = high.length === 0 && check.close.length === 0;
   return (
     <Section title={t("diesel.title")} note={<span className="block max-w-3xl">{t("diesel.help", { fills: check.fills, percent: check.percent })}</span>}>
@@ -37,9 +41,17 @@ export function DieselPanel({ check }: { check: DieselCheck }) {
             </tr>
           </thead>
           <tbody>
-            {check.machines.map((machine) => (
-              <tr key={machine.code}>
-                <td><span className="font-medium">{machine.code}</span> <span className="text-muted">{machineType(t, machine.type)}</span></td>
+            {rows.map((machine) => (
+              <tr key={machine.code} className={toCheck(machine) ? "bg-gold-50" : undefined}>
+                <td>
+                  <span className="font-medium">{machine.code}</span> <span className="text-muted">{machineType(t, machine.type)}</span>
+                  {toCheck(machine) && (
+                    <span className="ml-2 inline-flex flex-wrap gap-1.5 align-middle">
+                      {machine.high && <Badge tone="bad">{t("diesel.flagHigh")}</Badge>}
+                      {twice.has(machine.code) && <Badge tone="bad">{t("diesel.flagTwice")}</Badge>}
+                    </span>
+                  )}
+                </td>
                 <td data-label={t("diesel.usual")} className="num">{machine.usual === null ? t("diesel.few") : t("diesel.rate", { n: machine.usual })}</td>
                 <td data-label={t("diesel.recent", { fills: check.fills })} className={`num ${machine.high ? "font-semibold text-gold-700!" : ""}`}>{machine.recent === null ? "–" : t("diesel.rate", { n: machine.recent })}</td>
                 <td data-label={t("diesel.last")} className="num"><When at={machine.lastFill} /></td>
