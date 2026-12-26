@@ -135,6 +135,7 @@ export async function createInvoice(tx: Tx, farmerId: number, jobCardIds: number
     if (part.stuckMinutes) await line(`${work}: ${hindi ? "फँसा समय, पैसे नहीं लगे" : "stuck time, not charged"}`, (part.stuckMinutes / 60).toFixed(2), "hour", "0");
   }
   const [{ total }] = (await rows<{ total: string }>(tx, sql`SELECT sum(amount)::text AS total FROM invoice_line WHERE invoice_id = ${invoice!.id}`)) as [{ total: string }];
+  await dropBillReminder(tx, farmerId);
   await queueMessage(tx, {
     farmerId, template: "bill_ready", key: `bill_ready:${invoice!.id}`,
     values: () => ({ amount: Number(total).toLocaleString("en-IN") }),
@@ -229,4 +230,14 @@ export async function farmerKhata(db: Db, farmerId: number): Promise<FarmerKhata
         FROM payment p JOIN app_user u ON u.id = p.received_by WHERE p.farmer_id = ${farmerId} ORDER BY p.received_at DESC, p.id DESC`,
   );
   return { farmer, jobs: await jobsToBill(db, farmerId), invoices: invoices.map((bill) => ({ ...bill, lines: bill.lines ?? [] })), payments };
+}
+
+/** One bill to print. With `farmerId` it must be that farmer's own bill. A cancelled bill is never printed. */
+export async function billToPrint(db: Db, invoiceId: number, farmerId?: number): Promise<{ bill: Invoice; farmer: KhataFarmer } | null> {
+  if (!Number.isSafeInteger(invoiceId) || invoiceId <= 0) return null;
+  const [owner] = await rows<{ farmer_id: number }>(db, sql`SELECT farmer_id FROM invoice WHERE id = ${invoiceId} AND NOT is_void`);
+  if (!owner || (farmerId !== undefined && owner.farmer_id !== farmerId)) return null;
+  const { farmer, invoices } = await farmerKhata(db, owner.farmer_id);
+  const bill = invoices.find((one) => one.id === invoiceId);
+  return bill ? { bill, farmer } : null;
 }

@@ -3,7 +3,7 @@ import { DAYS_TO_PAY, lockFarmer, nextInvoiceNo } from "../billing";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { queueMessage } from "../messages";
-import { dropToolReminder } from "../reminders";
+import { dropBillReminder, dropToolReminder } from "../reminders";
 import { audit, type Actor } from "../scheduling/bookings";
 import { lockSchedule } from "../scheduling/calendar";
 import { indiaDay } from "@/shared/dates";
@@ -33,7 +33,7 @@ export async function toolBoard(db: Db): Promise<ToolBoard> {
   const out = await rows<ToolOut>(
     db,
     sql`SELECT tc.id, t.code, t.kind, ${person}, to_json(tc.checked_out_at) #>> '{}' AS "outAt", ${day(sql`tc.due_back_at`)}::text AS "dueOn",
-               ${rentDays} AS "rentDays", ${lateDays} AS "lateDays", tc.daily_rate::text AS "dailyRate",
+               tc.condition_out AS "conditionOut", ${rentDays} AS "rentDays", ${lateDays} AS "lateDays", tc.daily_rate::text AS "dailyRate",
                (${rentDays} * tc.daily_rate)::text AS rent, (${lateDays} * tc.daily_rate)::text AS "lateFee", tc.deposit_amount::text AS deposit
         FROM tool_checkout tc JOIN tool t ON t.id = tc.tool_id JOIN farmer f ON f.id = tc.farmer_id JOIN village v ON v.id = f.village_id
         WHERE tc.returned_at IS NULL ORDER BY ${lateDays} DESC, tc.due_back_at, t.code`,
@@ -63,7 +63,8 @@ export async function toolBoard(db: Db): Promise<ToolBoard> {
   const marked = waiting.map((row) => {
     const before = ahead.get(row.kind) ?? 0;
     if (row.preferredDate <= now) ahead.set(row.kind, before + 1);
-    return { ...row, ready: before < store.filter((tool) => tool.kind === row.kind && tool.condition !== "damaged").length };
+    const available = store.filter((tool) => tool.kind === row.kind && tool.condition !== "damaged").length;
+    return { ...row, ready: row.preferredDate <= now && before < available };
   });
   return { serviceId: service.id, deposit: service.deposit, out, waiting: marked, store, unbilled };
 }
@@ -91,16 +92,17 @@ export async function handOut(tx: Tx, input: HandOutInput, actor: Actor): Promis
     sql`SELECT (SELECT count(*) FROM booking_queue q WHERE q.tool_kind = me.tool_kind AND q.queue_position < me.queue_position AND q.preferred_date <= ${today})
              < (SELECT count(*) FROM tool t WHERE t.kind = me.tool_kind AND t.is_active AND t.condition IN ('good', 'worn')
                   AND NOT EXISTS (SELECT 1 FROM tool_checkout tc WHERE tc.tool_id = t.id AND tc.returned_at IS NULL)) AS ready
-        FROM booking_queue me WHERE me.booking_id = ${input.bookingId}`,
+        FROM booking_queue me WHERE me.booking_id = ${input.bookingId} AND me.preferred_date <= ${today}`,
   );
   if (!turn?.ready) throw new AppError(409, "NOT_THEIR_TURN", "Other farmers are ahead in the queue. Give it to the next farmer, or move this one up with a reason.");
 
+  const condition = input.condition ?? tool.condition;
   const hasDeposit = Number(booking.deposit) > 0;
   const [saved] = await rows<{ id: number }>(
     tx,
     sql`INSERT INTO tool_checkout (tool_id, farmer_id, booking_id, due_back_at, daily_rate, deposit_amount, condition_out, checked_out_by, deposit_method, deposit_reference)
         VALUES (${input.toolId}, ${booking.farmer_id}, ${input.bookingId}, ((${today} + ${input.days}::int + 1)::timestamp AT TIME ZONE 'Asia/Kolkata') - interval '1 minute',
-                ${booking.rate}::numeric, ${booking.deposit}::numeric, ${tool.condition}::tool_condition, ${actor.id},
+                ${booking.rate}::numeric, ${booking.deposit}::numeric, ${condition}::tool_condition, ${actor.id},
                 ${hasDeposit ? input.method : null}::payment_method, ${(hasDeposit && input.reference) || null}) RETURNING id`,
   );
   await tx.execute(sql`UPDATE booking SET status = 'completed', estimated_quantity = ${input.days} WHERE id = ${input.bookingId}`);
@@ -110,6 +112,7 @@ export async function handOut(tx: Tx, input: HandOutInput, actor: Actor): Promis
 
 /** Takes a tool back: condition, damage, the deposit to return, and the bill, all or nothing. */
 export async function takeBack(tx: Tx, id: number, input: TakeBackInput, actor: Actor): Promise<Settlement> {
+  await lockSchedule(tx);
   const [out] = await rows<{ tool_id: number; returned: boolean; deposit: number }>(
     tx,
     sql`SELECT tool_id, returned_at IS NOT NULL AS returned, deposit_amount::float8 AS deposit FROM tool_checkout WHERE id = ${id} FOR UPDATE`,
@@ -165,6 +168,7 @@ export async function billTool(tx: Tx, id: number, actor: Actor): Promise<Settle
   if (Number(use!.fromDeposit) > 0) await line(hindi ? `नुकसान (${use!.note}), ₹${Number(use!.fromDeposit)} जमा राशि से कटे` : `damage (${use!.note}), ₹${Number(use!.fromDeposit)} taken from the deposit`, 1, "item", "0");
   if (Number(use!.extra) > 0) await line(hindi ? "जमा राशि से ज़्यादा नुकसान" : "damage beyond the deposit", 1, "item", use!.extra);
   const [{ total }] = (await rows<{ total: string }>(tx, sql`SELECT sum(amount)::text AS total FROM invoice_line WHERE invoice_id = ${invoice!.id}`)) as [{ total: string }];
+  await dropBillReminder(tx, owner.farmer_id);
   await queueMessage(tx, { farmerId: owner.farmer_id, template: "bill_ready", key: `bill_ready:${invoice!.id}`, values: () => ({ amount: Number(total).toLocaleString("en-IN") }) });
   await audit(tx, actor, "invoice.created", "invoice", invoice!.id, { toolCheckoutId: id, total });
   const { rentDays: days, rent, lateDays: late, lateFee, damage, fromDeposit, refund } = use!;

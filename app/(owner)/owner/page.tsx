@@ -1,16 +1,19 @@
 import { BusinessView } from "@/components/BusinessView";
 import { requirePage } from "@/server/auth/session";
 import { businessReport } from "@/server/business";
+import { dieselCheck } from "@/server/business/diesel";
 import { getDb } from "@/server/db";
 import { periodSchema } from "@/shared/schemas/business";
+import { DieselPanel } from "./DieselPanel";
 import { SharePanel } from "./SharePanel";
 
 export default async function BusinessPage({ searchParams }: PageProps<"/owner">) {
   await requirePage(["owner"]);
-  const report = await businessReport(getDb(), periodSchema.parse((await searchParams).period));
+  const [report, diesel] = await Promise.all([businessReport(getDb(), periodSchema.parse((await searchParams).period)), dieselCheck(getDb())]);
   return (
     <div className="grid grid-cols-1 gap-5">
       <BusinessView report={report} path="/owner" />
+      <DieselPanel check={diesel} />
       <SharePanel />
     </div>
   );

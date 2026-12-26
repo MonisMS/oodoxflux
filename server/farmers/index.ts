@@ -299,6 +299,7 @@ export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput,
   try {
     await tx.execute(sql`UPDATE farmer SET
         full_name = coalesce(${input.fullName ?? null}, full_name),
+        link_version = link_version + ${input.phone !== undefined && input.phone !== current.phone ? 1 : 0}::int,
         phone = coalesce(${input.phone ?? null}, phone),
         village_id = coalesce(${input.villageId ?? null}::int, village_id),
         farmer_group_id = CASE WHEN ${input.farmerGroupId !== undefined} THEN ${input.farmerGroupId ?? null}::int ELSE farmer_group_id END,

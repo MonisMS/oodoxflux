@@ -3,18 +3,22 @@ import { useTranslation } from "react-i18next";
 import { ArrowUpRight, CalendarDays, ListOrdered, Sprout, Plus } from "lucide-react";
 import Link from "next/link";
 import { dateText } from "@/shared/dates";
+import type { OfficeToday } from "@/shared/schemas/office";
 import type { VillageRainSummary } from "@/shared/schemas/rain";
 import { ui } from "@/lib/ui";
+import { TodayList } from "./TodayList";
 import { VillageMap } from "./VillageMap";
 
 export function Overview({
   villages,
   today,
   counts,
+  todo,
 }: {
   villages: VillageRainSummary[];
   today: string;
   counts: { jobs: number; waiting: number };
+  todo: OfficeToday;
 }) {
   const { t, i18n } = useTranslation();
   const metrics = [
@@ -51,6 +55,7 @@ export function Overview({
           </Link>
         ))}
       </div>
+      <TodayList first={todo} />
       <VillageMap villages={villages} />
     </div>
   );

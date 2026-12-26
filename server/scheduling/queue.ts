@@ -12,8 +12,9 @@ export const listQueue = (db: Db, serviceId?: number) =>
                f.phone AS "farmerPhone", coalesce(fi.village_id, f.village_id) AS "villageId", v.name AS "villageName", v.name_hi AS "villageNameHi",
                b.crop, b.estimated_quantity AS quantity, rs.billing_unit AS unit,
                -- How long the job takes: hours as booked, or acres by the machine's speed. Steps of half an hour, 12 at most.
-               least(ceil(CASE rs.billing_unit WHEN 'hour' THEN b.estimated_quantity
-                               WHEN 'acre' THEN b.estimated_quantity * rs.engine_hours_per_acre END * 2) / 2, 12)::float8 AS "suggestedHours",
+               -- Null for take-home tools: least() alone would skip the null and answer 12.
+               CASE WHEN NOT rs.is_take_home THEN least(ceil(CASE rs.billing_unit WHEN 'hour' THEN b.estimated_quantity
+                               WHEN 'acre' THEN b.estimated_quantity * rs.engine_hours_per_acre END * 2) / 2, 12) END::float8 AS "suggestedHours",
                q.preferred_date::text AS "preferredDate", to_json(q.queued_at) #>> '{}' AS "queuedAt",
                q.queue_priority AS priority, q.queue_override_reason AS "overrideReason"
         FROM booking_queue q JOIN booking b ON b.id = q.booking_id JOIN rental_service rs ON rs.id = q.rental_service_id

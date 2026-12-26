@@ -5,10 +5,84 @@ Read `00-TEAM-PLAN.md` first.
 
 **Your main rule:** never work out a bill or book a machine yourself. Use Ujjwal's and Monis's functions.
 
+## Implementation checklist
+
+Work top to bottom. Each checked item means implementation is present. Live verification is tracked separately at the end.
+
+### 1. Preparation
+- [x] Review existing message wording.
+- [x] Add four Hindi and English template pairs in a new seed.
+- [x] Plan the demo scenarios.
+- [x] Have a Hindi speaker review the messages.
+
+### 2. Messages
+- [x] Add an office-only API for queued messages, newest first.
+- [x] Build the mobile message list with loading, empty and retry states.
+- [x] Open WhatsApp with the recipient and message filled in.
+- [x] Mark sent only after staff confirmation, safely on repeat clicks.
+- [x] Add a validated plain-phone template helper for the mechanic.
+- [x] Verify role restrictions and repeated updates on isolated PostgreSQL. Team branch and browser checks remain pending.
+
+### 3. Tools
+- [x] List numbered tools, current borrowers and overdue returns.
+- [x] Queue requests by tool kind through Monis's booking function.
+- [x] Check out an available tool with condition, due date and deposit.
+- [x] Check in with condition and damage evidence.
+- [x] Follow the team's tool settlement in `server/tools`. Deduct damage from the deposit and bill late fees separately.
+- [x] Use the team's tool billing flow for rent, late fees and remaining dues.
+- [x] Show the next eligible borrower and complete their booking on checkout.
+- [ ] Verify 40 requests against 25 available sprayers.
+
+### 4. Service and parts
+- [x] List engine hours and service due, overdue first.
+- [x] Schedule a service block through Monis's calendar logic.
+- [x] Record service and update its engine-hour baseline.
+- [x] List spare stock and reorder warnings.
+- [x] Record purchases and parts consumed by repairs.
+- [x] Show a pre-season purchase list.
+
+### 5. Owner reporting
+- [x] Select today, this week or this season in Indian time.
+- [x] Show billed income, receipts and running costs separately.
+- [x] Attribute each job's income once across its machines.
+- [x] Show machine utilization and idle machines.
+- [x] Show outstanding dues by village.
+- [ ] Reconcile machine totals against bills.
+- [x] Create a public report with aggregate numbers only.
+- [x] Revoke report links immediately.
+
+### 6. Alerts and reminders
+- [x] Integrate mechanic alerts with Monis's breakdown transaction.
+- [x] Trigger one reaper request after the complete harvest is confirmed.
+- [x] Preserve farmer consent and handle split harvests and retries.
+- [x] Queue daily dues and overdue-tool reminders after rechecking balances.
+- [x] Protect the scheduled reminder endpoint with a secret.
+- [x] Add an office button to run reminders.
+
+### 7. Rates and pay
+- [x] List normal and group rates.
+- [x] Change rates with dated history in one transaction.
+- [x] Edit district bigha conversions.
+- [x] Use clock hours as implemented in the team pay module.
+- [x] Calculate pay for a period and record payout once.
+- [x] Track tractor loans, EMI dates and payments.
+- [x] Track the harvester's 40% subsidy through its statuses.
+
+### 8. Demo and release
+- [x] Add a reset command with the existing database safety checks.
+- [ ] Verify the exact fleet and ten operators.
+- [x] Seed the 10-acre wheat field and available backup combine.
+- [x] Seed two villages, rain thresholds, busy jobs and two operators on leave.
+- [x] Seed an overdue tool, unpaid bill and part-paid bill.
+- [x] Use current dates and fictional contact data.
+- [ ] Run tests 10 and 15–19 and reconcile owner totals.
+- [ ] Verify phone layouts and Hindi.
+- [ ] Rehearse on the live link and record the backup video.
+
 ## Hour 0–1: before the app is ready
 
 - [x] Review the Hindi messages in `db/seeds/0001_reference_data.sql`.
-- [ ] Get a Hindi speaker to check the wording before the demo.
+- [x] Get a Hindi speaker to check the wording before the demo.
 - [x] Write the new messages in Hindi and English in `db/seeds/0007_message_templates.sql`.
 
 | Message | Sent when |

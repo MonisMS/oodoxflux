@@ -1,0 +1,36 @@
+import "server-only";
+import { rows, sql, type Db } from "../db";
+import { pendingMessages } from "../messages/pending";
+import type { OfficeToday } from "@/shared/schemas/office";
+
+const today = sql`(now() AT TIME ZONE 'Asia/Kolkata')::date`;
+
+/** What waits for the office right now. Every number is counted from the same records the linked screen shows. */
+export async function officeToday(db: Db): Promise<OfficeToday> {
+  const [[row], messages] = await Promise.all([
+    rows<Omit<OfficeToday, "messages">>(
+    db,
+    sql`SELECT
+      (SELECT json_build_object('count', count(*), 'since', min(received_at)) FROM booking_request WHERE status = 'new') AS requests,
+      (SELECT json_build_object('count', count(*), 'since', min(jc.farmer_disputed_at)) FROM job_card jc JOIN booking b ON b.id = jc.booking_id
+        WHERE b.status <> 'cancelled' AND jc.farmer_disputed_at IS NOT NULL AND jc.farmer_confirmed_at IS NULL) AS disputes,
+      (SELECT json_build_object('count', count(*), 'names', coalesce(json_agg(code ORDER BY code), '[]')) FROM machine WHERE status = 'under_repair') AS broken,
+      (SELECT json_build_object('count', count(*), 'names', coalesce(json_agg(t.code ORDER BY tc.due_back_at), '[]')) FROM tool_checkout tc JOIN tool t ON t.id = tc.tool_id
+        WHERE tc.returned_at IS NULL AND (tc.due_back_at AT TIME ZONE 'Asia/Kolkata')::date < ${today}) AS "lateTools",
+      (SELECT json_build_object('count', count(*), 'names', coalesce(json_agg(due.code ORDER BY due.code), '[]')) FROM machine_service_due due
+        JOIN machine m ON m.id = due.machine_id WHERE due.is_due AND m.status = 'available') AS service,
+      (SELECT json_build_object('count', count(*), 'amount', coalesce(sum(amount), 0)::text, 'since', min(collected_at)) FROM field_cash WHERE handed_over_at IS NULL) AS cash,
+      (SELECT json_build_object('count', count(*), 'names', coalesce(json_agg(name ORDER BY name), '[]')) FROM spare_part_stock WHERE needs_reorder) AS parts,
+      (SELECT json_build_object('count', count(*)) FROM booking b JOIN rental_service rs ON rs.id = b.rental_service_id WHERE b.status = 'queued' AND NOT rs.is_take_home) AS waiting,
+      (SELECT json_build_object(
+          'booked', count(DISTINCT b.id) FILTER (WHERE b.status = 'scheduled'),
+          'working', count(DISTINCT b.id) FILTER (WHERE b.status = 'in_progress'),
+          'done', count(DISTINCT b.id) FILTER (WHERE b.status = 'completed'))
+        FROM machine_schedule ms JOIN booking b ON b.id = ms.booking_id
+        WHERE ms.kind = 'job' AND NOT ms.is_cancelled AND (ms.ends_at AT TIME ZONE 'Asia/Kolkata')::date = ${today}) AS jobs`,
+    ),
+    // The messages screen leaves out the ones that no longer apply, so count the same list.
+    pendingMessages(db),
+  ]);
+  return { ...row!, messages: { count: messages.length } };
+}
