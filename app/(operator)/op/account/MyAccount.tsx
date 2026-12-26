@@ -25,7 +25,7 @@ export function MyAccount() {
   const upi = account && page.data?.upi ? upiLink(page.data.upi, -balance, `Dharti ${account.name}`) : null;
   return (
     <div className="mx-auto grid max-w-xl gap-5 lg:max-w-none">
-      <PageHeader title={t("menu.myAccount")} actions={<Link href="/op" className={ui.secondary}>{t("menu.myJobs")}</Link>} />
+      <PageHeader title={t("menu.myAccount")} actions={<Link href="/op" className={`${ui.secondary} lg:hidden`}>{t("menu.myJobs")}</Link>} />
       {page.isPending && <p className="text-[1.0625rem] text-muted">{t("jobs.loading")}</p>}
       {page.isError && (
         <>
