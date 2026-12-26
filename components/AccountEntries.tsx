@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ui } from "@/lib/ui";
 import { rupees } from "@/shared/money";
 import type { AccountPage, OperatorAccount } from "@/shared/schemas/accounts";
-import { Empty, Paged, Stats } from "./kit";
+import { Empty, Paged } from "./kit";
 import { When } from "./When";
 
 /** How the pay adds up: the new hours, and older pay that was not handed over yet. */
@@ -50,11 +50,15 @@ export function AccountEntries({ page, mine = false }: { page: AccountPage; mine
   const who = mine ? "mine" : "theirs";
   return (
     <div className="grid gap-4">
-      <Stats items={[
-        { label: t(`accounts.${who}.taken`), value: rupees(page.totals.taken) },
-        { label: t(`accounts.${who}.given`), value: rupees(page.totals.given) },
-        { label: t(`accounts.${who}.paid`), value: rupees(page.totals.paid) },
-      ]} />
+      <dl className="divide-y divide-line border-y border-line">
+        {(["taken", "given", "paid"] as const).map((total) => (
+          <div key={total} className="flex justify-between gap-3 py-2.5">
+            <dt>{t(`accounts.${who}.${total}`)}</dt>
+            <dd className="font-semibold whitespace-nowrap">{rupees(page.totals[total])}</dd>
+          </div>
+        ))}
+      </dl>
+
       <p className="text-sm text-muted">{t(`accounts.${who}.signs`)}</p>
       {page.entries.length === 0 ? <Empty>{t("accounts.none")}</Empty> : (
         <Paged rows={page.entries} size={8}>{(entries) => (
