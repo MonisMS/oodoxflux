@@ -135,7 +135,7 @@ export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, l
                 // Small blocks, so a whole day fits without scrolling.
                 <div className={`grid grid-cols-4 gap-1.5 @[30rem]:grid-cols-3 ${stale ? "opacity-60" : ""}`}>
                   {free.map(({ startsAt }, index) => (
-                    <Button key={startsAt} type="button" size="sm" variant={chosen?.startsAt === startsAt ? "default" : "outline"} aria-pressed={chosen?.startsAt === startsAt} onClick={() => onPick(startsAt)} className={`h-8 w-full border border-input px-0 text-xs aria-pressed:border-primary pointer-coarse:h-11 ${index === 0 ? "col-span-full" : ""}`}>
+                    <Button key={startsAt} type="button" size="sm" variant={chosen?.startsAt === startsAt ? "default" : "outline"} aria-pressed={chosen?.startsAt === startsAt} onClick={() => onPick(startsAt)} className={`h-8 w-full border border-input px-0 text-[0.75rem] aria-pressed:border-primary pointer-coarse:h-11 ${index === 0 ? "col-span-full" : ""}`}>
                       {index === 0 ? t("desk.earliest", { time: timeText(new Date(startsAt), i18n.language, clock) }) : timeText(new Date(startsAt), i18n.language, clock)}
                     </Button>
                   ))}

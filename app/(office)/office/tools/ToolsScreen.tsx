@@ -187,7 +187,7 @@ function OutList({ out }: { out: ToolOut[] }) {
                   <td className="num end">
                     <span className="flex flex-wrap justify-end gap-1.5">
                       {row.lateDays > 0 && <button type="button" className={ui.quiet} aria-haspopup="dialog" onClick={() => setCalling(row.id)}>{t("tools.logCall")}</button>}
-                      <button type="button" className={ui.secondary} aria-haspopup="dialog" onClick={() => setOpen(row.id)}>{t("tools.takeBack")}</button>
+                      <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen(row.id)}>{t("tools.takeBack")}</button>
                     </span>
                   </td>
                 </tr>
@@ -382,7 +382,7 @@ function WaitingList({ board }: { board: ToolBoard }) {
                   <td className="wide-only">{t("tools.days", { count: row.days })}</td>
                   <td className="num end">
                     {row.ready
-                      ? <button type="button" className={ui.secondary} aria-haspopup="dialog" onClick={() => setOpen(row.bookingId)}>{t("tools.handOut")}</button>
+                      ? <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen(row.bookingId)}>{t("tools.handOut")}</button>
                       : <span className="text-sm text-muted">{t("tools.waits")}</span>}
                   </td>
                 </tr>
@@ -499,7 +499,7 @@ function Unbilled({ rows, onSettled }: { rows: ToolBoard["unbilled"]; onSettled:
           {page.map((row) => (
             <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <span><span className="font-medium">{row.code}</span> · {row.farmerName}</span>
-              <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call<Settlement>(`/api/tool-checkouts/${row.id}/bill`, { method: "POST" }), (result) => onSettled(`${row.code}, ${row.farmerName}`, result))}>{t("tools.makeBill")}</button>
+              <button type="button" className={ui.ghost} disabled={busy} onClick={() => void run(() => call<Settlement>(`/api/tool-checkouts/${row.id}/bill`, { method: "POST" }), (result) => onSettled(`${row.code}, ${row.farmerName}`, result))}>{t("tools.makeBill")}</button>
             </li>
           ))}
         </ul>
@@ -523,7 +523,7 @@ function Store({ store }: { store: StoreTool[] }) {
               {page.map((tool) => (
                 <li key={tool.id} className="flex items-center justify-between gap-3 py-3">
                   <span><span className="font-medium">{tool.code}</span><span className="block text-sm text-muted">{t(`tools.kind.${tool.kind}`)}</span></span>
-                  <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call(`/api/tools/${tool.id}/repaired`, { method: "POST" }))}>{t("tools.repaired")}</button>
+                  <button type="button" className={ui.ghost} disabled={busy} onClick={() => void run(() => call(`/api/tools/${tool.id}/repaired`, { method: "POST" }))}>{t("tools.repaired")}</button>
                 </li>
               ))}
             </ul>

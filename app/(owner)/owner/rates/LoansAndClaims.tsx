@@ -10,7 +10,7 @@ import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
 import { rupees } from "@/shared/money";
 import type { Claim, ClaimStatus, Loan, RatesBoard } from "@/shared/schemas/rates";
-import { rowButton } from "./row";
+import { rowButton, rowRemove } from "./row";
 
 const KEY = "rates";
 
@@ -73,7 +73,7 @@ function LoanLine({ loan }: { loan: Loan }) {
       <td className="num end font-semibold">{rupees(loan.emi)}</td>
       <td className="num">
         {loan.dueOn && <button type="button" className={rowButton} disabled={busy} onClick={() => window.confirm(t("rates.sure", { amount: rupees(loan.emi), name: loan.lender })) && void run(() => call(`/api/loans/${loan.id}/pay`, { body: { dueOn: loan.dueOn } }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>}
-        {loan.untouched && <button type="button" className={`${rowButton} text-danger! hover:bg-danger-50 ml-2`} disabled={busy} onClick={() => window.confirm(t("rates.removeLoanSure", { lender: loan.lender })) && void run(() => call(`/api/loans/${loan.id}`, { method: "DELETE" }))}>{t("rates.remove")}</button>}
+        {loan.untouched && <button type="button" className={`${rowRemove} ml-2`} disabled={busy} onClick={() => window.confirm(t("rates.removeLoanSure", { lender: loan.lender })) && void run(() => call(`/api/loans/${loan.id}`, { method: "DELETE" }))}>{t("rates.remove")}</button>}
         <Problem text={problem} />
       </td>
     </tr>
@@ -103,8 +103,8 @@ function ClaimLine({ claim }: { claim: Claim }) {
           {claim.status === "draft" && <button type="button" className={rowButton} disabled={busy} onClick={() => sure("submitted")}>{t("rates.move.submitted")}</button>}
           {claim.status === "submitted" && <button type="button" className={rowButton} disabled={busy} onClick={() => sure("approved")}>{t("rates.move.approved")}</button>}
           {claim.status === "approved" && <button type="button" className={rowButton} disabled={busy} aria-haspopup="dialog" onClick={() => setReceiving(true)}>{t("rates.move.received")}</button>}
-          {(claim.status === "submitted" || claim.status === "approved") && <button type="button" className={`${rowButton} text-danger! hover:bg-danger-50`} disabled={busy} onClick={() => sure("rejected")}>{t("rates.move.rejected")}</button>}
-          {claim.status === "draft" && <button type="button" className={`${rowButton} text-danger! hover:bg-danger-50`} disabled={busy} onClick={() => window.confirm(t("rates.removeClaimSure", { scheme: claim.scheme })) && void run(() => call(`/api/claims/${claim.id}`, { method: "DELETE" }))}>{t("rates.remove")}</button>}
+          {(claim.status === "submitted" || claim.status === "approved") && <button type="button" className={rowRemove} disabled={busy} onClick={() => sure("rejected")}>{t("rates.move.rejected")}</button>}
+          {claim.status === "draft" && <button type="button" className={rowRemove} disabled={busy} onClick={() => window.confirm(t("rates.removeClaimSure", { scheme: claim.scheme })) && void run(() => call(`/api/claims/${claim.id}`, { method: "DELETE" }))}>{t("rates.remove")}</button>}
         </div>
         {!receiving && <Problem text={problem} />}
         <Sheet title={t("rates.move.received")} note={`${claim.machine}, ${claim.scheme}`} open={receiving} onClose={() => setReceiving(false)}>

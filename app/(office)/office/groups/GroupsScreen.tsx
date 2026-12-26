@@ -483,7 +483,7 @@ export function GroupsScreen({
                       />
                     </label>
                     {rows.length > 1 && (
-                      <button type="button" className={`${ui.ghost} justify-self-end text-muted!`} onClick={() => removeRow(index)}>
+                      <button type="button" className={`${ui.quiet} justify-self-end`} onClick={() => removeRow(index)}>
                         {t("groups.remove")}
                       </button>
                     )}
@@ -561,7 +561,7 @@ export function GroupsScreen({
                       <button type="button" aria-haspopup="dialog" className="relative z-10 min-h-11 underline underline-offset-2 md:hidden" onClick={() => setListOf(g)}>{t("groups.summary", { members: g.memberCount, rates: g.rateCount })}</button>
                     </td>
                     <td className="num end">
-                      <Link href={`/office/groups?book=${g.id}`} aria-label={`${t("groups.book")}: ${g.name}`} className="whole text-sm font-semibold whitespace-nowrap text-brand-700" onClick={startBooking}>
+                      <Link href={`/office/groups?book=${g.id}`} aria-label={`${t("groups.book")}: ${g.name}`} className={`${ui.ghost} whole active:translate-none!`} onClick={startBooking}>
                         {t("groups.book")}
                       </Link>
                     </td>

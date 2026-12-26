@@ -152,7 +152,7 @@ function WorkFields({ list, errorOf }: { list: ReturnType<typeof usePartsUsed>; 
                   </select>
                 </Field>
                 <Field label={t("machines.quantity")}><input name="quantity" autoComplete="off" type="number" min={1} className={ui.input} value={row.quantity} onChange={(event) => change(row.id, { quantity: event.target.value })} /></Field>
-                <button type="button" className={`${ui.ghost} px-2`} onClick={() => remove(row.id)}>{t("machines.remove")}</button>
+                <button type="button" className={ui.quiet} onClick={() => remove(row.id)}>{t("machines.remove")}</button>
               </div>
               {rowError && <p role="alert" className="text-sm text-danger">{rowError}</p>}
             </div>
@@ -208,7 +208,6 @@ function Engine({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
   const needsService = free <= 0;
   const [tone, bar] = needsService ? ["bad", "bg-danger"] as const : free <= SOON ? ["warn", "bg-gold"] as const : ["neutral", "bg-brand-600"] as const;
   const badge = <Badge tone={tone}>{left < 0 ? t("machines.overdue", { hours: -left }) : t("machines.left", { hours: left })}</Badge>;
-  const action = needsService ? ui.secondary : ui.ghost;
   return (
     <tr>
       <td className="max-md:col-span-2!">
@@ -241,8 +240,8 @@ function Engine({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
       <td className="num wide-only whitespace-nowrap">{t("machines.hours", { hours: machine.lastService })}</td>
       <td className="num">
         <span className="inline-flex gap-1.5 max-md:mt-1.5">
-          <button type="button" className={action} aria-haspopup="dialog" onClick={() => setOpen("plan")}>{t(machine.plan ? "machines.changePlan" : "machines.plan")}</button>
-          <button type="button" className={action} aria-haspopup="dialog" onClick={() => setOpen("done")}>{t("machines.done")}</button>
+          <button type="button" className={ui.quiet} aria-haspopup="dialog" onClick={() => setOpen("plan")}>{t(machine.plan ? "machines.changePlan" : "machines.plan")}</button>
+          <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen("done")}>{t("machines.done")}</button>
         </span>
         <Sheet title={`${t(open === "done" ? "machines.done" : "machines.plan")}: ${machine.code}`} note={t("machines.meter", { hours: machine.meter, last: machine.lastService })} open={open !== ""} onClose={() => setOpen("")}>
           {open === "plan" && <PlanForm machine={machine} close={() => setOpen("")} />}

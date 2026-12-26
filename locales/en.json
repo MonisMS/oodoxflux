@@ -1194,7 +1194,6 @@
       "upSave": "Move to the front",
       "saved": "{{name}} is booked. The message is ready to send.",
       "see": "See on the board",
-      "cancel": "Cancel",
       "wantsShort": "wants",
       "maxPriority": "This farmer is already as high as they can go: number {{position}}.",
       "onlyOne": "Only {{name}} is shown.",
