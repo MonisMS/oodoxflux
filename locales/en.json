@@ -541,7 +541,14 @@
     "request": "The sarpanch's request",
     "noRequest": "Not from a saved request",
     "requestHelp": "Choose it, so the families keep their place from the time it came.",
-    "requestKeeps": "Every family gets its place in the queue from this time."
+    "requestKeeps": "Every family gets its place in the queue from this time.",
+    "addMembers_one": "Add {{count}} member",
+    "addMembers_other": "Add all {{count}} members",
+    "noField_one": "{{count}} member has no saved field and is left out.",
+    "noField_other": "{{count}} members have no saved field and are left out.",
+    "outsider": "Someone outside the group…",
+    "noMembers": "Nobody is in this group yet. Choose the group on a farmer’s page.",
+    "hoursHelp": "The hours come from the size of the field and past jobs. Change them if you know better."
   },
   "publicQueue": {
     "title": "Public Queue",

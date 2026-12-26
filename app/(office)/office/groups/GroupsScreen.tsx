@@ -1,5 +1,5 @@
 "use client";
-import { Plus } from "lucide-react";
+import { Plus, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
@@ -21,7 +21,13 @@ interface DraftRow {
   crop: "soybean" | "wheat" | "other" | "";
   toolKind: "battery_sprayer" | "water_pump";
   estimatedQuantity: string;
+  /** Someone typed the amount. Until then it follows the size of the field. */
+  typed?: boolean;
+  /** Not a member of the group: the whole farmer list is offered. */
+  outsider?: boolean;
 }
+/** The server takes no more families at once. */
+const MOST = 40;
 
 const emptyRow = (rowKey: string): DraftRow => ({
   rowKey,
@@ -55,6 +61,8 @@ export function GroupsScreen({
   const params = useSearchParams();
   const bookParam = params.get("book");
   const selectedGroupId = groups.find((g) => String(g.id) === bookParam)?.id ?? "";
+  const members = selectedGroupId === "" ? [] : farmers.filter((f) => f.farmerGroupId === selectedGroupId);
+  const [listOf, setListOf] = useState<GroupDetailItem | null>(null);
   const asked = requests.filter((r) => r.farmerGroupId === null || r.farmerGroupId === selectedGroupId);
   const request = asked.find((r) => String(r.id) === params.get("request"));
 
@@ -73,6 +81,7 @@ export function GroupsScreen({
   const [bookingBusy, setBookingBusy] = useState(false);
 
   const [banner, setBanner] = useState("");
+  const [booked, setBooked] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -102,6 +111,7 @@ export function GroupsScreen({
       setLeaderFarmerId("");
       setShowNew(false);
       setBanner(t("groups.created"));
+      setBooked(false);
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
       setError(err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message));
@@ -133,7 +143,7 @@ export function GroupsScreen({
       nextService?.billingUnit !== selectedService?.billingUnit;
     setServiceId(nextId);
     if (serviceShapeChanged) {
-      setRows((prev) => prev.map((row) => ({ ...row, estimatedQuantity: "" })));
+      setRows((prev) => prev.map((row) => ({ ...row, estimatedQuantity: "", typed: false })));
       setFieldErrors({});
     } else {
       clearFieldErrors("serviceId");
@@ -149,6 +159,26 @@ export function GroupsScreen({
     const rowKey = `row-${nextRowKeyRef.current++}`;
     setRows((prev) => [...prev, emptyRow(rowKey)]);
     clearFieldErrors("rows");
+  }
+
+  /** Nobody knows the hours beforehand, but finished jobs do: half hours, as in New booking. */
+  function amountOf(row: DraftRow): string {
+    if (row.typed) return row.estimatedQuantity;
+    const acres = Number(farmers.find((f) => f.id === row.farmerId)?.fields.find((fl) => fl.id === row.fieldId)?.areaAcres ?? 0);
+    const rate = selectedService?.billingUnit === "hour" && !isTool ? selectedService.hoursPerAcre : null;
+    return rate && acres > 0 ? String(Math.max(0.5, Math.ceil(acres * rate * 2 - 0.1) / 2)) : "";
+  }
+  // Members who can be booked and are not in the list yet. Machine work needs a saved field.
+  const canAdd = members.filter((f) => (isTool || f.fields.length > 0) && !rows.some((row) => row.farmerId === f.id));
+  const withoutField = isTool ? 0 : members.filter((f) => f.fields.length === 0).length;
+  function addMembers() {
+    const crop = rows.find((row) => row.crop)?.crop ?? "";
+    setRows((prev) => {
+      const kept = prev.filter((row) => row.farmerId !== "");
+      const added = canAdd.slice(0, MOST - kept.length).map((f) => ({ ...emptyRow(`row-${nextRowKeyRef.current++}`), farmerId: f.id, fieldId: f.fields[0]?.id ?? ("" as const), crop }));
+      return [...kept, ...added];
+    });
+    setFieldErrors({});
   }
 
   function removeRow(index: number) {
@@ -179,7 +209,8 @@ export function GroupsScreen({
   function updateRow(index: number, patch: Partial<DraftRow>) {
     setRows((prev) =>
       prev.map((row, i) => {
-        if (i !== index) return row;
+        // The first crop chosen is taken for every family that has none yet.
+        if (i !== index) return patch.crop && !row.crop ? { ...row, crop: patch.crop } : row;
         const next = { ...row, ...patch };
         if (patch.farmerId !== undefined) {
           const farmer = farmers.find((f) => f.id === patch.farmerId);
@@ -188,7 +219,7 @@ export function GroupsScreen({
         return next;
       }),
     );
-    const keysToClear = ["rows", ...Object.keys(patch).map((k) => `rows.${index}.${k}`)];
+    const keysToClear = ["rows", ...Object.keys(patch).map((k) => `rows.${index}.${k}`), ...(patch.crop ? rows.map((_, i) => `rows.${i}.crop`) : [])];
     if (patch.farmerId !== undefined) {
       keysToClear.push(`rows.${index}.fieldId`);
     }
@@ -211,7 +242,7 @@ export function GroupsScreen({
         preferredDate,
         requestId: request?.id,
         rows: rows.map((r) => {
-          const trimmedQty = r.estimatedQuantity.trim();
+          const trimmedQty = amountOf(r).trim();
           return {
             farmerId: r.farmerId || undefined,
             ...(isTool
@@ -230,6 +261,7 @@ export function GroupsScreen({
       const result = await call<GroupBookingResult>(`/api/groups/${selectedGroupId}/book`, { body: payload });
       setRows([emptyRow(`row-${nextRowKeyRef.current++}`)]);
       setBanner(t("groups.booked", { count: result.count }));
+      setBooked(true);
       window.history.replaceState(null, "", "/office/groups");
       router.refresh();
       window.scrollTo(0, 0);
@@ -332,8 +364,14 @@ export function GroupsScreen({
             )}
           </div>
 
-          <Section title={t("groups.families")} note={acres && `${quantityLabel}: ${t("requests.autoFieldSize")}`}>
+          <Section title={t("groups.families")} note={acres ? `${quantityLabel}: ${t("requests.autoFieldSize")}` : !isTool && selectedService?.hoursPerAcre ? t("groups.hoursHelp") : undefined}>
             {fieldErrors.rows && <p role="alert" className="mb-3 text-sm text-danger">{t(fieldErrors.rows)}</p>}
+            {canAdd.length > 0 && rows.length < MOST && (
+              <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <button type="button" className={ui.secondary} onClick={addMembers}><UsersRound size={17} aria-hidden /> {t("groups.addMembers", { count: canAdd.length })}</button>
+                {withoutField > 0 && <span className="text-sm text-muted">{t("groups.noField", { count: withoutField })}</span>}
+              </div>
+            )}
             {/* One line for each family on a wide screen; each field keeps its own label for screen readers. */}
             <div aria-hidden className={`hidden gap-3 border-b border-line-strong pb-2 text-[0.8125rem] font-medium text-muted lg:grid ${columns}`}>
               <span />
@@ -358,16 +396,18 @@ export function GroupsScreen({
                       <span className="mb-1.5 block lg:sr-only">{t("groups.farmer")}</span>
                       <select name="farmerId"
                         value={row.farmerId === "" ? "" : String(row.farmerId)}
-                        onChange={(e) => updateRow(index, { farmerId: e.target.value ? Number(e.target.value) : "" })}
+                        onChange={(e) => e.target.value === "outsider" ? updateRow(index, { farmerId: "", outsider: true }) : updateRow(index, { farmerId: e.target.value ? Number(e.target.value) : "" })}
                         aria-invalid={wrong("farmerId")}
                         className={ui.input}
                       >
                         <option value="">{t("groups.choose")}</option>
-                        {farmers.map((f) => (
+                        {/* Members only, until someone outside the group is wanted: the whole list is long. */}
+                        {(members.length === 0 || row.outsider ? farmers : members).map((f) => (
                           <option key={f.id} value={f.id}>
                             {f.fullName} ({f.villageName})
                           </option>
                         ))}
+                        {members.length > 0 && !row.outsider && <option value="outsider">{t("groups.outsider")}</option>}
                       </select>
                     </label>
 
@@ -435,8 +475,8 @@ export function GroupsScreen({
                       <input name="estimatedQuantity" autoComplete="off"
                         type="text"
                         inputMode="decimal"
-                        value={row.estimatedQuantity}
-                        onChange={(e) => updateRow(index, { estimatedQuantity: e.target.value })}
+                        value={amountOf(row)}
+                        onChange={(e) => updateRow(index, { estimatedQuantity: e.target.value, typed: true })}
                         placeholder={acres ? undefined : "2"}
                         aria-invalid={wrong("estimatedQuantity")}
                         className={ui.input}
@@ -483,7 +523,7 @@ export function GroupsScreen({
           </button>
         }
       />
-      {banner && <Notice tone="good" role="status">{banner}</Notice>}
+      {banner && <Notice tone="good" role="status">{banner} {booked && <Link href="/office/board?view=queue" className="font-semibold underline underline-offset-2">{t("home.openQueue")}</Link>}</Notice>}
 
       {groups.length === 0 ? (
         <Empty>{t("groups.none")}</Empty>
@@ -513,10 +553,12 @@ export function GroupsScreen({
                     <td className="wide-only">{village}</td>
                     <td className="wide-only">{g.leaderName}</td>
                     <td className="wide-only">{g.leaderPhone}</td>
-                    <td className="num wide-only">{g.memberCount}</td>
+                    <td className="num wide-only">
+                      <button type="button" aria-haspopup="dialog" aria-label={`${g.name}: ${t("groups.members")} ${g.memberCount}`} className="relative z-10 min-h-9 px-1 font-medium text-brand-700 underline underline-offset-2" onClick={() => setListOf(g)}>{g.memberCount}</button>
+                    </td>
                     <td className="num">
                       <span className="max-md:hidden">{g.rateCount}</span>
-                      <span className="md:hidden">{t("groups.summary", { members: g.memberCount, rates: g.rateCount })}</span>
+                      <button type="button" aria-haspopup="dialog" className="relative z-10 min-h-11 underline underline-offset-2 md:hidden" onClick={() => setListOf(g)}>{t("groups.summary", { members: g.memberCount, rates: g.rateCount })}</button>
                     </td>
                     <td className="num end">
                       <Link href={`/office/groups?book=${g.id}`} aria-label={`${t("groups.book")}: ${g.name}`} className="whole text-sm font-semibold whitespace-nowrap text-brand-700" onClick={startBooking}>
@@ -530,6 +572,19 @@ export function GroupsScreen({
           </table>
         )}</Paged>
       )}
+
+      <Sheet title={listOf?.name ?? ""} note={t("groups.members")} open={listOf !== null} onClose={() => setListOf(null)}>
+        {listOf?.memberCount === 0 ? <Empty>{t("groups.noMembers")}</Empty> : (
+          <ul className="divide-y divide-line border-y border-line">
+            {farmers.filter((f) => f.farmerGroupId === listOf?.id).map((f) => (
+              <li key={f.id} className="flex items-center justify-between gap-4 py-2.5">
+                <span><Link href={`/office/farmers/${f.id}`} className="font-medium hover:underline">{f.fullName}</Link><span className="block text-sm text-muted">{f.villageName}</span></span>
+                <a href={`tel:+91${f.phone}`} className="inline-flex shrink-0 items-center font-medium text-brand-700 hover:underline pointer-coarse:min-h-11">{f.phone}</a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Sheet>
 
       <Sheet title={t("groups.createTitle")} open={showNew} onClose={() => setShowNew(false)}>
         <form onSubmit={handleCreateGroup} className="grid gap-5" noValidate>
