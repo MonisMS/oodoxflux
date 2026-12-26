@@ -9,20 +9,23 @@ import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { dateText, fromIndia } from "@/shared/dates";
 import type { VillageItem } from "@/shared/schemas/farmers";
-import type { RainfallLogItem, RainFetched, VillageForecast, VillageRainSummary } from "@/shared/schemas/rain";
+import type { RainfallLogItem, RainFetched, SowingVillage, VillageForecast, VillageRainSummary } from "@/shared/schemas/rain";
 import { VillagePicker, villageLabel } from "../farmers/VillagePicker";
 import { Day } from "../khata/parts";
 import { VillageMap } from "../VillageMap";
+import { WhatIf } from "./WhatIf";
 
 export function RainScreen({
   initialVillages,
   initialRecent,
   villageOptions,
+  sowing,
   today,
 }: {
   initialVillages: VillageRainSummary[];
   initialRecent: RainfallLogItem[];
   villageOptions: VillageItem[];
+  sowing: SowingVillage[];
   today: string;
 }) {
   const { t, i18n } = useTranslation();
@@ -185,6 +188,8 @@ export function RainScreen({
           </div>
         </form>
       </Sheet>
+
+      <WhatIf villages={sowing} today={today} />
 
       <Section
         title={t("rain.auto.title")}

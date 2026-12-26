@@ -103,6 +103,14 @@ SELECT pg_temp.story_book(farmer_id, field_id, 'seed_drill', 'soybean', pg_temp.
                           pg_temp.demo_at(pg_temp.demo_today() - 1, TIME '08:00') + n * interval '9 minutes')
 FROM story_farmer WHERE village IN ('Hatod', 'Sanwer') AND n = 1;
 
+-- "What if it rains tomorrow?": more soybean farmers wait in dry villages, and four drills cannot reach them all in five days.
+-- They asked after everyone else who waits for the drill, and none of them is one of the forty sprayer farmers below.
+SELECT pg_temp.story_book(farmer_id, field_id, 'seed_drill', 'soybean', pg_temp.demo_today() + 3, acres, 'queued',
+                          pg_temp.demo_at(pg_temp.demo_today() - 1, TIME '17:00') + i * interval '4 minutes')
+FROM (SELECT farmer_id, field_id, acres, row_number() OVER (ORDER BY any_n DESC) AS i FROM story_farmer
+      WHERE village IN ('Badnawar', 'Bagli', 'Barotha', 'Depalpur', 'Hatpipliya', 'Kesur', 'Nalchha', 'Sonkatch', 'Tirla')
+        AND any_n > 150 AND acres >= 4 ORDER BY any_n DESC LIMIT 38) AS asking;
+
 -- ---------- The rain day: six jobs tomorrow in the two wet villages, and two on the days after ----------
 DO $$
 DECLARE

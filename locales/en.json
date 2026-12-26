@@ -378,6 +378,56 @@
       "part": "{{mm}} mm of this is an estimate",
       "ahead": "Forecast:",
       "estimate": "Estimate"
+    },
+    "whatIf": {
+      "title": "What if it rains tomorrow?",
+      "help": "Try it before it happens. The app acts as if these villages have their 100 mm and plans every farmer waiting to sow soybean. Nothing is saved.",
+      "nobody": "Nobody is waiting to sow soybean.",
+      "villages": "Villages where it rains (farmers waiting)",
+      "day": "Day of the rain",
+      "start": "See who gets a time",
+      "working": "Planning…",
+      "chooseVillage": "Choose at least one village.",
+      "chooseDay": "Choose a day from tomorrow up to {{days}} days ahead.",
+      "want": "Farmers want sowing",
+      "get": "Get a time",
+      "miss": "Miss out",
+      "days": "Sowing days:",
+      "wetDay": "Fields are too wet on the day of the rain, so work starts the day after.",
+      "around": "Farmers are planned in queue order, around everything already booked.",
+      "everyone": "Everyone gets a time. Nothing more is needed.",
+      "choices": "What would help?",
+      "short": {
+        "drill": "Seed drills run out first.",
+        "tractor": "Tractors run out first.",
+        "operator": "Operators run out first."
+      },
+      "have": "Working now: {{drills}} seed drills, {{tractors}} tractors, {{operators}} operators ({{away}} on leave in these days).",
+      "choice": {
+        "nothing": "Do nothing",
+        "hours": "Work 2 more hours a day",
+        "leave": "Operators on leave come back",
+        "drill": "Rent one more seed drill",
+        "all": "All of these together"
+      },
+      "nothingHelp": "The usual day, 6 am to 8 pm.",
+      "about": {
+        "hours": "5 am to 9 pm on all five days.",
+        "leave": "{{names}}",
+        "drill": "Only the drill. One of our own tractors must be free to pull it.",
+        "all": "Longer days, everyone at work and one rented drill."
+      },
+      "nobodyAway": "Nobody is on leave in these days.",
+      "best": "Best single step",
+      "noneHelps": "None of these steps helps on its own.",
+      "served": "{{served}} of {{total}} farmers",
+      "more_one": "{{count}} more",
+      "more_other": "{{count}} more",
+      "noMore": "No more",
+      "missList": "These farmers miss out",
+      "missHelp": "Call them early, so they can look for another drill.",
+      "getList_one": "See the {{count}} farmer who gets a time",
+      "getList_other": "See the {{count}} farmers who get a time"
     }
   },
   "groups": {
