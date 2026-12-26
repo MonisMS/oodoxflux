@@ -14,5 +14,5 @@ export const fromIndia = (day: string, hour: number) => new Date(Date.parse(`${d
 const locale = (language: string) => (language === "hi" ? "hi-IN" : "en-IN");
 export const dateText = (at: Date, language: string) =>
   at.toLocaleDateString(locale(language), { timeZone: ZONE, day: "numeric", month: "short" });
-export const timeText = (at: Date, language: string) =>
-  at.toLocaleTimeString(locale(language), { timeZone: ZONE, hour: "numeric", minute: "2-digit", hour12: true });
+export const timeText = (at: Date, language: string, clock: "12h" | "24h" = "12h") =>
+  at.toLocaleTimeString(locale(language), clock === "24h" ? { timeZone: ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" } : { timeZone: ZONE, hour: "numeric", minute: "2-digit", hour12: true });

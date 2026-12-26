@@ -8,7 +8,7 @@
     "latest": "Last sent",
     "refresh": "Refresh",
     "history": "Past bookings",
-    "region": "Village locations · select a marker for rainfall",
+    "region": "Indore, Dewas and Dhar districts. Choose a village to see its rain.",
     "hide": "Hide PIN",
     "show": "Show PIN",
     "menu": "Menu",
@@ -2018,16 +2018,13 @@
     "freeTimes_other": "{{count}} free times",
     "dayFull": "Nothing is free on this day.",
     "nextFree": "Next free:",
-    "part": {
-      "morning": "Morning",
-      "afternoon": "Afternoon",
-      "evening": "Evening"
-    },
-    "taken": "Taken",
     "lost": "The time you chose is no longer free. Choose another one.",
     "pickTime": "Choose a free time, or put the farmer in the waiting list.",
     "backToDay": "Back to their day",
-    "swapped": "Someone just took that machine. Another one is free at the same time: check it and approve again."
+    "swapped": "Someone just took that machine. Another one is free at the same time: check it and approve again.",
+    "clock": "Clock",
+    "12h": "12h",
+    "24h": "24h"
   },
   "machineType": {
     "tractor": "Tractor",

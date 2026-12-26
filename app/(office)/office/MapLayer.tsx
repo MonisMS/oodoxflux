@@ -1,8 +1,9 @@
 "use client";
 import { useEffect } from "react";
-import { MapContainer, ScaleControl, CircleMarker, Tooltip, useMap } from "react-leaflet";
+import { MapContainer, ScaleControl, CircleMarker, Polygon, TileLayer, Tooltip, useMap } from "react-leaflet";
 import { useTranslation } from "react-i18next";
 import "leaflet/dist/leaflet.css";
+import { DISTRICTS } from "@/shared/districts";
 import type { VillageRainSummary as Village } from "@/shared/schemas/rain";
 
 /** The same colours as the key above the map. */
@@ -12,7 +13,7 @@ const point = (v: Village): [number, number] => [v.latitude, v.longitude];
 function Pan({ selected }: { selected: Village }) {
   const map = useMap();
   useEffect(() => {
-    map.panInside(point(selected), { padding: [65, 65] });
+    map.panInside(point(selected), { padding: [100, 65] });
   }, [map, selected]);
   return null;
 }
@@ -31,13 +32,17 @@ export default function MapLayer({
     <>
       <MapContainer
         className="village-grid h-full w-full [&_.leaflet-bar]:border-line-strong! [&_.leaflet-bar_a]:text-ink! [&_.leaflet-control-attribution]:text-muted! [&_.leaflet-control-attribution_a]:text-muted! [&_.leaflet-control-scale-line]:border-muted! [&_.leaflet-control-scale-line]:text-muted!"
-        zoomSnap={0.25}
-        minZoom={3}
+        minZoom={7}
         maxZoom={16}
         bounds={villages.map(point)}
         boundsOptions={{ padding: [25, 25], maxZoom: 12 }}
         scrollWheelZoom={false}
       >
+        {/* The real map. Without internet the plain grid shows behind the markers, and everything else still works. */}
+        <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' />
+        {DISTRICTS.map(({ name, outline }) => (
+          <Polygon key={name} positions={outline} interactive={false} pathOptions={{ color: MARKER.ready, weight: 2, opacity: 0.7, dashArray: "6 5", fillOpacity: 0.05 }} />
+        ))}
         <ScaleControl imperial={false} />
         <Pan selected={selected} />
         {villages.map((v) => (
