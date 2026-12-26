@@ -1,0 +1,199 @@
+"use client";
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { ApiError, call } from "@/lib/api-client";
+import { ui } from "@/lib/ui";
+import { formatAcres } from "@/shared/format";
+import type { RequestItem, ServiceOption } from "@/shared/schemas/requests";
+import { villageLabel } from "../farmers/VillagePicker";
+
+export function BookFromRequestForm({
+  request,
+  services,
+  defaultDate,
+  onBooked,
+  onCancel,
+}: {
+  request: RequestItem;
+  services: ServiceOption[];
+  defaultDate: string;
+  onBooked: (bookingId: number, queuePosition: number | null) => void;
+  onCancel: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [serviceId, setServiceId] = useState<number | "">(request.rentalServiceId ?? services[0]?.id ?? "");
+  const [fieldId, setFieldId] = useState<number | "">(request.fields[0]?.id ?? "");
+  const [crop, setCrop] = useState<"soybean" | "wheat" | "other" | "">("");
+  const [toolKind, setToolKind] = useState<"battery_sprayer" | "water_pump">("battery_sprayer");
+  const [preferredDate, setPreferredDate] = useState(defaultDate);
+  const [estimatedQuantity, setEstimatedQuantity] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [fields, setFields] = useState<Record<string, string>>({});
+
+  const selectedService = services.find((s) => s.id === serviceId);
+  const isTool = selectedService?.isTakeHome ?? false;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setFields({});
+    if (!request.farmerId) {
+      setError(t("requests.callBackFirst"));
+      return;
+    }
+    setBusy(true);
+    try {
+      const body: Record<string, unknown> = {
+        farmerId: request.farmerId,
+        serviceId: serviceId || undefined,
+        preferredDate,
+        requestId: request.id,
+      };
+      if (isTool) {
+        body.toolKind = toolKind;
+        body.estimatedQuantity = estimatedQuantity ? Number(estimatedQuantity) : 1;
+      } else {
+        body.fieldId = fieldId || undefined;
+        body.crop = crop || undefined;
+        if (estimatedQuantity.trim()) body.estimatedQuantity = Number(estimatedQuantity);
+      }
+      const result = await call<{ id: number; queuePosition: number | null }>("/api/bookings", { body });
+      onBooked(result.id, result.queuePosition);
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err;
+      setError(err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message));
+      setFields(err.fields);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-4 space-y-3 rounded-xl border border-brand-100 bg-brand-50/40 p-4" noValidate>
+      <h4 className="font-semibold text-brand-800">{t("requests.bookTitle")}</h4>
+      {error && (
+        <p role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm font-medium">
+          <span className="mb-1 block">{t("requests.service")}</span>
+          <select
+            value={serviceId === "" ? "" : String(serviceId)}
+            aria-invalid={Boolean(fields.serviceId)}
+            onChange={(e) => setServiceId(e.target.value ? Number(e.target.value) : "")}
+            className={ui.input}
+          >
+            <option value="">{t("replan.choose")}</option>
+            {services.map((svc) => (
+              <option key={svc.id} value={svc.id}>
+                {(i18n.language === "hi" && svc.nameHi) || svc.name}
+              </option>
+            ))}
+          </select>
+          {fields.serviceId && <span className="mt-1 block text-xs text-danger">{fields.serviceId}</span>}
+        </label>
+
+        <label className="block text-sm font-medium">
+          <span className="mb-1 block">{t("requests.preferredDate")}</span>
+          <input
+            type="date"
+            value={preferredDate}
+            aria-invalid={Boolean(fields.preferredDate)}
+            onChange={(e) => setPreferredDate(e.target.value)}
+            className={ui.input}
+          />
+          {fields.preferredDate && <span className="mt-1 block text-xs text-danger">{fields.preferredDate}</span>}
+        </label>
+
+        {isTool ? (
+          <label className="block text-sm font-medium">
+            <span className="mb-1 block">{t("requests.toolKind")}</span>
+            <select
+              value={toolKind}
+              onChange={(e) => setToolKind(e.target.value as "battery_sprayer" | "water_pump")}
+              className={ui.input}
+            >
+              <option value="battery_sprayer">{t("requests.tools.battery_sprayer")}</option>
+              <option value="water_pump">{t("requests.tools.water_pump")}</option>
+            </select>
+          </label>
+        ) : (
+          <>
+            <label className="block text-sm font-medium">
+              <span className="mb-1 block">{t("requests.field")}</span>
+              {request.fields.length === 0 ? (
+                <p className="rounded-xl border border-line bg-surface p-2 text-xs text-muted">
+                  {t("requests.noFields")}{" "}
+                  <Link href={`/office/farmers/${request.farmerId}`} className="font-semibold text-brand-700 underline">
+                    {t("farmers.addField")}
+                  </Link>
+                </p>
+              ) : (
+                <select
+                  value={fieldId === "" ? "" : String(fieldId)}
+                  aria-invalid={Boolean(fields.fieldId)}
+                  onChange={(e) => setFieldId(e.target.value ? Number(e.target.value) : "")}
+                  className={ui.input}
+                >
+                  <option value="">{t("replan.choose")}</option>
+                  {request.fields.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label} ({formatAcres(f.areaAcres)} {t("farmers.units.acre")} ·{" "}
+                      {villageLabel({ name: f.villageName, nameHi: f.villageNameHi }, i18n.language)})
+                    </option>
+                  ))}
+                </select>
+              )}
+              {fields.fieldId && <span className="mt-1 block text-xs text-danger">{fields.fieldId}</span>}
+            </label>
+
+            <label className="block text-sm font-medium">
+              <span className="mb-1 block">{t("requests.crop")}</span>
+              <select
+                value={crop}
+                aria-invalid={Boolean(fields.crop)}
+                onChange={(e) => setCrop(e.target.value as "soybean" | "wheat" | "other" | "")}
+                className={ui.input}
+              >
+                <option value="">{t("replan.choose")}</option>
+                <option value="soybean">{t("requests.crops.soybean")}</option>
+                <option value="wheat">{t("requests.crops.wheat")}</option>
+                <option value="other">{t("requests.crops.other")}</option>
+              </select>
+              {fields.crop && <span className="mt-1 block text-xs text-danger">{fields.crop}</span>}
+            </label>
+          </>
+        )}
+
+        <label className="block text-sm font-medium">
+          <span className="mb-1 block">
+            {t("requests.quantity", { unit: selectedService?.billingUnit ?? "hour" })}
+          </span>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={estimatedQuantity}
+            aria-invalid={Boolean(fields.estimatedQuantity)}
+            onChange={(e) => setEstimatedQuantity(e.target.value)}
+            placeholder={selectedService?.billingUnit === "acre" ? t("requests.autoFieldSize") : "2"}
+            className={ui.input}
+          />
+          {fields.estimatedQuantity && <span className="mt-1 block text-xs text-danger">{fields.estimatedQuantity}</span>}
+        </label>
+      </div>
+
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" disabled={busy} className={ui.primary}>
+          {busy ? t("auth.wait") : t("requests.addToQueue")}
+        </button>
+        <button type="button" className={ui.secondary} onClick={onCancel}>
+          {t("farmers.cancel")}
+        </button>
+      </div>
+    </form>
+  );
+}
