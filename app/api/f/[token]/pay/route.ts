@@ -8,5 +8,5 @@ import { readFarmerLink } from "@/server/farmers/link";
 export const POST = publicApi(async (_request, context: RouteContext<"/api/f/[token]/pay">) => {
   const farmer = await readFarmerLink(getDb(), (await context.params).token);
   if (!farmer) throw new AppError(404, "NOT_FOUND", "Not found.");
-  return startOnline(getDb(), farmer.id);
+  return startOnline(farmer.id);
 });

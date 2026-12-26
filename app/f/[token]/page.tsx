@@ -5,7 +5,7 @@ import { Logo } from "@/components/Logo";
 import { DemoBack } from "@/components/DemoBack";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { SavedCopy } from "@/components/SavedCopy";
-import { onlinePay } from "@/server/billing/online";
+import { collectOnline, onlinePay } from "@/server/billing/online";
 import { upiAccount } from "@/server/billing/upi";
 import { getDb } from "@/server/db";
 import { readFarmerLink } from "@/server/farmers/link";
@@ -33,6 +33,7 @@ export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">
   const db = getDb();
   const farmer = await readFarmerLink(db, token);
   if (!farmer) notFound();
+  await collectOnline(farmer.id);
   const [times, portalData, jobs, options] = await Promise.all([
     newTimesFor(db, farmer.id),
     getFarmerPortalData(db, farmer.id),
