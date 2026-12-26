@@ -1,14 +1,20 @@
 "use client";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Empty, Face, PageHeader, Pager, Segments, Sheet } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
+import { rupees } from "@/shared/money";
 import {
   FARMERS_PER_PAGE,
+  farmerListQuerySchema,
+  mobileDigits,
+  PHONE_PATTERN,
+  type FarmerListQuery,
   type FarmerListItem,
   type FarmerProfile,
   type GroupOption,
@@ -17,13 +23,14 @@ import {
 } from "@/shared/schemas/farmers";
 import { VillagePicker, villageLabel } from "./VillagePicker";
 
-
 export function FarmersScreen({
+  initialQuery,
   initialItems,
   initialTotal,
   villages,
   groups,
 }: {
+  initialQuery: FarmerListQuery;
   initialItems: FarmerListItem[];
   initialTotal: number;
   villages: VillageItem[];
@@ -31,14 +38,26 @@ export function FarmersScreen({
 }) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
-  const [items, setItems] = useState(initialItems);
-  const [total, setTotal] = useState(initialTotal);
-  const [q, setQ] = useState("");
-  const [villageFilter, setVillageFilter] = useState<number | "">("");
-  const [sort, setSort] = useState<"name" | "newest">("name");
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const refreshSeqRef = useRef(0);
+  // The address holds the search, so the back button opens the same list.
+  const params = useSearchParams();
+  const asked = farmerListQuerySchema.safeParse(Object.fromEntries(params));
+  const query: FarmerListQuery = { ...(asked.success ? asked.data : { sort: "name" as const, page: 1 }), pageSize: FARMERS_PER_PAGE };
+  const { page, sort, q = "", villageId: villageFilter = "" } = query;
+  const isInitial = JSON.stringify([initialQuery.q ?? "", initialQuery.villageId ?? "", initialQuery.sort, initialQuery.page]) === JSON.stringify([q, villageFilter, sort, page]);
+  const list = useQuery({
+    queryKey: ["farmers", "list", q, villageFilter, sort, page],
+    queryFn: () => call<{ items: FarmerListItem[]; total: number }>(`/api/farmers?${new URLSearchParams({ sort, page: String(page), pageSize: String(FARMERS_PER_PAGE), ...(q && { q }), ...(villageFilter && { villageId: String(villageFilter) }) })}`),
+    ...(isInitial && { initialData: { items: initialItems, total: initialTotal } }), staleTime: 5_000, placeholderData: keepPreviousData,
+  });
+  const { items, total } = list.data ?? { items: [], total: 0 };
+  const loading = list.isFetching;
+  /** Changes the search. Anything but a new page starts again at the first one. */
+  function show(change: Record<string, string>) {
+    const next = new URLSearchParams(params);
+    next.delete("page");
+    for (const [key, value] of Object.entries(change)) if (value) next.set(key, value); else next.delete(key);
+    window.history.replaceState(null, "", next.size ? `?${next}` : window.location.pathname);
+  }
   const [showAdd, setShowAdd] = useState(false);
 
   // Add farmer form state
@@ -51,36 +70,9 @@ export function FarmersScreen({
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
 
-  async function refresh(nextQ = q, nextVillage = villageFilter, nextSort = sort, nextPage = page) {
-    const seq = ++refreshSeqRef.current;
-    setError("");
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        sort: nextSort,
-        page: String(nextPage),
-        pageSize: String(FARMERS_PER_PAGE),
-      });
-      if (nextQ.trim()) params.set("q", nextQ.trim());
-      if (nextVillage) params.set("villageId", String(nextVillage));
-      const data = await call<{ items: FarmerListItem[]; total: number }>(`/api/farmers?${params}`);
-      if (seq !== refreshSeqRef.current) return;
-      setItems(data.items);
-      setTotal(data.total);
-    } catch (err) {
-      if (seq !== refreshSeqRef.current) return;
-      if (err instanceof ApiError) {
-        setError(err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message));
-      }
-    } finally {
-      if (seq === refreshSeqRef.current) setLoading(false);
-    }
-  }
-
-  async function handleSearch(e: FormEvent) {
+  function handleSearch(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setPage(1);
-    await refresh(q, villageFilter, sort, 1);
+    show({ q: String(new FormData(e.currentTarget).get("q")).trim() });
   }
 
   async function handleAdd(e: FormEvent) {
@@ -120,10 +112,14 @@ export function FarmersScreen({
       {error}
     </p>
   );
-  const go = (next: number) => {
-    setPage(next);
-    void refresh(q, villageFilter, sort, next);
-  };
+  function openAdd(withPhone = phone) {
+    setError("");
+    setFields({});
+    setPhone(withPhone);
+    setShowAdd(true);
+  }
+  const typedPhone = PHONE_PATTERN.test(mobileDigits(q)) ? mobileDigits(q) : "";
+  const listError = list.error instanceof ApiError ? (list.error.status === 0 ? t("errors.noConnection") : t(`api.${list.error.code}`, list.error.message)) : "";
 
   return (
     <div className="grid gap-6">
@@ -134,11 +130,7 @@ export function FarmersScreen({
           <button
             type="button"
             className={ui.primary}
-            onClick={() => {
-              setError("");
-              setFields({});
-              setShowAdd(true);
-            }}
+            onClick={() => openAdd()}
           >
             <Plus size={17} aria-hidden /> {t("farmers.add")}
           </button>
@@ -166,7 +158,7 @@ export function FarmersScreen({
                 type="tel"
                 inputMode="numeric"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(-10))}
+                onChange={(e) => setPhone(mobileDigits(e.target.value))}
                 placeholder="9876543210"
                 aria-invalid={Boolean(fields.phone)}
                 className={ui.input}
@@ -221,7 +213,7 @@ export function FarmersScreen({
           </div>
         </form>
       </Sheet>
-      {!showAdd && problem}
+      {listError && <p role="alert" className="rounded-lg bg-danger-50 p-3 text-sm text-danger">{listError}</p>}
 
       <div data-paged className="scroll-mt-20" aria-busy={loading}>
         <form role="search" onSubmit={handleSearch} className="mb-3 flex flex-wrap items-center gap-2">
@@ -229,8 +221,8 @@ export function FarmersScreen({
             <Search size={17} aria-hidden className="pointer-events-none absolute inset-y-0 left-3 my-auto text-muted" />
             <input name="q" autoComplete="off"
               type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
+              defaultValue={q}
+              maxLength={100}
               placeholder={t("farmers.searchHint")}
               aria-label={t("farmers.search")}
               className={`${ui.input} pl-9`}
@@ -244,32 +236,27 @@ export function FarmersScreen({
               label={t("farmers.village")}
               villages={villages}
               value={villageFilter}
-              onChange={(next) => {
-                setVillageFilter(next);
-                setPage(1);
-                void refresh(q, next, sort, 1);
-              }}
+              onChange={(next) => show({ villageId: String(next) })}
               allowAll
             />
           </div>
           <select name="sort"
             aria-label={t("farmers.sort")}
             value={sort}
-            onChange={(e) => {
-              const next = e.target.value as "name" | "newest";
-              setSort(next);
-              setPage(1);
-              void refresh(q, villageFilter, next, 1);
-            }}
-            className={`${ui.input} w-32! max-sm:flex-1 max-sm:min-w-[40%]`}
+            onChange={(e) => show({ sort: e.target.value })}
+            className={`${ui.input} w-36! max-sm:flex-1 max-sm:min-w-[40%]`}
           >
             <option value="name">{t("farmers.sortName")}</option>
             <option value="newest">{t("farmers.sortNewest")}</option>
+            <option value="owes">{t("farmers.sortOwes")}</option>
           </select>
         </form>
 
-        {items.length === 0 ? (
-          <Empty>{t("farmers.none")}</Empty>
+        {list.data && items.length === 0 ? (
+          <Empty>
+            <p>{t("farmers.none")}</p>
+            {typedPhone && <button type="button" className={`${ui.secondary} mt-3`} onClick={() => openAdd(typedPhone)}><Plus size={17} aria-hidden /> {t("farmers.addWith", { phone: typedPhone })}</button>}
+          </Empty>
         ) : (
           <table className="data">
             <thead>
@@ -278,7 +265,7 @@ export function FarmersScreen({
                 <th>{t("auth.phone")}</th>
                 <th>{t("farmers.village")}</th>
                 <th>{t("menu.groups")}</th>
-                <th className="num">{t("farmers.fields")}</th>
+                <th className="num">{t("khata.due")}</th>
               </tr>
             </thead>
             <tbody>
@@ -292,12 +279,12 @@ export function FarmersScreen({
                     <span className="block text-sm text-muted md:hidden">{farmer.phone} · {villageLabel({ name: farmer.villageName, nameHi: farmer.villageNameHi }, i18n.language)}</span>
                     </span></span>
                   </td>
-                  <td className="wide-only">{farmer.phone}</td>
+                  <td className="wide-only"><a href={`tel:+91${farmer.phone}`} className="relative z-10 underline-offset-2 hover:underline">{farmer.phone}</a></td>
                   <td className="wide-only">{villageLabel({ name: farmer.villageName, nameHi: farmer.villageNameHi }, i18n.language)}</td>
                   <td className="text-muted">{farmer.groupName}</td>
-                  <td className="num end">
-                    <span className="max-md:hidden">{farmer.fieldCount}</span>
-                    <span className="text-sm text-muted md:hidden">{t("farmers.fieldCount", { count: farmer.fieldCount })}</span>
+                  <td className="num end whitespace-nowrap">
+                    {Number(farmer.due) < 0 ? <span className="text-brand-700">{t("khata.advance", { amount: rupees(-Number(farmer.due)) })}</span>
+                      : Number(farmer.due) > 0 ? <strong className="font-semibold">{rupees(farmer.due)}</strong> : <span className="text-muted max-md:hidden">{rupees(0)}</span>}
                   </td>
                 </tr>
               ))}
@@ -305,7 +292,7 @@ export function FarmersScreen({
           </table>
         )}
 
-        <Pager page={page} size={FARMERS_PER_PAGE} total={total} busy={loading} onPage={go} />
+        <Pager page={page} size={FARMERS_PER_PAGE} total={total} busy={loading} onPage={(next) => show({ page: String(next) })} />
       </div>
     </div>
   );

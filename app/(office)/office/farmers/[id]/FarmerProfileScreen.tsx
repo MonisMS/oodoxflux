@@ -7,17 +7,22 @@ import { Badge, Empty, PageHeader, Section, Segments, Sheet, Stats, type Tone, P
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { formatAcres, formatMoney } from "@/shared/format";
-import type {
-  FarmerProfile,
-  FieldItem,
-  GroupOption,
-  LanguageCode,
-  VillageItem,
+import {
+  mobileDigits,
+  type FarmerProfile,
+  type FieldItem,
+  type GroupOption,
+  type LanguageCode,
+  type VillageItem,
 } from "@/shared/schemas/farmers";
 import { FieldForm } from "../FieldForm";
 import { VillagePicker, villageLabel } from "../VillagePicker";
+import { When } from "@/components/When";
 import { Day } from "../../khata/parts";
+import { boardLink } from "../../new-booking/FarmerBox";
 
+/** Work still to come opens on the board or in the waiting list. */
+const OPEN = ["queued", "scheduled", "in_progress"];
 const STATUS_TONE: Record<string, Tone> = { in_progress: "warn", completed: "good", cancelled: "bad" };
 
 export function FarmerProfileScreen({
@@ -148,7 +153,7 @@ export function FarmerProfileScreen({
               <span className="mb-1.5 block">{t("auth.phone")}</span>
               <input name="phone" autoComplete="off"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(-10))}
+                onChange={(e) => setPhone(mobileDigits(e.target.value))}
                 aria-invalid={Boolean(fields.phone)}
                 className={ui.input}
               />
@@ -219,7 +224,9 @@ export function FarmerProfileScreen({
         items={[
           { label: t("farmers.billed"), value: formatMoney(profile.khata.totalBilled) },
           { label: t("farmers.paid"), value: formatMoney(profile.khata.totalPaid) },
-          { label: t("farmers.balance"), value: formatMoney(profile.khata.balanceDue), tone: Number(profile.khata.balanceDue) > 0 ? "bad" : "neutral" },
+          Number(profile.khata.balanceDue) < 0
+            ? { label: t("khata.advanceLabel"), value: formatMoney(String(-Number(profile.khata.balanceDue))), tone: "good" }
+            : { label: t("farmers.balance"), value: formatMoney(profile.khata.balanceDue), tone: Number(profile.khata.balanceDue) > 0 ? "bad" : "neutral" },
         ]}
       />
 
@@ -287,14 +294,16 @@ export function FarmerProfileScreen({
                 </thead>
                 <tbody>
                   {page.map((b) => (
-                    <tr key={b.id}>
+                    <tr key={b.id} className={OPEN.includes(b.status) ? "linked" : undefined}>
                       <td>
-                        <span className="font-medium">{(i18n.language === "hi" && b.serviceNameHi) || b.serviceName}</span>
+                        {OPEN.includes(b.status)
+                          ? <Link href={boardLink(b.id, b.startsAt)} className="whole font-medium">{(i18n.language === "hi" && b.serviceNameHi) || b.serviceName}</Link>
+                          : <span className="font-medium">{(i18n.language === "hi" && b.serviceNameHi) || b.serviceName}</span>}
                         <span className="block text-sm text-muted"># {b.id}</span>
                       </td>
-                      <td>{b.fieldLabel}<span className="md:hidden">{b.fieldLabel && ", "}<Day day={b.preferredDate} />, {formatAcres(b.estimatedQuantity)} {t(`khata.unit.${b.billingUnit}`, b.billingUnit)}</span></td>
-                      <td className="wide-only whitespace-nowrap"><Day day={b.preferredDate} /></td>
-                      <td className="num wide-only whitespace-nowrap">{formatAcres(b.estimatedQuantity)} {t(`khata.unit.${b.billingUnit}`, b.billingUnit)}</td>
+                      <td>{b.fieldLabel}<span className="md:hidden">{b.fieldLabel && ", "}{b.startsAt ? <When at={b.startsAt} /> : <Day day={b.preferredDate} />}, {formatAcres(b.estimatedQuantity)} {t(`khata.unit.${b.billingUnit}`, { count: Number(b.estimatedQuantity) })}</span></td>
+                      <td className="wide-only whitespace-nowrap">{b.startsAt ? <When at={b.startsAt} /> : <Day day={b.preferredDate} />}</td>
+                      <td className="num wide-only whitespace-nowrap">{formatAcres(b.estimatedQuantity)} {t(`khata.unit.${b.billingUnit}`, { count: Number(b.estimatedQuantity) })}</td>
                       <td className="end"><Badge tone={STATUS_TONE[b.status] ?? "neutral"}>{t(`portal.statuses.${b.status}`, b.status)}</Badge></td>
                     </tr>
                   ))}

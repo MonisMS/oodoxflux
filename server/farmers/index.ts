@@ -85,6 +85,7 @@ export async function listFarmers(
     ? sql`ORDER BY CASE WHEN f.full_name ILIKE ${`${escapeLike(query.q)}%`} OR f.phone LIKE ${`${escapeLike(query.q)}%`} THEN 0
         WHEN f.full_name ILIKE ${`% ${escapeLike(query.q)}%`} THEN 1
         WHEN v.name ILIKE ${`${escapeLike(query.q)}%`} OR v.name_hi ILIKE ${`${escapeLike(query.q)}%`} THEN 2 ELSE 3 END, f.full_name, f.id`
+    : query.sort === "owes" ? sql`ORDER BY coalesce((SELECT fb.balance_due FROM farmer_balance fb WHERE fb.farmer_id = f.id), 0) DESC, f.full_name, f.id`
     : query.sort === "newest" ? sql`ORDER BY f.created_at DESC, f.id DESC` : sql`ORDER BY f.full_name ASC, f.id ASC`;
   const offset = (query.page - 1) * query.pageSize;
 
@@ -94,7 +95,7 @@ export async function listFarmers(
       sql`SELECT f.id, f.full_name AS "fullName", f.phone, f.village_id AS "villageId",
                  v.name AS "villageName", v.name_hi AS "villageNameHi",
                  f.farmer_group_id AS "farmerGroupId", fg.name AS "groupName",
-                 (SELECT count(*)::int FROM field fl WHERE fl.farmer_id = f.id) AS "fieldCount"
+                 coalesce((SELECT fb.balance_due FROM farmer_balance fb WHERE fb.farmer_id = f.id), 0)::text AS due
           FROM farmer f
           JOIN village v ON v.id = f.village_id
           LEFT JOIN farmer_group fg ON fg.id = f.farmer_group_id

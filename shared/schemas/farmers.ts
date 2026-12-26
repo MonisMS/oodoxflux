@@ -13,7 +13,7 @@ const AREA_PATTERN = /^\d{1,6}(\.\d{1,2})?$/;
 
 export const AREA_UNITS = ["acre", "bigha"] as const;
 export const LANGUAGE_CODES = ["hi", "en"] as const;
-export const FARMER_SORTS = ["name", "newest", "match"] as const;
+export const FARMER_SORTS = ["name", "newest", "owes", "match"] as const;
 
 export type AreaUnit = (typeof AREA_UNITS)[number];
 export type LanguageCode = (typeof LANGUAGE_CODES)[number];
@@ -119,7 +119,8 @@ export interface FarmerListItem {
   villageNameHi: string | null;
   farmerGroupId: number | null;
   groupName: string | null;
-  fieldCount: number;
+  /** What they still have to pay. Below zero when they paid ahead. */
+  due: string;
 }
 
 export interface FieldItem {

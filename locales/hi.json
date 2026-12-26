@@ -280,8 +280,6 @@
     "sortNewest": "नए पहले",
     "find": "खोजें",
     "none": "कोई किसान नहीं मिला।",
-    "fieldCount_one": "{{count}} खेत",
-    "fieldCount_other": "{{count}} खेत",
     "billed": "कुल बिल",
     "paid": "कुल भुगतान",
     "balance": "बकाया",
@@ -302,7 +300,8 @@
     "bookingsTitle": "हाल की बुकिंग",
     "noBookings": "अभी कोई बुकिंग नहीं।",
     "toolsOut": "अभी दिए गए औज़ार",
-    "fields": "खेत"
+    "sortOwes": "सबसे ज़्यादा बाकी",
+    "addWith": "{{phone}} वाला किसान जोड़ें"
   },
   "requests": {
     "channels": {

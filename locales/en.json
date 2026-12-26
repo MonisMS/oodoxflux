@@ -280,8 +280,6 @@
     "sortNewest": "Newest",
     "find": "Search",
     "none": "No farmers found.",
-    "fieldCount_one": "{{count}} field",
-    "fieldCount_other": "{{count}} fields",
     "billed": "Total billed",
     "paid": "Total paid",
     "balance": "Balance due",
@@ -302,7 +300,8 @@
     "bookingsTitle": "Recent bookings",
     "noBookings": "No bookings yet.",
     "toolsOut": "Tools currently out",
-    "fields": "Fields"
+    "sortOwes": "Owes most",
+    "addWith": "Add a farmer with {{phone}}"
   },
   "requests": {
     "channels": {
