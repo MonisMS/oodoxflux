@@ -9,7 +9,7 @@ import type { BillJob, BillPart, CashWithOperator, FarmerKhata, Invoice, KhataFa
 // The bill follows from the job card: hours or acres the farmer agreed to, at the price fixed when booked.
 // Payments go to the farmer's account, not to one bill.
 
-const DAYS_TO_PAY = 30;
+export const DAYS_TO_PAY = 30;
 const ACRES_MARGIN = 0.15;
 const notFound = () => new AppError(404, "NOT_FOUND", "Not found.");
 
@@ -60,14 +60,14 @@ export async function jobsToBill(db: Db, farmerId?: number): Promise<BillJob[]> 
 }
 
 /** Bills and payments of one farmer run one after the other. */
-async function lockFarmer(tx: Tx, farmerId: number) {
+export async function lockFarmer(tx: Tx, farmerId: number) {
   const [farmer] = await rows<{ language: "hi" | "en" }>(tx, sql`SELECT preferred_language AS language FROM farmer WHERE id = ${farmerId} FOR UPDATE`);
   if (!farmer) throw notFound();
   return farmer;
 }
 
 /** The next number of this money year (April to March), such as DAR/2026-27/000124. The lock keeps two bills from taking one number. */
-async function nextInvoiceNo(tx: Tx, today: string): Promise<string> {
+export async function nextInvoiceNo(tx: Tx, today: string): Promise<string> {
   const [year, month] = today.split("-").map(Number) as [number, number];
   const start = month >= 4 ? year : year - 1;
   const prefix = `DAR/${start}-${String((start + 1) % 100).padStart(2, "0")}/`;

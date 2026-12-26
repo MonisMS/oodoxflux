@@ -77,7 +77,14 @@
     "PART_NOT_READY": "Another machine is still finishing this field. Bill both parts together.",
     "PARTS_TOGETHER": "Put every part of this field on the same bill.",
     "NOTHING_TO_BILL": "There are no hours or acres to bill on this job.",
-    "UPI_ALREADY_SAVED": "A payment with this UPI reference is already saved."
+    "UPI_ALREADY_SAVED": "A payment with this UPI reference is already saved.",
+    "TOOL_BOOKING_DONE": "This farmer is not waiting any more. Refresh the list.",
+    "WRONG_TOOL": "Choose a tool of the kind the farmer asked for.",
+    "TOOL_NOT_FREE": "This tool is not in the store. Choose another one.",
+    "NOT_THEIR_TURN": "Other farmers are ahead in the queue. Give it to the next farmer, or move this one up with a reason.",
+    "ALREADY_RETURNED": "This tool is already back.",
+    "NOT_RETURNED": "Take the tool back first.",
+    "TOOL_BILLED": "This tool is already on a bill."
   },
   "farmers": {
     "count_one": "{{count}} farmer",
@@ -566,6 +573,69 @@
       "reference": "Enter the UPI reference: 6 to 35 letters and numbers",
       "reason": "Write the reason",
       "jobs": "Choose a job"
+    }
+  },
+  "tools": {
+    "title": "Tools",
+    "intro": "Who has each sprayer and pump, who is late, and who is next.",
+    "kind": {
+      "battery_sprayer": "Battery sprayer",
+      "water_pump": "Water pump"
+    },
+    "condition": {
+      "good": "Good",
+      "worn": "Worn",
+      "damaged": "Damaged",
+      "lost": "Lost"
+    },
+    "inStore": "{{tool}}: in store",
+    "withFarmers": "With farmers",
+    "late": "Late",
+    "outTitle": "With farmers",
+    "nobodyHas": "Every tool is in the store.",
+    "lateBy_one": "{{count}} day late",
+    "lateBy_other": "{{count}} days late",
+    "due": "Due back",
+    "takeBack": "Take back",
+    "conditionNow": "Condition now",
+    "damage": "Damage in rupees",
+    "damageNote": "What is damaged?",
+    "refundHow": "How you return the deposit",
+    "rentLine_one": "Rent, {{count}} day",
+    "rentLine_other": "Rent, {{count}} days",
+    "lateLine_one": "Late, {{count}} day",
+    "lateLine_other": "Late, {{count}} days",
+    "refund": "Deposit to give back",
+    "onBill": "Added to the farmer's bill",
+    "saveReturn": "Tool is back",
+    "isBack": "{{name}}: tool is back",
+    "close": "Close",
+    "waitingTitle": "Waiting list",
+    "waitingHelp": "First asked, first served. Sprayers and pumps have separate lists.",
+    "nobodyWaits": "Nobody is waiting.",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "movedUp": "Moved up: {{reason}}",
+    "handOut": "Hand out",
+    "waits": "Waiting for a tool",
+    "which": "Tool",
+    "howLong": "Days needed",
+    "depositHow": "Deposit {{amount}}, paid by",
+    "saveOut": "Deposit taken, hand out",
+    "fromDay": "Needed from",
+    "add": "Add to the list",
+    "added": "Added to the waiting list.",
+    "unknown": "This number is not saved yet. Add the farmer first:",
+    "unbilled": "Returned, but not on a bill",
+    "makeBill": "Make the bill",
+    "toRepair": "To repair",
+    "repaired": "Repaired",
+    "errors": {
+      "tool": "Choose a tool",
+      "days": "Enter 1 to 30 days",
+      "condition": "Choose the condition",
+      "damage": "Enter the damage in rupees",
+      "note": "Write what is damaged"
     }
   }
 }
