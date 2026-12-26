@@ -1,4 +1,19 @@
 {
+  "messages": {
+    "remind": "Queue reminders now",
+    "noLongerPending": "This message is no longer pending. The list has been refreshed.",
+    "queued": "New reminders ready for WhatsApp: {{count}}",
+    "reminderError": "Could not queue reminders. Try again.",
+    "empty": "No messages waiting to be sent.",
+    "loadError": "Messages could not load. Try again.",
+    "retry": "Try again",
+    "saveError": "Could not mark the message as sent. Try again.",
+    "open": "Open WhatsApp",
+    "mark": "Mark as sent",
+    "confirm": "Have you sent this message in WhatsApp?",
+    "yes": "Yes, mark as sent",
+    "cancel": "Cancel"
+  },
   "app": {
     "name": "Dharti Agri Rentals",
     "tagline": "Farm machines, on time",
@@ -782,6 +797,7 @@
       "lost": "Lost"
     },
     "inStore": "{{tool}}: in store",
+    "stockList": "Tools in store by number",
     "withFarmers": "With farmers",
     "late": "Late",
     "outTitle": "With farmers",
@@ -791,6 +807,7 @@
     "due": "Due back",
     "takeBack": "Take back",
     "conditionNow": "Condition now",
+    "conditionOut": "Condition at checkout",
     "damage": "Damage in rupees",
     "damageNote": "What is damaged?",
     "refundHow": "How you return the deposit",

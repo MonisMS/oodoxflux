@@ -84,8 +84,19 @@ async function reset(client) {
   await seed(client);
 }
 
-const command = { migrate, seed, reset }[process.argv[2]];
-if (!command) throw new Error("Use: migrate, seed or reset");
+async function demo(client) {
+  if (!isLocal && !new URL(url).pathname.startsWith("/check_")) {
+    throw new Error("Demo reset requires a disposable check_ database on your test branch.");
+  }
+  if (!isLocal && (!process.env.DEMO_PIN || process.env.DEMO_PIN === "1234")) {
+    throw new Error("Set a private DEMO_PIN before resetting the demo.");
+  }
+  await reset(client);
+  await client.query(readFileSync("db/demo.sql", "utf8"));
+}
+
+const command = { migrate, seed, reset, demo }[process.argv[2]];
+if (!command) throw new Error("Use: migrate, seed, reset or demo");
 const client = new pg.Client({ connectionString: url });
 await client.connect();
 try {
