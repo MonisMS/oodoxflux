@@ -1,15 +1,13 @@
 import "server-only";
 import { rows, sql, type Db } from "../db";
 import { farmerLink } from "../farmers/link";
+import { shortTexts, type SmsSource } from "./sms";
 
 type Pending = {
-  id: number;
   phone: string;
-  body: string;
   reminder: boolean;
-  farmerId: number | null;
   version: number | null;
-};
+} & SmsSource;
 
 // Older SMS fixtures and current WhatsApp messages use different keys for the same booking.
 // Rank all notifications, including sent ones, before selecting the pending rows.
@@ -28,7 +26,8 @@ export async function pendingMessages(db: Db, id?: number) {
       SELECT sources.*, max(id) OVER (PARTITION BY booking_id) AS latest_id FROM sources
     )
     SELECT o.id, o.to_phone AS phone, o.body, f.id AS "farmerId", f.link_version AS version,
-           o.template_code IN ('dues_reminder','tool_overdue') AS reminder
+           o.template_code IN ('dues_reminder','tool_overdue') AS reminder, o.template_code AS template, o.language,
+           o.booking_id AS "bookingId", i.id AS "invoiceId", tc.id AS "checkoutId"
     FROM latest o
     LEFT JOIN booking b ON b.id = o.booking_id
     LEFT JOIN invoice i ON o.dedupe_key = 'bill_ready:' || i.id
@@ -63,6 +62,7 @@ export async function pendingMessages(db: Db, id?: number) {
       END
     ORDER BY o.created_at DESC, o.id DESC
   `);
+  const sms = await shortTexts(db, messages);
   return messages.flatMap(({ id, phone, body, farmerId, version, reminder }) => {
     // Reject a revoked link even if the old number has been assigned to someone else.
     if (body.includes("/f/")) {
@@ -70,6 +70,6 @@ export async function pendingMessages(db: Db, id?: number) {
     } else if (reminder && farmerId && version) {
       body += " " + farmerLink(farmerId, version);
     }
-    return [{ id, phone, body }];
+    return [{ id, phone, body, sms: sms.get(id)! }];
   });
 }

@@ -154,6 +154,24 @@ import { base, book, check, code, farmerIn, finish, machine, nextDay, one, opera
   check("both say the price and booking number, for a farmer without internet",
     messages.every((m) => m.body.includes(`रेट: ${rupees(rate)} प्रति`) && m.body.includes(`अंदाज़न खर्च: ${rupees(cost)}`) && m.body.includes(`DHR-${String(booked.data.id).padStart(4, "0")}`)), messages);
   check("the queue message says which field", messages[1].body.includes("खेत: "), messages[1].body);
+  const texts = (await send("GET", "/api/messages")).data;
+  const short = texts.find((row) => row.body === messages[0].body);
+  check("the SMS is short: time, operator, price and number, in at most 2 parts",
+    short.sms.length <= 134 && /9:00/.test(short.sms) && short.sms.includes(`₹${rate.toLocaleString("en-IN")}/`) && /ऑपरेटर \d{10}/.test(short.sms) && short.sms.includes("DHR-") && !/http|undefined|null|NaN/.test(short.sms), short.sms);
+  check("every waiting message has an SMS text", texts.every((row) => row.sms && !/undefined|null|NaN|\{/.test(row.sms)), texts.filter((row) => !row.sms));
+  const bySms = await send("POST", `/api/messages/${short.id}/sent?by=sms`);
+  const kept = await one("SELECT channel::text, status::text, body FROM notification_outbox WHERE id = $1", [short.id]);
+  check("sending by SMS keeps the text that was sent", bySms.status === 200 && kept.channel === "sms" && kept.status === "sent" && kept.body === short.sms, kept);
+  check("another way of sending is refused", (await send("POST", `/api/messages/${texts.find((row) => row.id !== short.id).id}/sent?by=pigeon`)).status === 400);
+  console.log("     ", short.sms);
+  // Missed calls.
+  const phone = "7999912345";
+  const [first, again, future] = [new Date(Date.now() - 5 * 3_600_000).toISOString(), undefined, new Date(Date.now() + 3_600_000).toISOString()];
+  const missed = (calledAt) => send("POST", "/api/requests", { channel: "missed_call", callerPhone: phone, calledAt });
+  const saved = await missed(again);
+  const earlier = await missed(first);
+  check("a missed call keeps the earliest time, and is saved once", saved.status === 201 && earlier.data.merged && Date.parse(earlier.data.request.receivedAt) === Date.parse(first), earlier.data);
+  check("a call from the future is refused", (await missed(future)).status === 400);
   const path = new URL(/https?:\S+/.exec(messages[0].body)[0]).pathname;
   const open = await fetch(base + path);
   check("the link in the message opens without a login", open.status === 200);

@@ -8,7 +8,7 @@ import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { formatAcres } from "@/shared/format";
-import { PHONE_PATTERN, type FarmerLookupResult, type GroupOption, type VillageItem } from "@/shared/schemas/farmers";
+import { mobileDigits, PHONE_PATTERN, type FarmerLookupResult, type GroupOption, type VillageItem } from "@/shared/schemas/farmers";
 import {
   LOGGABLE_CHANNELS,
   MAX_VOICE_NOTE_BYTES,
@@ -44,6 +44,9 @@ export function RequestsScreen({
   // Log contact form
   const [channel, setChannel] = useState<(typeof LOGGABLE_CHANNELS)[number]>("missed_call");
   const [callerPhone, setCallerPhone] = useState("");
+  // Empty means now. A farmer who called earlier keeps that place in the queue.
+  const [calledAt, setCalledAt] = useState("");
+  const phoneRef = useRef<HTMLInputElement>(null);
   const [rentalServiceId, setRentalServiceId] = useState<number | "">("");
   const [farmerGroupId, setFarmerGroupId] = useState<number | "">("");
   const [note, setNote] = useState("");
@@ -97,7 +100,7 @@ export function RequestsScreen({
 
   async function handlePhoneChange(value: string) {
     const seq = ++lookupSeqRef.current;
-    const cleaned = value.replace(/\D/g, "").slice(0, 10);
+    const cleaned = mobileDigits(value);
     setCallerPhone(cleaned);
     if (PHONE_PATTERN.test(cleaned)) {
       try {
@@ -161,7 +164,7 @@ export function RequestsScreen({
         if (rentalServiceId) body.rentalServiceId = rentalServiceId;
         if (channel === "group" && farmerGroupId) body.farmerGroupId = farmerGroupId;
         if (note.trim()) body.note = note.trim();
-      }
+      } else if (calledAt) body.calledAt = `${calledAt}:00+05:30`;
       const res = await call<{ request: RequestItem; merged: boolean }>("/api/requests", { body });
       let audioFailed = false;
       if (pendingAudio) {
@@ -173,6 +176,7 @@ export function RequestsScreen({
       }
       lookupSeqRef.current += 1;
       setCallerPhone("");
+      setCalledAt("");
       setHeard("");
       setNote("");
       setRentalServiceId("");
@@ -182,6 +186,8 @@ export function RequestsScreen({
       setLookup(null);
       setBanner(res.merged ? t("requests.merged") : t("requests.logged"));
       if (audioFailed) setError(t("requests.audioFailedAfterSave"));
+      // Ready for the next number in the call log.
+      if (channel === "missed_call") phoneRef.current?.focus();
       await loadList("new");
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
@@ -304,7 +310,7 @@ export function RequestsScreen({
             <input
               type="tel"
               inputMode="numeric"
-              maxLength={10}
+              ref={phoneRef}
               value={callerPhone}
               onChange={(e) => void handlePhoneChange(e.target.value)}
               placeholder="9876543210"
@@ -313,6 +319,20 @@ export function RequestsScreen({
             />
             {formFields.callerPhone && <span className="mt-1 block text-xs text-danger">{formFields.callerPhone}</span>}
           </label>
+
+          {channel === "missed_call" && (
+            <label className="block text-sm font-medium">
+              <span className="mb-1 block">{t("requests.calledAt")}</span>
+              <input
+                type="datetime-local"
+                value={calledAt}
+                onChange={(e) => setCalledAt(e.target.value)}
+                aria-invalid={Boolean(formFields.calledAt)}
+                className={ui.input}
+              />
+              <span className="mt-1 block text-xs text-muted">{t("requests.calledAtHelp")}</span>
+            </label>
+          )}
 
           {channel !== "missed_call" && (
             <label className="block text-sm font-medium">
@@ -469,6 +489,9 @@ export function RequestsScreen({
 
               {(item.status === "new" || item.status === "called_back") && (
                 <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <a href={`tel:+91${item.callerPhone}`} className={ui.secondary}>
+                    <Phone aria-hidden size={17} /> {t("requests.callNow")}
+                  </a>
                   {item.status === "new" && (
                     <button
                       type="button"

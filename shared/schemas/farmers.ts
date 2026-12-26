@@ -2,6 +2,11 @@ import { z } from "zod";
 import { idSchema } from "./bookings";
 
 export const PHONE_PATTERN = /^[6-9]\d{9}$/;
+/** The 10 digits of an Indian mobile number, however it was pasted: +91 98765 43210, 098765 43210 or 98765-43210. */
+export function mobileDigits(value: string): string {
+  const digits = value.replace(/\D/g, "").replace(/^0+/, "");
+  return (digits.length > 10 && digits.startsWith("91") ? digits.slice(2) : digits).slice(0, 10);
+}
 export const MAX_FIELD_ACRES = 500;
 const MAX_ENTERED_AREA = 999_999.99;
 const AREA_PATTERN = /^\d{1,6}(\.\d{1,2})?$/;

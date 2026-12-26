@@ -1,10 +1,14 @@
-import { api, readId } from "@/server/api";
+import { z } from "zod";
+import { api, readId, readQuery } from "@/server/api";
 import { rows, sql, withTransaction } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { OFFICE } from "@/shared/roles";
 import { pendingMessages } from "@/server/messages/pending";
 
-export const POST = api<RouteContext<"/api/messages/[id]/sent">>(OFFICE, async ({ context }) => {
+const sentSchema = z.object({ by: z.enum(["whatsapp", "sms"]).default("whatsapp") });
+
+export const POST = api<RouteContext<"/api/messages/[id]/sent">>(OFFICE, async ({ context, request }) => {
+  const { by } = readQuery(request, sentSchema);
   const id = await readId(context.params);
   return withTransaction(async (tx) => {
     const [message] = await rows<{ status: string }>(tx,
@@ -14,7 +18,7 @@ export const POST = api<RouteContext<"/api/messages/[id]/sent">>(OFFICE, async (
     const [pending] = await pendingMessages(tx, id);
     if (!pending) throw new AppError(409, "MESSAGE_NOT_QUEUED", "Refresh the message list.");
     await tx.execute(sql`UPDATE notification_outbox SET status = 'sent', sent_at = now(),
-      body = ${pending.body}, channel = 'whatsapp' WHERE id = ${id}`);
+      body = ${by === "sms" ? pending.sms : pending.body}, channel = ${by}::outbox_channel WHERE id = ${id}`);
     return { ok: true };
   });
 });
