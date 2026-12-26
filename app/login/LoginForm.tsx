@@ -66,15 +66,19 @@ export function LoginForm({ demo }: { demo: boolean }) {
   };
   const field = (name: string) => ({ name, error: fields[name] && t(fields[name]) });
 
-  const [first, ...rest] = t("app.name").split(" ");
   return (
     <main className="login-page relative grid min-h-dvh max-lg:grid-rows-[auto_1fr] lg:grid-cols-2">
-      <section className="relative isolate flex min-h-44 flex-col overflow-hidden p-6 pt-16 lg:sticky lg:top-0 lg:min-h-dvh lg:self-start lg:p-9 xl:p-12">
-        <Image src="/login-rows.webp" alt="" fill sizes="(min-width: 1024px) 50vw, 100vw" preload className="-z-10 object-cover opacity-90 [mask-image:linear-gradient(to_bottom,black_65%,transparent)] lg:[mask-image:linear-gradient(to_right,black_70%,transparent)] object-[50%_45%] lg:object-center" />
+      <section className="relative isolate flex flex-col px-5 pt-3 pb-16 lg:sticky lg:top-0 lg:min-h-dvh lg:self-start lg:overflow-hidden lg:p-9 xl:p-12">
+        {/* On a phone the photo runs on behind the top of the card and fades out there. */}
+        <div aria-hidden className="absolute inset-x-0 top-0 -bottom-28 -z-10 [mask-image:linear-gradient(to_bottom,black_calc(100%-8rem),transparent)] lg:bottom-0 lg:opacity-90 lg:[mask-image:linear-gradient(to_right,black_70%,transparent)]">
+          <Image src="/login-rows.webp" alt="" fill sizes="(min-width: 1024px) 50vw, 100vw" preload className="object-cover object-[50%_70%] md:object-[50%_60%] lg:object-center" />
+        </div>
         <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-2/5 [mask-image:linear-gradient(to_right,black_70%,transparent)] bg-linear-to-t from-[#101c0ccc] to-transparent max-lg:hidden" />
         <span aria-hidden className="mb-5 grid size-14 place-items-center rounded-full bg-[#f6f8d8] text-brand-700 max-lg:hidden"><Sprout size={26} strokeWidth={1.7} /></span>
-        <p className="max-w-[13ch] font-serif text-[1.75rem] lg:max-w-[11ch] leading-[1.150] font-semibold tracking-tight text-brand-800 lg:text-[3.250rem] [html:lang(hi)_&]:max-w-[14ch] [html:lang(hi)_&]:leading-[1.350]">{t("auth.headline")}</p>
-        <span aria-hidden className="mt-4 h-[3px] w-14 rounded-full bg-leaf lg:mt-6" />
+        <Brand className="min-h-11 lg:hidden" />
+        <p className="mt-5 font-serif text-[clamp(1.75rem,9vw,2.25rem)] leading-[1.1] font-semibold tracking-tight whitespace-pre-line text-brand-800 lg:mt-0 lg:max-w-[11ch] lg:text-[3.250rem] lg:leading-[1.150] lg:whitespace-normal [html:lang(hi)_&]:leading-[1.350] lg:[html:lang(hi)_&]:max-w-[14ch]">{t("auth.headline").replace(", ", ",\n")}</p>
+        <p className="mt-2 text-base font-medium text-[#3d4636] lg:hidden">{t("auth.taglineShort")}</p>
+        <span aria-hidden className="mt-6 h-[3px] w-14 rounded-full bg-leaf max-lg:hidden" />
         <p className="mt-5 mb-6 max-w-xs text-[1.0625rem] text-[#3d4636] max-lg:hidden">{t("auth.tagline")}</p>
         <ul className="mt-auto grid grid-cols-3 divide-x divide-white/20 rounded-2xl border border-white/10 bg-[#16240fbf] py-5 text-center text-white backdrop-blur-sm max-lg:hidden">
           {WHY.map(([key, Icon]) => (
@@ -92,13 +96,10 @@ export function LoginForm({ demo }: { demo: boolean }) {
           <LanguageToggle />
         </div>
       </div>
-      <div className="login-panel flex flex-col items-center justify-center px-4 pb-2 lg:px-8 lg:pt-16">
+      <div className="login-panel relative flex flex-col items-center px-4 pb-2 lg:justify-center lg:px-8 lg:pt-16">
         <Card className="w-full max-w-[27rem] gap-5 rounded-3xl border-[#dce3d4] bg-white px-5 py-6 shadow-[0_5px_0_#e4ebdb,0_16px_36px_rgba(38,61,33,0.08)] sm:px-8">
           <CardHeader className="justify-items-center gap-1 px-0 text-center">
-            <div className="mb-2 flex items-center gap-2.5">
-              <LogoMark className="size-9" />
-              <p className="font-serif text-xl font-semibold tracking-tight text-brand-800">{first} <span className="text-leaf">{rest.join(" ")}</span></p>
-            </div>
+            <Brand className="mb-2 max-lg:hidden" />
             <h1 className="text-3xl text-brand-800">{t("auth.welcome")}</h1>
             <CardDescription className="text-base">{t("auth.subtitle")}</CardDescription>
           </CardHeader>
@@ -161,6 +162,18 @@ export function LoginForm({ demo }: { demo: boolean }) {
         </p>
       </div>
     </main>
+  );
+}
+
+/** Logo and name: over the photo on phones, in the card on wider screens. */
+function Brand({ className }: { className: string }) {
+  const { t } = useTranslation();
+  const [first, ...rest] = t("app.name").split(" ");
+  return (
+    <div className={`flex items-center gap-2.5 ${className}`}>
+      <LogoMark className="size-9" />
+      <p className="font-serif text-lg leading-[1.15] font-semibold tracking-tight text-brand-800 lg:text-xl lg:leading-normal">{first} <span className="text-leaf max-lg:block max-lg:text-brand-700">{rest.join(" ")}</span></p>
+    </div>
   );
 }
 

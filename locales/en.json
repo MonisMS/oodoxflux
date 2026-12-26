@@ -64,6 +64,7 @@
     "tagline": "Farm machines, on time",
     "signOut": "Sign out",
     "install": "Install the app",
+    "installShort": "Install",
     "otherLanguage": "हिंदी",
     "menu": "Menu"
   },
@@ -107,6 +108,7 @@
     "seeQueue": "See the public queue",
     "headline": "Every field ready, on time",
     "tagline": "Tractors, seed drills and harvesters for 40 villages. Booked, tracked and billed in one place.",
+    "taglineShort": "Farm machines for 40 villages",
     "welcome": "Welcome back",
     "why": {
       "queue": "Fair queue",

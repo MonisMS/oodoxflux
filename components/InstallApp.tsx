@@ -39,14 +39,16 @@ export function InstallApp() {
   return null;
 }
 
-/** Shown only when this browser can install the app and has not done so yet. */
+/** Shown only when this browser can install the app and has not done so yet. Compact is for beside the language button: one word on a phone, only the icon on a very narrow one. */
 export function InstallButton({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
   const ask = useSyncExternalStore(subscribe, () => offer, () => null);
   if (!ask) return null;
   return (
-    <button type="button" className={compact ? ui.secondary : `${ui.secondary} min-h-13! w-full text-[1.0625rem]!`} onClick={() => void ask.prompt().finally(() => set(null))}>
-      <Download aria-hidden size={compact ? 16 : 20} /> {t("app.install")}
+    <button type="button" aria-label={t("app.install")} className={compact ? `${ui.secondary} max-lg:px-3` : `${ui.secondary} min-h-13! w-full text-[1.0625rem]!`} onClick={() => void ask.prompt().finally(() => set(null))}>
+      <Download aria-hidden size={compact ? 16 : 20} />
+      {compact && <span className="max-[22.5rem]:hidden lg:hidden">{t("app.installShort")}</span>}
+      <span className={compact ? "max-lg:hidden" : undefined}>{t("app.install")}</span>
     </button>
   );
 }

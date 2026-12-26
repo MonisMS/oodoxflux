@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* There is no dark theme. Without this, a phone in dark mode turns the shadcn/ui fields grey. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* Keep the login controls in view without clipping validation messages or zoomed text. */
 @media (max-height: 760px), (width < 64rem) and (max-height: 920px) {
@@ -16,10 +18,13 @@
   .login-page > section > span { margin-block: 8px; }
   .login-page > section > p:last-of-type { margin-block: 8px 12px; }
 }
+@media (width < 64rem) and (max-height: 920px) {
+  .login-page > section { padding-top: 8px; }
+}
 @media (width < 64rem) and (max-height: 840px) {
-  .login-page > section { min-height: 0; padding: 60px 20px 12px; }
-  .login-page > section > p:first-of-type { max-width: none; font-size: 1.375rem; }
-  .login-page > section > span { display: none; }
+  .login-page > section { padding-bottom: 36px; }
+  .login-page > section > p:first-of-type { margin-top: 8px; font-size: 1.75rem; }
+  .login-page > section > p:nth-of-type(2) { margin-top: 2px; }
 }
 @media (max-height: 680px) {
   .login-panel [data-slot="card"] { gap: 8px; padding-block: 10px; }
@@ -28,8 +33,13 @@
   .login-panel { padding-bottom: 0; }
 }
 @media (width < 64rem) and (max-height: 700px) {
-  .login-page > section { height: 62px; padding: 0; }
-  .login-page > section > p:first-of-type { display: none; }
+  .login-page > section { padding-bottom: 24px; }
+  .login-page > section > p:first-of-type { margin-top: 10px; font-size: 1.375rem; white-space: normal; }
+  .login-page > section > p:nth-of-type(2) { display: none; }
+}
+@media (width < 64rem) and (max-height: 600px) {
+  .login-page > section { padding-bottom: 10px; }
+  .login-page > section > p:first-of-type { margin-top: 0; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
