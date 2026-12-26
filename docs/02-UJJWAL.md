@@ -1,0 +1,101 @@
+# Ujjwal: board, jobs and money
+
+You own the path from a scheduled job to a paid bill.
+Read `00-TEAM-PLAN.md` first.
+
+## Hour 0–1: before the app is ready
+
+- [ ] Read `modules/job-cards/`, `modules/billing/` and `features/jobs/` in odoo-makeaton.
+- [ ] Agree the inputs and outputs of `createInvoice` and `recordPayment` with Monis.
+- [ ] Sketch the operator job screens for a phone.
+
+## Hour 1–4: the basics
+
+### Board and queue: `/office/board`
+
+Copy from `features/bookings/`: `BookingBoardPage`, `DayGrid`, `QueueTable`, `BookingForm`, `BookingActions`.
+
+- One row for each machine and each driver, from 6 am to 8 pm.
+- Travel time, repairs and leave each look different.
+- Refresh every 5 seconds with TanStack Query's `refetchInterval`, instead of the old live stream.
+- Moving someone up the queue needs a reason, and the reason is shown.
+- Suggest the job length: `acres ÷ acres_per_hour`, rounded up. Staff can change it.
+- Use Monis's functions to book and move jobs.
+
+### Operator job: `/op`
+
+Copy from `features/jobs/`: `JobsPage`, `JobPage`, `StartJobForm`, `FinishJobForm`, `PhotoUploader`, `FuelForm`, `ConfirmPanel`.
+Server logic: `modules/job-cards/` and `modules/fuel/`.
+
+| Step | What is saved |
+|---|---|
+| Start | Start meter |
+| During | Stuck minutes, reason, and whether the engine was on |
+| During | Diesel: litres and cost, linked to the machine **and** the job |
+| Finish | End meter, acres done, at least one photo of the finished field |
+| Agree | The farmer agrees or disputes on this phone or their own |
+
+- [ ] An operator sees only their own jobs. Check this on the server.
+- [ ] The end meter can't be lower than the start.
+- [ ] Big buttons, readable in sunlight, in Hindi.
+
+**Photos**
+- Shrink to about 1600 px on the phone. Vercel refuses uploads over 4.5 MB.
+- Save in Vercel Blob. The old code saves to a folder, which doesn't last on Vercel.
+- Show photos only to staff, that operator and that farmer.
+
+**No signal:** the old app keeps drafts on the phone (`features/jobs/offline/`). Move it only if the basics are done by hour 4. Otherwise keep the form filled in and let the operator retry.
+
+### First bill
+
+Copy from `modules/billing/`. Only agreed jobs can be billed, and each job card can be on only one live bill. By hour 4, one normal job must go all the way to a paid bill.
+
+## Hour 4–8: disputes and money
+
+### Disputes: `/office/review`
+
+```
+Operator finishes → Farmer agrees ─────────────→ Bill
+                  → Farmer disputes → Staff review → Farmer agrees → Bill
+```
+
+- The farmer chooses what is wrong (acres, stuck time or other) and adds a note.
+- Staff see the meter readings, photos, saved field size and the farmer's note together.
+- Staff can correct acres or stuck time, but must give a reason. Keep the old values in `audit_log`.
+- If the farmer is away, staff can agree for them with a reason. Show clearly that staff did it.
+- If acres done differ from the booked acres by more than 15%, show a warning before billing.
+
+### Bills
+
+- `createInvoice` accepts several job cards, so the 4-acre and 6-acre jobs share **one bill**.
+- Hold the first part's bill until the second part is done.
+- Each line shows the job, date, machine, quantity, unit, rate and amount.
+- Show stuck time as a ₹0 line, so the farmer can see it wasn't charged.
+- Print "Hire of agricultural machinery: no GST charged".
+- To fix a wrong bill, void it with a reason and make a new one. Never edit an issued bill.
+
+### Payments and khata
+
+- Payments go to the farmer's account, not to one bill. The old design already does this.
+- Accept cash, UPI and part payments. UPI needs its reference number.
+- [ ] Refuse the same UPI reference twice. The old rule only checks that one is present. Monis adds the unique rule in the new migration; you show a clear message when it refuses.
+- [ ] Cash taken in the field: the operator records it, and staff mark it as handed over (`modules/field-cash/`).
+
+**Shared rule for double taps:** disable the button, and make the server return the existing result if the job is already finished or billed.
+
+## Check Monis's work
+
+Review Monis's booking and re-plan code, and look for:
+- a write that isn't in the transaction
+- a preview that saves something
+- an overlap error that shows as a crash
+
+## Done when
+
+- [ ] Tests 6 to 9 and 11 in the team plan pass on the live link.
+- [ ] A job goes from "scheduled" to "paid" on a real phone.
+- [ ] You can explain how the bill amount comes from what the operator recorded.
+
+## Be ready to help
+
+If Monis is behind at hour 4, you take mid-field breakdown. The steps are in `01-MONIS.md`.
