@@ -1,12 +1,15 @@
 import "server-only";
-import { rows, sql, type Db } from "../db";
+import { rows, sql, type Db, type Tx } from "../db";
+import { AppError } from "../errors";
 import { SOWING_RAIN_MM } from "../rain";
 import { seasonStart } from "../rain/queries";
+import { updateBooking } from "../scheduling/bookings";
 import { indiaDay } from "@/shared/dates";
 import type {
   FarmerPortalData,
   PortalAsk,
   PortalBooking,
+  PortalFarmer,
   PortalInvoice,
   PortalInvoiceLine,
   PortalPayment,
@@ -25,7 +28,13 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
   const today = indiaDay(new Date());
   const start = seasonStart(today);
 
-  const [askRows, bookingRows, summaryRows, invoiceRows, paymentRows] = await Promise.all([
+  const [farmerRows, askRows, bookingRows, summaryRows, invoiceRows, paymentRows] = await Promise.all([
+    typedRows<PortalFarmer>(
+      db,
+      sql`SELECT f.full_name AS "fullName", f.phone, v.name AS "villageName", v.name_hi AS "villageNameHi"
+          FROM farmer f JOIN village v ON v.id = f.village_id
+          WHERE f.id = ${farmerId}`,
+    ),
     // A call from their number counts too, before staff have written down who it was. An answer of no stays for two weeks.
     typedRows<PortalAsk>(
       db,
@@ -47,18 +56,27 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       serviceName: string;
       serviceNameHi: string;
       serviceCode: string;
+      billingUnit: PortalBooking["billingUnit"];
       fieldLabel: string | null;
       areaAcres: string | null;
       villageName: string;
       villageNameHi: string | null;
       crop: string | null;
+      toolKind: string | null;
+      estimatedQuantity: string | null;
+      quotedRate: string;
+      minimumCharge: string | null;
       preferredDate: string;
       status: PortalBooking["status"];
       startsAt: string | null;
       endsAt: string | null;
+      machines: string[];
       operatorName: string | null;
       operatorPhone: string | null;
+      bookedByName: string | null;
+      bookedByPhone: string | null;
       queuePosition: number | null;
+      canChangeDate: boolean;
       billed: boolean;
       paid: boolean;
       rainMm: number;
@@ -71,18 +89,29 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
     }>(
       db,
       sql`SELECT b.id, rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", rs.code AS "serviceCode",
-                 fl.label AS "fieldLabel", fl.area_acres::text AS "areaAcres",
+                 rs.billing_unit AS "billingUnit",
+                 fl.label AS "fieldLabel", trim_scale(fl.area_acres)::text AS "areaAcres",
                  v.name AS "villageName", v.name_hi AS "villageNameHi",
-                 b.crop, b.preferred_date::text AS "preferredDate", b.status,
+                 b.crop, b.tool_kind::text AS "toolKind",
+                 trim_scale(b.estimated_quantity)::text AS "estimatedQuantity",
+                 b.quoted_rate::text AS "quotedRate",
+                 CASE WHEN b.minimum_charge > 0 THEN b.minimum_charge::text END AS "minimumCharge",
+                 b.preferred_date::text AS "preferredDate", b.status,
                  (SELECT to_char(min(ms.starts_at + make_interval(mins => coalesce(ms.travel_minutes, 0)::int)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                   FROM machine_schedule ms
                   WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled) AS "startsAt",
                  (SELECT to_char(max(ms.ends_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                   FROM machine_schedule ms
                   WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled) AS "endsAt",
+                 coalesce((SELECT array_agg(m.code ORDER BY m.id)
+                  FROM machine_schedule ms JOIN machine m ON m.id = ms.machine_id
+                  WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled), '{}'::text[]) AS machines,
                  op.full_name AS "operatorName",
                  op.phone AS "operatorPhone",
+                 b.booked_by_name AS "bookedByName",
+                 b.booked_by_phone AS "bookedByPhone",
                  bq.queue_position AS "queuePosition",
+                 (b.status = 'queued' AND NOT EXISTS (SELECT 1 FROM job_card jc WHERE jc.booking_id = b.id)) AS "canChangeDate",
                  bill.upto IS NOT NULL AS billed, coalesce(bill.upto <= fb.total_paid, false) AS paid,
                  b.cancel_reason AS "cancelReason",
                  coalesce((SELECT array_agg(p.id::int ORDER BY p.id) FROM job_card jc JOIN job_card_photo p ON p.job_card_id = jc.id WHERE jc.booking_id = b.id), '{}'::int[]) AS "photoIds",
@@ -206,18 +235,27 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       bookingCode: `DHR-${String(row.id).padStart(4, "0")}`,
       serviceName: row.serviceName,
       serviceNameHi: row.serviceNameHi,
+      billingUnit: row.billingUnit,
       fieldLabel: row.fieldLabel,
       areaAcres: row.areaAcres,
       villageName: row.villageName,
       villageNameHi: row.villageNameHi,
       crop: row.crop,
+      toolKind: row.toolKind,
+      estimatedQuantity: row.estimatedQuantity,
+      quotedRate: row.quotedRate,
+      minimumCharge: row.minimumCharge,
       preferredDate: row.preferredDate,
       status: row.status,
       startsAt: row.startsAt,
       endsAt: row.endsAt,
+      machines: row.machines ?? [],
       operatorName: row.operatorName,
       operatorPhone: row.operatorPhone,
+      bookedByName: row.bookedByName,
+      bookedByPhone: row.bookedByPhone,
       queuePosition: row.queuePosition,
+      canChangeDate: Boolean(row.canChangeDate),
       steps: row.paid ? 6 : row.billed ? 5 : row.status === "completed" ? 4 : row.status === "queued" ? 2 : 3,
       waitingForRain,
       isRecent: row.isRecent,
@@ -230,7 +268,11 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
     };
   });
 
+  const farmer = farmerRows[0];
+  if (!farmer) throw new AppError(404, "NOT_FOUND", "Not found.");
+
   return {
+    farmer,
     asks: askRows,
     bookings,
     summary: summaryRows[0] ?? {
@@ -245,4 +287,15 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
     })),
     payments: paymentRows,
   };
+}
+
+/** A farmer moves the day of their own request, while it has no time yet. The rules are the same as in the office. */
+export async function updateFarmerBookingDate(tx: Tx, farmerId: number, bookingId: number, preferredDate: string): Promise<{ id: number; preferredDate: string }> {
+  const [booking] = await rows<{ status: string; day: string }>(
+    tx,
+    sql`SELECT status, preferred_date::text AS day FROM booking WHERE id = ${bookingId} AND farmer_id = ${farmerId}`,
+  );
+  if (!booking) throw new AppError(404, "NOT_FOUND", "That booking does not exist.");
+  if (booking.status !== "queued" || booking.day !== preferredDate) await updateBooking(tx, bookingId, { preferredDate }, { id: null });
+  return { id: bookingId, preferredDate };
 }

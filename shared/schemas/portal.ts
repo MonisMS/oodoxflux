@@ -1,4 +1,17 @@
+import { z } from "zod";
+
 export type PortalBookingStatus = "queued" | "scheduled" | "in_progress" | "completed" | "cancelled";
+
+export const farmerBookingDateSchema = z.object({
+  preferredDate: z.iso.date({ error: "rates.errors.day" }),
+});
+
+export interface PortalFarmer {
+  fullName: string;
+  phone: string;
+  villageName: string;
+  villageNameHi: string | null;
+}
 
 /** How far a request has come: this many of the six steps are done. */
 export const PROGRESS = ["asked", "checked", "timed", "worked", "billed", "paid"] as const;
@@ -20,18 +33,27 @@ export interface PortalBooking {
   bookingCode: string;
   serviceName: string;
   serviceNameHi: string;
+  billingUnit: "hour" | "acre" | "day";
   fieldLabel: string | null;
   areaAcres: string | null;
   villageName: string;
   villageNameHi: string | null;
   crop: string | null;
+  toolKind: string | null;
+  estimatedQuantity: string | null;
+  quotedRate: string;
+  minimumCharge: string | null;
   preferredDate: string;
   status: PortalBookingStatus;
   startsAt: string | null;
   endsAt: string | null;
+  machines: string[];
   operatorName: string | null;
   operatorPhone: string | null;
+  bookedByName: string | null;
+  bookedByPhone: string | null;
   queuePosition: number | null;
+  canChangeDate: boolean;
   /** How many of the PROGRESS steps are done. */
   steps: number;
   waitingForRain: boolean;
@@ -75,6 +97,7 @@ export interface PortalPayment {
 }
 
 export interface FarmerPortalData {
+  farmer: PortalFarmer;
   asks: PortalAsk[];
   bookings: PortalBooking[];
   summary: {

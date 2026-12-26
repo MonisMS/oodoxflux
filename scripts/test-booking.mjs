@@ -1,5 +1,6 @@
 // Checks the booking rules through the real API, including people booking at the same second.
 //   npm run test:booking     with the app running on a LOCAL database. It adds rows: run npm run db:reset after it.
+import { createHmac } from "node:crypto";
 import { base, book, check, code, farmerIn, finish, machine, nextDay, one, operatorCookie, operators, q, send, services, slot, time } from "./test-help.mjs";
 
 // ---------- The last tractor ----------
@@ -206,6 +207,31 @@ import { base, book, check, code, farmerIn, finish, machine, nextDay, one, opera
   check("a new phone number stops the old link", moved.status === 200 && (await fetch(base + path)).status === 404, moved);
   check("the outbox hides revoked links", !(await send("GET", "/api/messages")).data.some((row) => row.body.includes(path)));
   console.log("     ", messages[0].body);
+}
+// ---------- The farmer changes the day from their own link ----------
+{
+  const [day, later] = [nextDay(), nextDay()];
+  const [mine, other] = [await farmerIn("Rau"), await farmerIn("Rau")];
+  const linkOf = async ({ farmerId }) => {
+    const { v } = await one("SELECT link_version AS v FROM farmer WHERE id = $1", [farmerId]);
+    return `${farmerId}-${v}-${createHmac("sha256", process.env.SESSION_SECRET).update(`farmer-link:${farmerId}:${v}`).digest("base64url").slice(0, 22)}`;
+  };
+  const [token, theirs] = [await linkOf(mine), await linkOf(other)];
+  const { id } = (await book(day, "Rau", {}, mine)).data;
+  const change = (preferredDate, as = token, booking = id) => send("PATCH", `/api/f/${as}/bookings/${booking}`, { preferredDate }, "");
+  const row = () => one("SELECT preferred_date::text AS day, quoted_rate AS rate, queued_at::text AS asked FROM booking WHERE id = $1", [id]);
+  const before = await row();
+  const seen = (await send("GET", `/api/f/${token}`, undefined, "")).data;
+  const shown = seen.bookings.find((b) => b.id === id);
+  check("the farmer's page shows their phone, the price and that the day can change", /^[6-9]\d{9}$/.test(seen.farmer.phone) && Number(shown.quotedRate) === Number(before.rate) && shown.canChangeDate, shown);
+  check("another farmer's link cannot change it", (await change(later, theirs)).status === 404 && (await row()).day === day);
+  check("a past day is refused", code(await change("2020-01-01")) === "PAST_DATE" && (await row()).day === day);
+  check("a day that does not exist is refused", (await change("2027-02-31")).status === 400);
+  const moved = await change(later);
+  const after = await row();
+  check("the farmer moves their day, and keeps their price and place in the queue", moved.status === 200 && after.day === later && after.rate === before.rate && after.asked === before.asked, [moved.data, after]);
+  const fixed = await book(day, "Rau", slot(day, 15, 2), other);
+  check("a job with a time can only be moved by the office", fixed.status === 200 && code(await change(later, theirs, fixed.data.id)) === "USE_RESCHEDULE", fixed.data);
 }
 // ---------- Wrong input ----------
 {

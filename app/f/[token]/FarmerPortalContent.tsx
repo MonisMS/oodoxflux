@@ -1,8 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { CalendarCheck, Phone, Printer } from "lucide-react";
+import { CalendarCheck, CalendarClock, Phone, Printer } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { CalendarDate } from "@/components/CalendarDate";
 import { Badge, Empty, Section, Stats, type Tone, Paged } from "@/components/kit";
@@ -10,20 +11,117 @@ import { PayByUpi } from "@/components/PayByUpi";
 import { JobPhotos } from "@/components/JobPhotos";
 import { Progress } from "@/components/Progress";
 import { When } from "@/components/When";
+import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
+import { timeText } from "@/shared/dates";
 import { formatAcres, formatMoney } from "@/shared/format";
-import type { FarmerPortalData, PortalBookingStatus } from "@/shared/schemas/portal";
+import type { FarmerPortalData, PortalBooking, PortalBookingStatus } from "@/shared/schemas/portal";
 import type { UpiAccount } from "@/shared/upi";
 import { PayOnline } from "./PayOnline";
 
 const TONE: Record<PortalBookingStatus, Tone> = { queued: "neutral", scheduled: "good", in_progress: "info", completed: "neutral", cancelled: "neutral" };
 const tab = "data-[state=active]:border-brand-600! data-[state=active]:font-semibold! data-[state=active]:text-ink!";
 
-export function FarmerPortalContent({ data, token, farmerId, upi, online }: { data: FarmerPortalData; token: string; farmerId: number; upi: UpiAccount | null; online: { test: boolean } | null }) {
+function ChangeDateForm({
+  token,
+  booking,
+  today,
+  onDone,
+  onCancel,
+}: {
+  token: string;
+  booking: PortalBooking;
+  today: string;
+  onDone: (nextDate: string) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const [date, setDate] = useState(booking.preferredDate < today ? today : booking.preferredDate);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    if (!date) {
+      setError(t("rates.errors.day"));
+      return;
+    }
+    setBusy(true);
+    try {
+      await call(`/api/f/${encodeURIComponent(token)}/bookings/${booking.id}`, {
+        method: "PATCH",
+        body: { preferredDate: date },
+      });
+      onDone(date);
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err;
+      setError(err.status === 0 ? t("errors.noConnection") : t(err.code === "USE_RESCHEDULE" ? "portal.dateFixedHint" : `api.${err.code}`, err.message));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="live-only mt-2 grid gap-3 rounded-xl border border-line bg-surface p-3" noValidate>
+      <label className="grid gap-1 text-sm font-medium">
+        <span>{t("portal.preferredDate")}</span>
+        <input
+          type="date"
+          min={today}
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+          className={ui.input}
+          aria-invalid={Boolean(error)}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className={ui.primary} disabled={busy}>
+          {busy ? t("auth.wait") : t("portal.saveDate")}
+        </button>
+        <button type="button" className={ui.secondary} disabled={busy} onClick={onCancel}>
+          {t("farmers.cancel")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div className="rounded-lg bg-canvas px-3 py-2">
+    <dt className="text-xs text-muted">{label}</dt>
+    <dd className="font-medium">{children}</dd>
+  </div>
+);
+
+export function FarmerPortalContent({
+  data,
+  token,
+  farmerId,
+  today,
+  upi,
+  online,
+}: {
+  data: FarmerPortalData;
+  token: string;
+  farmerId: number;
+  today: string;
+  upi: UpiAccount | null;
+  online: { test: boolean } | null;
+}) {
   const [view, setView] = useState("jobs");
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [dateNotice, setDateNotice] = useState<{ id: number; date: string } | null>(null);
+  const router = useRouter();
   const { t, i18n } = useTranslation();
   const hindi = i18n.language === "hi";
   const owes = Number(data.summary.balanceDue) > 0;
+  const farmerVillage = (hindi && data.farmer.villageNameHi) || data.farmer.villageName;
 
   // Finished work stays with the current bookings until a week after its bill.
   const isPast = (b: (typeof data.bookings)[number]) => !b.isRecent && (b.status === "completed" || b.status === "cancelled");
@@ -32,58 +130,133 @@ export function FarmerPortalContent({ data, token, farmerId, upi, online }: { da
   const renderBookings = (items: typeof data.bookings) => (
     <Paged rows={items} size={6}>{(page) => (
       <ul className="divide-y divide-line text-base">
-        {page.map((b) => (
-          <li key={b.id} className="grid gap-1 py-4">
-            <div className="flex items-start justify-between gap-3">
-              <p className="text-[1.0625rem] font-semibold">{(hindi && b.serviceNameHi) || b.serviceName}</p>
-              <Badge tone={TONE[b.status]}>{t(`portal.statuses.${b.status}`)}</Badge>
-            </div>
-            {b.startsAt ? (
-              <p className={b.status === "scheduled" || b.status === "in_progress" ? "text-xl font-semibold" : ""}>
-                <span className="block text-sm font-normal text-muted">{t("portal.time")}</span>
-                <When at={b.startsAt} />
-              </p>
-            ) : (
-              <p>
-                {t("portal.preferredDate")}: <CalendarDate day={b.preferredDate} />
-                {b.queuePosition && <span className="block font-medium">{t("portal.queuePos", { pos: b.queuePosition })}</span>}
-              </p>
-            )}
-            {b.status === "cancelled" ? b.cancelReason && <p>{t("portal.cancelReason", { reason: b.cancelReason })}</p> : <Progress steps={b.steps} />}
-            {b.answer && <p className={`font-medium ${b.answer === "disputed" ? "text-gold-700" : ""}`}>{t(`portal.steps.notes.${b.answer}`)}</p>}
-            {b.status === "queued" && !b.waitingForRain && <p>{t("portal.steps.notes.received")}</p>}
-            {b.isRest && <p>{t("portal.steps.isRest")}</p>}
-            {b.hasRest && <p>{t("portal.steps.hasRest")}</p>}
-            {b.waitingForRain && <p className="font-medium text-gold-700">{t("portal.waitingForRain", { mm: b.rainMm ?? 0 })}</p>}
-            <p className="text-sm text-muted">
-              {b.fieldLabel ? `${b.fieldLabel} ` : ""}
-              {b.areaAcres ? `(${formatAcres(b.areaAcres)} ${t("farmers.units.acre")}) ` : ""}
-              {(hindi && b.villageNameHi) || b.villageName} · {b.bookingCode}
-            </p>
-            {/* The ones still to be checked show their photos above, beside the yes and no. */}
-            {b.photoIds.length > 0 && b.answer !== "waiting" && b.answer !== "disputed" && (
-              <details className="live-only">
-                <summary className="min-h-11 py-2.5 font-medium text-brand-700">{t("portal.fieldPhoto")}</summary>
-                <JobPhotos photos={b.photoIds.map((id) => ({ id, url: `/api/f/${encodeURIComponent(token)}/jobs/${b.id}/photos/${id}` }))} />
-              </details>
-            )}
-            {b.operatorName && (
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                <span>{t("portal.operator")}: {b.operatorName}</span>
-                {b.operatorPhone && (
-                  <a href={`tel:${b.operatorPhone}`} className={ui.secondary}>
-                    <Phone size={17} aria-hidden /> {b.operatorPhone}
-                  </a>
-                )}
+        {page.map((b) => {
+          const unitLabel = t(`portal.units.${b.billingUnit}`, b.billingUnit);
+          return (
+            <li key={b.id} className="grid gap-1.5 py-4">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-[1.0625rem] font-semibold">{(hindi && b.serviceNameHi) || b.serviceName}</p>
+                <Badge tone={TONE[b.status]}>{t(`portal.statuses.${b.status}`)}</Badge>
               </div>
-            )}
-          </li>
-        ))}
+              {b.startsAt ? (
+                <p className={b.status === "scheduled" || b.status === "in_progress" ? "text-xl font-semibold" : ""}>
+                  <span className="block text-sm font-normal text-muted">{t("portal.time")}</span>
+                  <When at={b.startsAt} />
+                  {b.endsAt && <span suppressHydrationWarning>{` – ${timeText(new Date(b.endsAt), i18n.language)}`}</span>}
+                </p>
+              ) : (
+                <p>
+                  {t("portal.preferredDate")}: <CalendarDate day={b.preferredDate} />
+                  {b.queuePosition && <span className="block font-medium">{t("portal.queuePos", { pos: b.queuePosition })}</span>}
+                </p>
+              )}
+              {b.status === "cancelled" ? b.cancelReason && <p>{t("portal.cancelReason", { reason: b.cancelReason })}</p> : <Progress steps={b.steps} />}
+              {b.answer && <p className={`font-medium ${b.answer === "disputed" ? "text-gold-700" : ""}`}>{t(`portal.steps.notes.${b.answer}`)}</p>}
+              {b.status === "queued" && !b.waitingForRain && <p>{t("portal.steps.notes.received")}</p>}
+              {b.isRest && <p>{t("portal.steps.isRest")}</p>}
+              {b.hasRest && <p>{t("portal.steps.hasRest")}</p>}
+              {b.waitingForRain && <p className="font-medium text-gold-700">{t("portal.waitingForRain", { mm: b.rainMm ?? 0 })}</p>}
+              <p className="text-sm text-muted">
+                {b.fieldLabel ? `${b.fieldLabel} ` : ""}
+                {b.areaAcres ? `(${formatAcres(b.areaAcres)} ${t("farmers.units.acre")}) ` : ""}
+                {(hindi && b.villageNameHi) || b.villageName} · {b.bookingCode}
+              </p>
+              {/* The ones still to be checked show their photos above, beside the yes and no. */}
+              {b.photoIds.length > 0 && b.answer !== "waiting" && b.answer !== "disputed" && (
+                <details className="live-only">
+                  <summary className="min-h-11 py-2.5 font-medium text-brand-700">{t("portal.fieldPhoto")}</summary>
+                  <JobPhotos photos={b.photoIds.map((id) => ({ id, url: `/api/f/${encodeURIComponent(token)}/jobs/${b.id}/photos/${id}` }))} />
+                </details>
+              )}
+              <details>
+              <summary className="min-h-11 py-2.5 font-medium text-brand-700">{t("portal.details")}</summary>
+              <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                {b.crop && <Fact label={t("portal.crop")}>{t(`board.crop.${b.crop}`, b.crop)}</Fact>}
+                {b.toolKind && <Fact label={t("portal.tool")}>{t(`board.tool.${b.toolKind}`, b.toolKind)}</Fact>}
+                {b.estimatedQuantity && (
+                  <Fact label={t("portal.quantity")}>
+                    {b.estimatedQuantity} {unitLabel}
+                  </Fact>
+                )}
+                <Fact label={t("portal.rate")}>
+                  {formatMoney(b.quotedRate)}/{unitLabel}
+                  {b.minimumCharge && (
+                    <span className="block text-xs text-muted">
+                      {t("portal.minimumCharge", { amount: formatMoney(b.minimumCharge) })}
+                    </span>
+                  )}
+                </Fact>
+                {b.machines.length > 0 && <Fact label={t("portal.machines")}>{b.machines.join(" + ")}</Fact>}
+                {b.bookedByName && (
+                  <Fact label={t("portal.bookedBy")}>
+                    {b.bookedByName}
+                    {b.bookedByPhone && (
+                      <>
+                        {" · "}
+                        <a href={`tel:${b.bookedByPhone}`} className="underline">
+                          {b.bookedByPhone}
+                        </a>
+                      </>
+                    )}
+                  </Fact>
+                )}
+              </dl>
+              </details>
+              {dateNotice?.id === b.id && (
+                <p role="status" className="rounded-lg bg-brand-50 px-3 py-2 text-sm font-medium text-brand-800">
+                  {t("portal.dateSaved")} <CalendarDate day={dateNotice.date} />
+                </p>
+              )}
+              {b.canChangeDate &&
+                (editingId === b.id ? (
+                  <ChangeDateForm
+                    token={token}
+                    booking={b}
+                    today={today}
+                    onDone={(nextDate) => {
+                      setEditingId(null);
+                      setDateNotice({ id: b.id, date: nextDate });
+                      router.refresh();
+                    }}
+                    onCancel={() => setEditingId(null)}
+                  />
+                ) : (
+                  <div className="live-only pt-1">
+                    <button
+                      type="button"
+                      className={ui.secondary}
+                      onClick={() => {
+                        setDateNotice(null);
+                        setEditingId(b.id);
+                      }}
+                    >
+                      <CalendarClock size={17} aria-hidden /> {t("portal.changeDate")}
+                    </button>
+                  </div>
+                ))}
+              {b.status === "scheduled" && <p className="text-sm text-muted">{t("portal.dateFixedHint")}</p>}
+              {b.operatorName && (
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  <span>{t("portal.operator")}: {b.operatorName}</span>
+                  {b.operatorPhone && (
+                    <a href={`tel:${b.operatorPhone}`} className={ui.secondary}>
+                      <Phone size={17} aria-hidden /> {b.operatorPhone}
+                    </a>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     )}</Paged>
   );
   return (
     <div className="grid min-w-0 gap-6">
+      <div className="text-sm">
+        <p className="font-medium">{t("portal.phone")}: {data.farmer.phone} · {farmerVillage}</p>
+        <p className="text-muted">{t("portal.officeChangesPhone")}</p>
+      </div>
       <div className="lg:flex lg:items-center lg:justify-between lg:gap-6 lg:rounded-xl lg:border lg:border-line lg:bg-surface lg:p-6">
         <div>
           <p className="text-muted">{t("farmers.balance")}</p>
