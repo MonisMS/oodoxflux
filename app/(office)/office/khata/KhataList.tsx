@@ -2,7 +2,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import type { FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, Empty, Face, PageHeader, Section, Tabs, Paged } from "@/components/kit";
 import { ExcelButton } from "@/components/ExcelButton";
@@ -20,7 +21,9 @@ export function KhataList() {
   const { t, i18n } = useTranslation();
   const errorText = useErrorText();
   const [show, setShow] = useUrlTab("show", ["all", "bill", "late", "promised"], "all");
-  const [search, setSearch] = useState("");
+  // In the address, so coming back from a farmer opens the same list.
+  const params = useSearchParams();
+  const search = params.get("find") ?? "";
   const list = useQuery({
     queryKey: ["khata", "list", search],
     queryFn: () => call<List>(`/api/khata?search=${encodeURIComponent(search)}`),
@@ -28,10 +31,17 @@ export function KhataList() {
   });
   const find = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setSearch(String(new FormData(event.currentTarget).get("search")).trim());
+    const query = new URLSearchParams(params);
+    const text = String(new FormData(event.currentTarget).get("search")).trim();
+    if (text) query.set("find", text);
+    else query.delete("find");
+    window.history.replaceState(null, "", `/office/khata${query.size ? `?${query}` : ""}`);
   };
   const farmers = list.data?.farmers.filter((farmer) => show === "all" || (show === "bill" ? farmer.readyJobs > 0 : show === "late" ? farmer.overdueSince : farmer.promisedOn)) ?? [];
   if (show === "promised") farmers.sort((a, b) => a.promisedOn!.localeCompare(b.promisedOn!));
+  // Who has been late the longest is called first.
+  if (show === "late") farmers.sort((a, b) => a.overdueSince!.localeCompare(b.overdueSince!));
+  const owed = farmers.reduce((sum, farmer) => sum + Math.max(Number(farmer.due), 0), 0);
   const today = indiaDay(new Date());
   return (
     <div className="grid gap-8">
@@ -52,9 +62,10 @@ export function KhataList() {
         <form className="my-4 flex flex-wrap items-center gap-2" role="search" onSubmit={find}>
           <div className="relative min-w-56 flex-1 sm:max-w-sm">
             <Search size={17} aria-hidden className="pointer-events-none absolute inset-y-0 left-3 my-auto text-muted" />
-            <input name="search" type="search" aria-label={t("khata.search")} placeholder={t("khata.search")} className={`${ui.input} pl-9`} maxLength={60} autoComplete="off" />
+            <input defaultValue={search} name="search" type="search" aria-label={t("khata.search")} placeholder={t("khata.search")} className={`${ui.input} pl-9`} maxLength={60} autoComplete="off" />
           </div>
           <button type="submit" className={ui.secondary}>{t("khata.find")}</button>
+          {owed > 0 && <p className="ml-auto text-sm text-muted max-sm:w-full"><strong className="text-base font-semibold text-ink">{rupees(owed)}</strong> {t("khata.owed", { count: farmers.length })}</p>}
         </form>
         <Problem text={list.isError ? errorText(list.error) : undefined} />
         {list.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
@@ -76,7 +87,7 @@ export function KhataList() {
                   <tr key={farmer.id} className="linked">
                     <td><span className="flex items-center gap-3"><Face name={farmer.name} /><span><Link href={`/office/khata/${farmer.id}`} className="whole font-medium">{farmer.name}</Link><span className="block text-sm text-muted md:hidden">{farmer.phone} · {(i18n.language === "hi" && farmer.villageNameHi) || farmer.villageName}</span></span></span></td>
                     <td className="wide-only">{(i18n.language === "hi" && farmer.villageNameHi) || farmer.villageName}</td>
-                    <td className="wide-only">{farmer.phone}</td>
+                    <td className="wide-only"><a href={`tel:+91${farmer.phone}`} className="relative z-10 underline-offset-2 hover:underline">{farmer.phone}</a></td>
                     <td>
                       <span className="flex flex-wrap gap-1.5">
                         {farmer.readyJobs > 0 && <Badge tone="warn">{t("khata.toBill", { count: farmer.readyJobs })}</Badge>}
@@ -104,8 +115,8 @@ function Cash({ cash }: { cash: CashWithOperator[] }) {
   const { t } = useTranslation();
   const { busy, problem, run } = useKhataAction();
   return (
-    <Section title={t("khata.cash.title")} note={t("khata.cash.help")}>
-      <Paged rows={cash} size={6}>{(page) => (
+    <Section title={<>{t("khata.cash.title")} <span className="font-normal text-muted">{rupees(cash.reduce((sum, row) => sum + Number(row.amount), 0))}</span></>} note={t("khata.cash.help")}>
+      <Paged rows={cash} size={3}>{(page) => (
         <ul className="divide-y divide-line border-y border-line">
           {page.map((row) => (
             <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">

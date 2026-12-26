@@ -1,6 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { Printer } from "lucide-react";
+import { Printer, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -29,6 +29,7 @@ export function FarmerKhataScreen({ farmerId, today, upi }: { farmerId: number; 
         note={data && (
           <><a className="font-medium text-brand-700 hover:underline" href={`tel:${data.farmer.phone}`}>{data.farmer.phone}</a> · {(i18n.language === "hi" && data.farmer.villageNameHi) || data.farmer.villageName}</>
         )}
+        actions={<Link href={`/office/farmers/${farmerId}`} className={ui.secondary}><UserRound aria-hidden size={17} /> {t("desk.openFarmer")}</Link>}
       />
       {khata.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
       <Problem text={khata.isError ? errorText(khata.error) : undefined} />

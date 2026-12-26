@@ -990,7 +990,9 @@
       "badDay": "Choose a day from today, up to one year ahead"
     },
     "promised": "Promised",
-    "needBill": "Need a bill"
+    "needBill": "Need a bill",
+    "owed_one": "still to pay by {{count}} farmer",
+    "owed_other": "still to pay by {{count}} farmers"
   },
   "review": {
     "intro": "Finished jobs on their way to a bill. Settle what a farmer disputed, and agree for a farmer who is away.",
