@@ -66,7 +66,12 @@
     "PHONE_EXISTS": "A farmer with this mobile number is already saved.",
     "FIELD_EXISTS": "This farmer already has a field with that name.",
     "BAD_VILLAGE": "Choose a village from the list.",
-    "BAD_AREA": "Check the field size."
+    "BAD_AREA": "Check the field size.",
+    "MACHINE_BROKEN": "This machine is under repair. Call the office.",
+    "FINISH_OTHER_JOB": "Finish your other job first.",
+    "MACHINE_ON_OTHER_JOB": "This machine is still on another job. Call the office.",
+    "METER_ALREADY_USED": "The last job on this machine ended at a higher reading. Check the meter.",
+    "METER_NOT_MOVED": "The meter has not moved since the start. Read it again."
   },
   "farmers": {
     "count_one": "{{count}} farmer",
@@ -461,7 +466,9 @@
       "meterStart": "This is far from the machine's last reading. Check the meter.",
       "meterOrder": "This cannot be lower than the start meter.",
       "meterTooHigh": "That is too many hours for this job. Check the meter.",
-      "stuckTooLong": "The stuck time is longer than the engine ran."
+      "stuckTooLong": "The stuck time is longer than the engine ran.",
+      "meterUsed": "This is lower than the last reading.",
+      "meterNotMoved": "This is the same as the start meter."
     }
   }
 }
