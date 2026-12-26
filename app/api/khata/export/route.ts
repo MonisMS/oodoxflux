@@ -14,7 +14,7 @@ export const GET = api(OFFICE, async () => {
   const text = hindi ? hi.excel : en.excel;
   const farmers = await farmersWhoOwe(getDb());
   return csvResponse(`dharti-dues-${indiaDay(new Date())}`, [
-    [text.farmer, text.phone, text.village, text.billed, text.paid, text.due, text.overdue],
-    ...farmers.map((f) => [f.name, f.phone, (hindi && f.villageNameHi) || f.villageName, Number(f.billed), Number(f.paid), Number(f.due), f.overdueSince]),
+    [text.farmer, text.phone, text.village, text.billed, text.paid, text.due, text.overdue, text.promised],
+    ...farmers.map((f) => [f.name, f.phone, (hindi && f.villageNameHi) || f.villageName, Number(f.billed), Number(f.paid), Number(f.due), f.overdueSince, f.promisedOn]),
   ]);
 });

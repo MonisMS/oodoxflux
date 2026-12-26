@@ -2,6 +2,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CalendarCheck, FileAudio, MessageSquare, Smartphone } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -72,6 +73,7 @@ function Form({ request, phone: startPhone, farmer: startFarmer, services, villa
   const serviceOf = (code: string | undefined) => services.find((service) => service.code === code);
   const bighaOf = (villageId: number | undefined) => villages.find((village) => village.id === villageId)?.acresPerBigha;
 
+  const router = useRouter();
   const [openedAt] = useState(() => Date.now());
   const [channel, setChannel] = useState<(typeof DESK_CHANNELS)[number]>("call");
   const [farmer, setFarmer] = useState(startFarmer);
@@ -210,6 +212,27 @@ function Form({ request, phone: startPhone, farmer: startFarmer, services, villa
     } finally {
       setBusy("");
       if (audio.current) audio.current.value = "";
+    }
+  }
+
+  /** The call was cut short: what is filled in so far waits with the requests, in words, and fills the form next time. */
+  async function saveForLater() {
+    setError("");
+    form.clearErrors();
+    if (!known) return form.setError("phone", { message: t("desk.need.phone") });
+    const crop = !isTool && values.crop && t(`requests.crops.${values.crop}`);
+    const village = !farmer && villages.find((each) => each.id === villageId);
+    const facts = [!farmer && values.fullName.trim(), village && villageLabel(village, i18n.language), crop, savedField ? values.fieldId !== String(farmer!.fields[0]?.id) && savedField.label : values.label.trim(),
+      isTool ? values.toolKind && t(`requests.tools.${values.toolKind}`) : !savedField && values.enteredArea.trim() && `${values.enteredArea.trim()} ${t(`farmers.units.${unit}`)}`,
+      values.estimatedQuantity.trim() && service && `${values.estimatedQuantity.trim()} ${t(`khata.unit.${service.billingUnit}`)}`].filter(Boolean).join(", ");
+    setBusy("later");
+    try {
+      await call("/api/requests", { body: { channel, callerPhone: values.phone, ...(service && { rentalServiceId: service.id }), ...((values.note.trim() || facts) && { note: [values.note.trim(), facts].filter(Boolean).join("\n").slice(0, 500) }) } });
+      router.push(`/office/requests?find=${values.phone}`);
+    } catch (problem) {
+      setBusy("");
+      if (!(problem instanceof ApiError)) throw problem;
+      setError(problemText(problem));
     }
   }
 
@@ -390,6 +413,7 @@ function Form({ request, phone: startPhone, farmer: startFarmer, services, villa
           {!request && (
             <div className="border-t border-border px-5 py-4">
               {row("note", t("desk.noteFor"), ({ value, onChange }) => <FormControl><Textarea name="note" maxLength={500} className="min-h-11 bg-surface" value={value} onChange={(event) => onChange(event.target.value)} /></FormControl>)}
+              <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">{t("desk.cutShort")} <Button type="button" variant="outline" size="sm" className="border-input pointer-coarse:h-11" disabled={busy !== ""} onClick={() => void saveForLater()}>{t(busy === "later" ? "auth.wait" : "desk.saveLater")}</Button></p>
             </div>
           )}
         </Card>

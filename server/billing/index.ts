@@ -4,6 +4,7 @@ import { AppError } from "../errors";
 import { billDetails } from "../messages/details";
 import { queueMessage } from "../messages";
 import { dropBillReminder } from "../reminders";
+import { joinPromise, promisedDay } from "./promised-day";
 import { audit, type Actor } from "../scheduling/bookings";
 import { dateText, indiaDay } from "@/shared/dates";
 import { acresLookWrong, formatMoney, fromPaise, toPaise, toScaled } from "@/shared/money";
@@ -203,8 +204,10 @@ export async function recordPayment(tx: Tx, input: PaymentInput, actor: Actor, a
 }
 
 const farmerRow = sql`SELECT f.id, f.full_name AS name, f.phone, v.name AS "villageName", v.name_hi AS "villageNameHi",
-    fb.total_billed::text AS billed, fb.total_paid::text AS paid, fb.balance_due::text AS due, late.since AS "overdueSince"
+    fb.total_billed::text AS billed, fb.total_paid::text AS paid, fb.balance_due::text AS due, late.since AS "overdueSince",
+    ${promisedDay} AS "promisedOn"
   FROM farmer_balance fb JOIN farmer f ON f.id = fb.farmer_id JOIN village v ON v.id = f.village_id
+  ${joinPromise}
   -- The oldest bill that the payments so far do not cover, once its date has passed.
   LEFT JOIN LATERAL (
     SELECT min(due_on)::text AS since FROM (

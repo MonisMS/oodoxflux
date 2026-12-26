@@ -255,7 +255,9 @@
     "NOTHING_HEARD": "Nothing was heard. Try again.",
     "SPOKE_TOO_OFTEN": "Please fill in the form, or try speaking again later.",
     "TOO_LONG_TO_HEAR": "The recording is longer than 30 seconds. Use a shorter one, or fill in the form.",
-    "REQUEST_OF_OTHER_GROUP": "This request did not come from this group."
+    "REQUEST_OF_OTHER_GROUP": "This request did not come from this group.",
+    "BAD_TIME": "Choose a time in the next 7 days.",
+    "BAD_PROMISE_DAY": "Choose a day from today, up to one year ahead."
   },
   "farmers": {
     "count_one": "{{count}} farmer",
@@ -305,47 +307,42 @@
     "fields": "Fields"
   },
   "requests": {
-    "logTitle": "Note a missed call",
     "channels": {
-      "call": "Call",
+      "call": "Phone call",
       "missed_call": "Missed call",
       "whatsapp_voice": "Voice note",
       "walk_in": "Walk-in",
       "group": "Group",
-      "system_followup": "Straw reaper follow-up"
+      "system_followup": "Straw reaper follow-up",
+      "all": "All ways",
+      "link": "Farmer's page"
     },
     "statuses": {
-      "new": "New",
-      "called_back": "Called back",
+      "new": "To call",
+      "called_back": "Called",
       "booked": "Booked",
       "declined": "Declined"
     },
-    "serviceOptional": "Service (optional)",
-    "notSure": "Not sure yet",
+    "serviceOptional": "Work needed (optional)",
     "choose": "Choose",
     "note": "Note (optional)",
     "group": "Farmer group",
     "knownFarmer": "Known farmer",
-    "savedFields": "Saved fields",
     "voiceNote": "Voice note (optional)",
     "voiceNoteHint": "Audio file under 4.5 MB (mp3, m4a, ogg, opus, wav, webm)",
     "audioTooLarge": "Voice note must be under 4.5 MB.",
-    "audioSaved": "Voice note attached.",
+    "audioSaved": "Voice note saved.",
     "save": "Save request",
     "calledAt": "When did they call? (optional)",
     "calledAtHelp": "Leave blank if it was just now. The farmer's place in the queue starts from this time.",
     "callNow": "Call",
     "logged": "Request saved.",
     "merged": "Joined this farmer's open request and kept the earlier time.",
-    "none": "No requests here.",
-    "markCalledBack": "Called back",
-    "calledBackDone": "Marked as called back.",
-    "book": "Check and approve",
-    "attachAudio": "Attach audio",
-    "replaceAudio": "Replace audio",
+    "none": "Nobody is waiting here.",
+    "book": "Book",
+    "attachAudio": "Add voice note",
+    "replaceAudio": "Replace voice note",
     "decline": "Decline",
-    "newCallerPrompt": "This number is not saved yet. Add the farmer's name and village to continue:",
-    "saveAndCallBack": "Save farmer & mark called back",
     "declineReason": "Why was it declined?",
     "confirmDecline": "Confirm decline",
     "service": "Service",
@@ -363,16 +360,62 @@
       "other": "Other"
     },
     "quantity": "Estimated ({{unit}})",
-    "audioFailedAfterSave": "Request was saved, but the voice note could not be uploaded. Attach it on the request row below.",
     "channel": "How it came",
     "declineTitle": "Decline this request",
-    "intro": "Everyone who asked and has no booking yet. The farmer keeps the time they first asked.",
+    "intro": "Farmers who asked and have no booking yet. Call them, then book.",
     "fromLink": "Sent by the farmer",
     "askField": "Field not saved yet: please ask",
-    "logNote": "Only the number is needed. It waits in the list until someone calls back.",
     "noFields": "No fields saved for this farmer yet.",
     "autoFieldSize": "Leave blank to use field size",
-    "bookGroup": "Book the group"
+    "bookGroup": "Book the group",
+    "noneFound": "No request matches that.",
+    "addMissed": "Add missed call",
+    "addGroup": "Add group request",
+    "missedNote": "Only the number is needed. It waits in the list until someone calls back.",
+    "groupNote": "When one person asks for a whole farmer group.",
+    "search": "Name or number",
+    "newNumber": "New number, not saved yet",
+    "askWork": "Work not known yet. Ask on the call.",
+    "waiting": "Waiting {{time}}",
+    "tried_one": "Didn't pick up",
+    "tried_other": "Didn't pick up {{count}} times",
+    "callAt": "Call again",
+    "callDue": "Call now, asked for",
+    "more": "More for {{name}}",
+    "whatHappened": "What happened on the call?",
+    "bookNow": "Book now",
+    "bookNowHelp": "Opens the booking form for this farmer",
+    "noAnswer": "Didn't pick up",
+    "noAnswerHelp": "Stays in the list to try again",
+    "callLater": "Call later",
+    "callLaterHelp": "They asked for another time",
+    "notNeeded": "Not needed",
+    "notNeededHelp": "They don't want it any more",
+    "notNeededReason": "The farmer does not need it any more",
+    "noAnswerDone": "{{name}}: didn't pick up. Still in the list.",
+    "laterDone": "{{name}}: we'll show when it's time to call.",
+    "declined": "{{name}}: request declined.",
+    "undo": "Undo",
+    "undone": "Taken back.",
+    "voiceTitle": "Voice note",
+    "audioFile": "Or choose a sound file",
+    "saveMissed": "Save missed call",
+    "saveGroup": "Save group request",
+    "groupPhone": "Mobile number of who asked",
+    "chooseGroup": "Choose the farmer group.",
+    "when": {
+      "inHour": "In 1 hour",
+      "evening": "Today 6 pm",
+      "tomorrow": "Tomorrow 9 am"
+    },
+    "back": "All requests",
+    "list": "Requests",
+    "work": "Work",
+    "asked": "Asked",
+    "wait": "Waiting",
+    "lastCall": "Last call",
+    "said": "They said",
+    "late": "Call now"
   },
   "rain": {
     "intro": "Track rainfall since 1 June for each village. Soybean sowing waits until a village reaches 100 mm.",
@@ -816,7 +859,7 @@
     "pay": {
       "wrong": "This payment is wrong",
       "wrongHelp": "The payment is cancelled and kept in the list. The farmer owes that money again, so record the right payment next.",
-      "wrongSave": "Cancel this payment",
+      "wrongSave": "Cancel the {{amount}} payment",
       "more": "{{amount}} is {{extra}} more than the farmer owes. Save it, with the extra as an advance?",
       "title": "Record a payment",
       "help": "Part payments are fine. The money settles the oldest bill first.",
@@ -826,7 +869,8 @@
       "upi": "UPI reference number",
       "bank": "Bank reference (optional)",
       "save": "Save payment",
-      "saved": "{{amount}} saved."
+      "saved": "{{amount}} saved.",
+      "saveAmount": "Save {{amount}} payment"
     },
     "bill": {
       "void": "This bill is wrong",
@@ -842,7 +886,7 @@
       "settled": "Fully paid.",
       "voidHelp": "The bill is cancelled and kept. Its jobs can go on a new bill.",
       "why": "What is wrong?",
-      "voidSave": "Cancel this bill",
+      "voidSave": "Cancel bill {{no}}",
       "no": "Bill number",
       "cancelled": "Cancelled",
       "minimum": "Minimum charge adjustment"
@@ -851,14 +895,15 @@
       "title": "Cash with operators",
       "help": "Farmers paid this in the field. Mark it when the operator gives it to you.",
       "from": "from {{name}}",
-      "received": "I received it"
+      "received": "I received {{amount}}"
     },
     "field": {
       "title": "Cash from the farmer",
       "add": "The farmer paid cash",
       "save": "Save cash",
       "withYou": "With you. Give it to the office.",
-      "given": "Given to the office"
+      "given": "Given to the office",
+      "saveAmount": "Save {{amount}} cash"
     },
     "errors": {
       "amount": "Enter the amount in rupees",
@@ -880,7 +925,20 @@
       "disputed": "The farmer disputed this. Settle it first.",
       "waiting": "Not finished, or the farmer has not agreed yet."
     },
-    "status": "State"
+    "status": "State",
+    "promise": {
+      "add": "Farmer will pay later",
+      "title": "When will they pay?",
+      "help": "Pick the day the farmer said. No reminder goes out before it.",
+      "choose": "Pick a day",
+      "save": "Save: pays on",
+      "on": "Will pay on",
+      "missed": "Promised, not paid:",
+      "change": "Change the day",
+      "remove": "Remove",
+      "badDay": "Choose a day from today, up to one year ahead"
+    },
+    "promised": "Promised"
   },
   "review": {
     "intro": "Finished jobs on their way to a bill. Settle what a farmer disputed, and agree for a farmer who is away.",
@@ -928,14 +986,14 @@
     "whyChange": "Why are you changing it?",
     "whyKeep": "Why is the record right?",
     "saveChange": "Save the correction",
-    "saveKeep": "Keep the record as it is",
+    "saveKeep": "Keep it at {{amount}}",
     "askTitle": "Now the farmer must agree",
     "askHelp": "{{name}} can show the job on their phone, and the farmer agrees there.",
     "photoFirst": "A photo of the finished field is needed first.",
     "agreeOpen": "The farmer is away",
     "agreeHelp": "Phone {{name}} first. The job will show that the office agreed for the farmer.",
     "whyAgree": "What did the farmer say?",
-    "agreeSave": "Agree for the farmer",
+    "agreeSave": "Agree to {{amount}} for the farmer",
     "byFarmer": "The farmer agreed on the operator's phone.",
     "byOffice": "{{name}} from the office agreed for the farmer: {{reason}}",
     "officeSaidYes": "The office agreed for the farmer",
@@ -970,7 +1028,8 @@
     },
     "problem": "To check",
     "done": "Finished",
-    "photos": "Photos of the field"
+    "photos": "Photos of the field",
+    "saveChangeAmount": "Save the correction: {{amount}}"
   },
   "board": {
     "tab": {
@@ -1303,7 +1362,7 @@
     "which": "Tool",
     "howLong": "Days needed",
     "depositHow": "Deposit {{amount}}, paid by",
-    "saveOut": "Deposit taken, hand out",
+    "saveOut": "{{amount}} deposit taken, hand out",
     "fromDay": "Needed from",
     "add": "Add to the list",
     "added": "Added to the waiting list.",
@@ -1341,7 +1400,8 @@
     "logCall": "Log call",
     "lastContact": "Last contact",
     "callNote": "Call note (e.g. promised tomorrow / not answering)",
-    "saveCall": "Save call"
+    "saveCall": "Save call",
+    "saveReturnGive": "Tool is back, give {{amount}}"
   },
   "machines": {
     "title": "Service and parts",
@@ -1819,7 +1879,8 @@
     "billed": "Billed (Rs)",
     "paid": "Paid (Rs)",
     "due": "Still to pay (Rs)",
-    "overdue": "Late since"
+    "overdue": "Late since",
+    "promised": "Will pay on"
   },
   "notFound": {
     "page": "This page is not here",
@@ -2162,7 +2223,9 @@
       "machine": "Machine",
       "operator": "Operator",
       "amount": "{{amount}} {{unit}}"
-    }
+    },
+    "cutShort": "Can't finish now?",
+    "saveLater": "Save for later"
   },
   "machineType": {
     "tractor": "Tractor",
@@ -2170,5 +2233,14 @@
     "seed_drill": "Seed drill",
     "combine_harvester": "Combine harvester",
     "straw_reaper": "Straw reaper"
+  },
+  "find": {
+    "title": "Find a farmer",
+    "help": "Name, number or village",
+    "start": "Type a name, mobile number or village. You can type a page name too.",
+    "book": "New booking for {{phone}}",
+    "pages": "Pages",
+    "more_one": "{{count}} more. Type more to narrow it.",
+    "more_other": "{{count}} more. Type more to narrow it."
   }
 }

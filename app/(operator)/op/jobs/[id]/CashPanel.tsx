@@ -56,7 +56,7 @@ export function CashPanel({ job }: { job: Job }) {
           <Field name="cash" inputMode="decimal" label={t("khata.pay.amount")} value={amount} onChange={(event) => setAmount(event.target.value)} error={error} />
           {Number(amount) > 0 && <p className="text-2xl font-semibold">{rupees(amount)}</p>}
           <Problem text={problem} />
-          <button type="submit" className={next} disabled={busy}>{t(busy ? "auth.wait" : "khata.field.save")}</button>
+          <button type="submit" className={next} disabled={busy}>{busy ? t("auth.wait") : Number(amount) > 0 ? t("khata.field.saveAmount", { amount: rupees(amount) }) : t("khata.field.save")}</button>
         </form>
       )}
     </Panel>

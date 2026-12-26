@@ -11,6 +11,7 @@ import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useUrlTab } from "@/lib/useUrlTab";
+import { indiaDay } from "@/shared/dates";
 import { rupees } from "@/shared/money";
 import type { CashWithOperator, KhataList as List } from "@/shared/schemas/billing";
 import { Day, Problem, useErrorText, useKhataAction } from "./parts";
@@ -18,8 +19,7 @@ import { Day, Problem, useErrorText, useKhataAction } from "./parts";
 export function KhataList() {
   const { t, i18n } = useTranslation();
   const errorText = useErrorText();
-  const [show, setShow] = useUrlTab("show", ["all", "late"], "all");
-  const overdue = show === "late";
+  const [show, setShow] = useUrlTab("show", ["all", "late", "promised"], "all");
   const [search, setSearch] = useState("");
   const list = useQuery({
     queryKey: ["khata", "list", search],
@@ -30,7 +30,9 @@ export function KhataList() {
     event.preventDefault();
     setSearch(String(new FormData(event.currentTarget).get("search")).trim());
   };
-  const farmers = list.data?.farmers.filter((farmer) => !overdue || farmer.overdueSince) ?? [];
+  const farmers = list.data?.farmers.filter((farmer) => show === "all" || (show === "late" ? farmer.overdueSince : farmer.promisedOn)) ?? [];
+  if (show === "promised") farmers.sort((a, b) => a.promisedOn!.localeCompare(b.promisedOn!));
+  const today = indiaDay(new Date());
   return (
     <div className="grid gap-8">
       <PageHeader title={t("khata.title")} note={t("khata.intro")} actions={<ExcelButton href="/api/khata/export" />} />
@@ -42,6 +44,7 @@ export function KhataList() {
           items={[
             { value: "all", label: t("khata.all"), count: list.data?.farmers.length },
             { value: "late", label: t("khata.late"), count: list.data?.farmers.filter((farmer) => farmer.overdueSince).length },
+            { value: "promised", label: t("khata.promised"), count: list.data?.farmers.filter((farmer) => farmer.promisedOn).length },
           ]}
           onSelect={setShow}
         />
@@ -77,6 +80,7 @@ export function KhataList() {
                       <span className="flex flex-wrap gap-1.5">
                         {farmer.readyJobs > 0 && <Badge tone="warn">{t("khata.toBill", { count: farmer.readyJobs })}</Badge>}
                         {farmer.overdueSince && <Badge tone="bad">{t("khata.overdue")} <Day day={farmer.overdueSince} /></Badge>}
+                        {farmer.promisedOn && <Badge tone={farmer.promisedOn < today ? "bad" : "good"}>{t(farmer.promisedOn < today ? "khata.promise.missed" : "khata.promise.on")} <Day day={farmer.promisedOn} /></Badge>}
                       </span>
                     </td>
                     <td className="num end whitespace-nowrap font-semibold">
@@ -109,7 +113,7 @@ function Cash({ cash }: { cash: CashWithOperator[] }) {
                 <span className="block text-sm text-muted">{t("khata.cash.from", { name: row.farmerName })}, <When at={row.collectedAt} /></span>
               </span>
               <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call(`/api/field-cash/${row.id}/hand-over`, { method: "POST" }))}>
-                {t("khata.cash.received")}
+                {t("khata.cash.received", { amount: rupees(row.amount) })}
               </button>
             </li>
           ))}

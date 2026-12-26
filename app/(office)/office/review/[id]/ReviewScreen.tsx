@@ -182,7 +182,7 @@ function SettleForm({ data }: { data: ReviewJob }) {
         </Field>
         <Problem text={problem} />
         <button type="submit" className={`${disputed ? ui.primary : ui.secondary} justify-self-start`} disabled={busy || (!disputed && !changed)}>
-          {t(busy ? "auth.wait" : changed || !disputed ? "review.saveChange" : "review.saveKeep")}
+          {busy ? t("auth.wait") : !changed && disputed ? t("review.saveKeep", { amount: rupees(before) }) : changed && Number.isFinite(after) ? t("review.saveChangeAmount", { amount: rupees(after) }) : t("review.saveChange")}
         </button>
       </form>
     </Section>
@@ -198,7 +198,7 @@ function AskFarmer({ data }: { data: ReviewJob }) {
         <button type="button" className={ui.secondary} aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("review.agreeOpen")}</button>
       )}
       <Sheet title={t("review.agreeOpen")} note={t("review.agreeHelp", { name: data.farmerName })} open={open} onClose={() => setOpen(false)}>
-        <Reason label={t("review.whyAgree")} button={t("review.agreeSave")} path={`/api/review/${data.id}/agree`} onClose={() => setOpen(false)} />
+        <Reason label={t("review.whyAgree")} button={t("review.agreeSave", { amount: rupees(workAmount(recordOf(data)).amount) })} path={`/api/review/${data.id}/agree`} onClose={() => setOpen(false)} />
       </Sheet>
     </Section>
   );

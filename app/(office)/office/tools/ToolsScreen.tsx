@@ -298,7 +298,7 @@ function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) =>
         ...(extraDamagePaise > BigInt(0) ? [[t("tools.extraDamage"), fromPaise(extraDamagePaise)] as [string, string]] : []),
         [t("tools.refund"), damageValid ? refund : null]]} />
       <Problem text={problem} />
-      <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy}>{busy ? t("auth.wait") : t("tools.saveReturn")}</button>
+      <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy}>{busy ? t("auth.wait") : damageValid && refundPaise > BigInt(0) ? t("tools.saveReturnGive", { amount: rupees(refund) }) : t("tools.saveReturn")}</button>
     </form>
   );
 }
@@ -421,7 +421,7 @@ function HandOutForm({ row, store, deposit, done }: { row: ToolWaiting; store: S
       <Checklist title={t("tools.checkOutTitle")} checks={checks} onChange={setChecks} errorOf={errorOf} />
       <PayFields label={t("tools.depositHow", { amount: rupees(deposit) })} method={method} setMethod={setMethod} error={errorOf("reference")} />
       <Problem text={problem} />
-      <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy || !selected}>{busy ? t("auth.wait") : t("tools.saveOut")}</button>
+      <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy || !selected}>{busy ? t("auth.wait") : t("tools.saveOut", { amount: rupees(deposit) })}</button>
     </form>
   );
 }

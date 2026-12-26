@@ -33,6 +33,7 @@ import { forgetFarmerPages } from "@/lib/offline/pages";
 import { forgetJobs, waitingCount } from "@/lib/offline/store";
 import { MENU, type Role } from "@/shared/roles";
 import { AccountsWaiting } from "./AccountsWaiting";
+import { FindFarmer } from "./FindFarmer";
 import { LanguageToggle, quiet } from "./LanguageToggle";
 import { Logo } from "./Logo";
 
@@ -146,6 +147,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
   const rail = (
     <aside className="rail" aria-label={t("app.name")}>
       <div className="px-2.5"><Logo /></div>
+      {role !== "operator" && <FindFarmer pages={items} />}
       <nav aria-label={t("design.menu")}>{sections}</nav>
       {account}
     </aside>
@@ -176,6 +178,8 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
       <div className="min-w-0 overflow-x-clip">
         <header className="flex items-center justify-between gap-2 bar px-4 py-2 lg:hidden">
           <Logo />
+          <div className="flex items-center">
+          <FindFarmer pages={items} phone />
           <Dialog.Root open={open} onOpenChange={setOpen}>
             <Dialog.Trigger aria-label={t("design.menu")} className="-mr-2 grid size-11 place-items-center rounded-lg">
               <Menu size={22} />
@@ -194,6 +198,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
+          </div>
         </header>
         {screen}
         <nav className="dock" aria-label={t("design.menu")}>

@@ -13,7 +13,7 @@ const AREA_PATTERN = /^\d{1,6}(\.\d{1,2})?$/;
 
 export const AREA_UNITS = ["acre", "bigha"] as const;
 export const LANGUAGE_CODES = ["hi", "en"] as const;
-export const FARMER_SORTS = ["name", "newest"] as const;
+export const FARMER_SORTS = ["name", "newest", "match"] as const;
 
 export type AreaUnit = (typeof AREA_UNITS)[number];
 export type LanguageCode = (typeof LANGUAGE_CODES)[number];

@@ -75,6 +75,8 @@ export type BillJob = {
 export type KhataFarmer = {
   id: number; name: string; phone: string; villageName: string; villageNameHi: string | null;
   billed: string; paid: string; due: string; overdueSince: string | null;
+  /** The day the farmer said they will pay. */
+  promisedOn: string | null;
 };
 export type CashWithOperator = { id: number; amount: string; collectedAt: string; operator: string; farmerId: number; farmerName: string };
 export type KhataList = { farmers: (KhataFarmer & { readyJobs: number })[]; cash: CashWithOperator[] };
@@ -96,6 +98,9 @@ export type Invoice = {
 };
 export type KhataPayment = { id: number; amount: string; method: PaymentMethod; reference: string | null; receivedAt: string; receivedBy: string; cancelReason: string | null };
 export type FarmerKhata = { farmer: KhataFarmer; jobs: BillJob[]; invoices: Invoice[]; payments: KhataPayment[] };
+/** Null takes the promise back. */
+export const promiseSchema = z.object({ day: z.iso.date("khata.promise.badDay").nullable() });
+export type PromiseInput = z.infer<typeof promiseSchema>;
 export type FieldCash = { id: number; amount: string; collectedAt: string; handedOver: boolean };
 
 /** What Razorpay's window needs to open. The amount is in paise. */

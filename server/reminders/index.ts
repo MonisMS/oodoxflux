@@ -1,5 +1,6 @@
 import "server-only";
 import { collectOnline } from "../billing/online";
+import { joinPromise, promisedDay } from "../billing/promised-day";
 import { getDb, rows, sql, withTransaction, type Tx } from "../db";
 import { payTo } from "../messages/details";
 import { queueMessage } from "../messages";
@@ -17,10 +18,12 @@ const TOOL_NAMES: Record<ToolKind, { en: string; hi: string }> = {
   water_pump: { en: "water pump", hi: "पानी का पंप" },
 };
 
-/** Farmers whose payments do not cover the bills that are past their date. */
-const lateBalance = sql`farmer_balance fb WHERE fb.balance_due > 0
+/** Farmers whose payments do not cover the bills that are past their date, and who have not promised a day still to come. */
+const lateBalance = sql`farmer_balance fb ${joinPromise} WHERE fb.balance_due > 0
   AND (SELECT coalesce(sum(il.amount), 0) FROM invoice i JOIN invoice_line il ON il.invoice_id = i.id
-       WHERE i.farmer_id = fb.farmer_id AND NOT i.is_void AND i.due_on < ${today}) > fb.total_paid`;
+       WHERE i.farmer_id = fb.farmer_id AND NOT i.is_void AND i.due_on < ${today}) > fb.total_paid
+  -- Whoever gave a day is not asked again before it.
+  AND coalesce(${promisedDay}::date < ${today}, true)`;
 const billKey = (farmer: ReturnType<typeof sql>) => sql`'dues-reminder:farmer:' || ${farmer} || ':'`;
 const toolKey = (checkout: ReturnType<typeof sql>) => sql`'tool-overdue:checkout:' || ${checkout} || ':'`;
 const remindedLately = (farmer: ReturnType<typeof sql>) => sql`EXISTS (SELECT 1 FROM notification_outbox o WHERE starts_with(o.dedupe_key, ${billKey(farmer)})

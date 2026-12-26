@@ -1,5 +1,5 @@
 "use client";
-import { CalendarPlus, Plus, Smartphone } from "lucide-react";
+import { CalendarPlus, Wallet, Plus, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -110,6 +110,7 @@ export function FarmerProfileScreen({
         actions={
           <>
           <Link href={`/office/new-booking?phone=${profile.phone}`} className={ui.primary}><CalendarPlus aria-hidden size={18} /> {t("menu.newBooking")}</Link>
+          <Link href={`/office/khata/${profile.id}`} className={ui.secondary}><Wallet aria-hidden size={17} /> {t("menu.khata")}</Link>
           <a href={ownPage} target="_blank" rel="noreferrer" className={ui.secondary}><Smartphone aria-hidden size={17} /> {t("desk.farmerSees")}</a>
           <button
             type="button"

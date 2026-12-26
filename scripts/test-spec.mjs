@@ -127,6 +127,31 @@ const listen = async (id, as = staffCookie) => {
   const declined = await send("POST", no, { note: "No sprayer on that day" });
   check("a declined request stays on record with its reason", declined.data.status === "declined" && declined.data.note.includes("No sprayer on that day"), declined.data);
 }
+// How a call ended, and taking it back.
+{
+  const phone = newPhone();
+  const id = (await log(phone)).data.request.id;
+  const step = (path, body) => send("POST", `/api/requests/${id}/${path}`, body);
+  const find = async (status) => (await send("GET", `/api/requests?status=${status}&search=${phone.slice(2)}`)).data;
+  const state = () => one("SELECT status, note, handled_by AS by FROM booking_request WHERE id = $1", [id]);
+  await step("called", { outcome: "no_answer" });
+  const second = await step("called", { outcome: "no_answer" });
+  let list = await find("new");
+  check("nobody picked up: still waiting, with the number of tries", list.counts.new === 1 && list.items[0].lastCall.outcome === "no_answer" && list.items[0].lastCall.tries === 2, list);
+  await step("undo", { logId: second.data.logId });
+  check("a try that was taken back does not count", (await find("new")).items[0].lastCall.tries === 1);
+  check("the same step cannot be taken back twice", is(await step("undo", { logId: second.data.logId }), 409, "REQUEST_HANDLED"));
+  check("call later needs a time that is still to come", is(await step("called", { outcome: "later", at: new Date(Date.now() - 60_000).toISOString() }), 400, "BAD_TIME"));
+  await step("called", { outcome: "later", at: new Date(Date.now() + 3_600_000).toISOString() });
+  list = (await send("GET", "/api/requests?status=new")).data.items;
+  check("who asked to be called later waits at the end until then", list.at(-1).id === id && list.at(-1).lastCall.due === false, list.at(-1));
+  const no = await step("decline", { note: "Not needed" });
+  check("a decline can be taken back, and the note is as before", (await step("undo", { logId: no.data.logId })).status === 200 && Object.values(await state()).join() === "new,,", await state());
+  const talked = await step("called", { outcome: "talked" });
+  check("a new number can be marked as called without a name", (await find("called_back")).counts.called_back === 1);
+  await step("decline", { note: "Not needed" });
+  check("an older step cannot be taken back over a newer one", is(await step("undo", { logId: talked.data.logId }), 409, "REQUEST_HANDLED") && (await state()).status === "declined");
+}
 {
   const mine = (await log(newPhone(), { channel: "call" })).data.request.id;
   await send("POST", `/api/requests/${mine}/call-back`, { fullName: "First Caller", villageId: rau.id });
@@ -497,5 +522,14 @@ const pay = (farmer, amount, more = {}) => send("POST", "/api/payments", { farme
   await send("POST", `/api/invoices/${made.data.id}/void`, { reason: "Test is over" });
   check("a cancelled bill is no income", paise(of(await report("season")).income) === paise(of(before.season).income));
   check("staff and operators do not see the owner's numbers", (await page("/owner", driver)).status === 307 && (await page("/owner")).status === 307);
+}
+
+// Finding a caller from any page
+{
+  const name = `Zyra${Date.now() % 100000}`;
+  const surname = (await newFarmer({ fullName: `Aarti ${name}` })).data;
+  const first = (await newFarmer({ fullName: `${name} Patel` })).data;
+  const found = (await send("GET", `/api/farmers?sort=match&q=${name.toLowerCase()}`)).data.items.map((f) => f.id);
+  check("the search puts a first name before a surname", found.join() === [first.id, surname.id].join(), found);
 }
 await finish();

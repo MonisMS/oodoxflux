@@ -43,16 +43,23 @@ export const requestCreateSchema = z.object({
   calledAt: z.iso.datetime({ offset: true, error: "fieldErrors.dateTime" }).optional(),
 });
 
-export const REQUESTS_PER_PAGE = 6;
+export const REQUEST_FILTERS = [...REQUEST_CHANNELS, "link"] as const;
+export type RequestFilter = (typeof REQUEST_FILTERS)[number];
+export const REQUESTS_PER_PAGE = 8;
 export const requestListQuerySchema = z.object({
   status: z.enum(REQUEST_STATUSES).default("new"),
-  channel: z.enum(REQUEST_CHANNELS).optional(),
+  /** `link`: what farmers sent from their own page. */
+  channel: z.enum(REQUEST_FILTERS).optional(),
+  /** A part of the name, or of the number. */
+  search: z.string().trim().max(60).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(100),
 });
 export interface RequestPage {
   items: RequestItem[];
   total: number;
+  /** How many there are of each status, with the same search and filter. */
+  counts: Record<RequestStatus, number>;
   /** Lower than asked for when the last rows of that page have gone. */
   page: number;
 }
@@ -72,6 +79,16 @@ export const callBackSchema = z
     error: "fieldErrors.nameAndVillage",
     path: ["fullName"],
   });
+
+/** How a call to the farmer ended. "Not needed" is a decline. */
+export const callOutcomeSchema = z.discriminatedUnion("outcome", [
+  z.object({ outcome: z.literal("talked") }),
+  z.object({ outcome: z.literal("no_answer") }),
+  z.object({ outcome: z.literal("later"), at: z.iso.datetime({ offset: true, error: "fieldErrors.dateTime" }) }),
+]);
+export type CallOutcome = z.infer<typeof callOutcomeSchema>;
+/** The line in the log that is taken back. */
+export const undoRequestSchema = z.object({ logId: idSchema });
 
 export const declineRequestSchema = z.object({
   note: z.string().trim().min(3, { error: "fieldErrors.reason" }).max(300, { error: "fieldErrors.noteLong" }),
@@ -153,5 +170,8 @@ export interface RequestItem {
   receivedAt: string;
   status: RequestStatus;
   handledAt: string | null;
+  waitedSeconds: number;
+  /** How the last call ended, while nobody has got further than that. */
+  lastCall: { outcome: "no_answer" | "later"; at: string; tries: number; due: boolean } | null;
   fields: RequestFieldSummary[];
 }

@@ -78,7 +78,12 @@ export async function listFarmers(
   ].filter((part): part is NonNullable<typeof part> => part !== null);
 
   const filterSql = where.length > 0 ? sql`WHERE ${sql.join(where, sql` AND `)}` : sql``;
-  const orderSql = query.sort === "newest" ? sql`ORDER BY f.created_at DESC, f.id DESC` : sql`ORDER BY f.full_name ASC, f.id ASC`;
+  // Someone who types "ra" means Ramesh first, then a surname with Ra, then a village.
+  const orderSql = query.sort === "match" && query.q
+    ? sql`ORDER BY CASE WHEN f.full_name ILIKE ${`${escapeLike(query.q)}%`} OR f.phone LIKE ${`${escapeLike(query.q)}%`} THEN 0
+        WHEN f.full_name ILIKE ${`% ${escapeLike(query.q)}%`} THEN 1
+        WHEN v.name ILIKE ${`${escapeLike(query.q)}%`} OR v.name_hi ILIKE ${`${escapeLike(query.q)}%`} THEN 2 ELSE 3 END, f.full_name, f.id`
+    : query.sort === "newest" ? sql`ORDER BY f.created_at DESC, f.id DESC` : sql`ORDER BY f.full_name ASC, f.id ASC`;
   const offset = (query.page - 1) * query.pageSize;
 
   const [items, countRows] = await Promise.all([

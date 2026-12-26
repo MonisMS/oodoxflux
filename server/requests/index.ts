@@ -1,10 +1,11 @@
 import "server-only";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
-import { createFarmer } from "../farmers";
+import { createFarmer, escapeLike } from "../farmers";
 import { audit, type Actor } from "../scheduling/bookings";
 import type {
   CallBackInput,
+  CallOutcome,
   LinkRequest,
   DeclineRequestInput,
   RequestChannel,
@@ -13,6 +14,7 @@ import type {
   RequestItem,
   RequestListQuery,
   RequestPage,
+  RequestStatus,
   ServiceOption,
 } from "@/shared/schemas/requests";
 
@@ -66,6 +68,8 @@ interface RequestBaseRow {
   receivedAt: string;
   status: "new" | "called_back" | "booked" | "declined";
   handledAt: string | null;
+  waitedSeconds: number;
+  lastCall: RequestItem["lastCall"];
   asked: LinkRequest | null;
 }
 
@@ -101,6 +105,17 @@ async function attachFields(db: Db, items: RequestBaseRow[]): Promise<RequestIte
   }));
 }
 
+/** What staff did with a request and can take back. A line that was taken back does not count. */
+const callsSql = sql`
+  SELECT a.entity_id, count(*) FILTER (WHERE a.action = 'request.no_answer')::int AS tries,
+         (array_agg(a.action ORDER BY a.id DESC))[1] AS action,
+         (array_agg(coalesce((a.details ->> 'at')::timestamptz, a.at) ORDER BY a.id DESC))[1] AS at
+  FROM audit_log a
+  WHERE a.entity = 'booking_request' AND a.action IN ('request.no_answer', 'request.call_later', 'request.talked')
+    AND NOT EXISTS (SELECT 1 FROM audit_log u WHERE u.entity = 'booking_request' AND u.entity_id = a.entity_id
+                    AND u.action = 'request.undone' AND (u.details ->> 'logId')::bigint = a.id)
+  GROUP BY a.entity_id`;
+
 const requestSelectSql = sql`
   SELECT br.id, br.channel, br.caller_phone AS "callerPhone",
          coalesce(br.farmer_id, known.id) AS "farmerId",
@@ -116,6 +131,10 @@ const requestSelectSql = sql`
          to_char(br.received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "receivedAt",
          br.status,
          to_char(br.handled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "handledAt",
+         greatest(extract(epoch FROM now() - br.received_at), 0)::int AS "waitedSeconds",
+         CASE WHEN calls.action IN ('request.no_answer', 'request.call_later') THEN json_build_object(
+           'outcome', CASE calls.action WHEN 'request.no_answer' THEN 'no_answer' ELSE 'later' END,
+           'at', to_char(calls.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'tries', calls.tries, 'due', calls.at <= now()) END AS "lastCall",
          link.details AS asked
   FROM booking_request br
   LEFT JOIN farmer f ON f.id = br.farmer_id
@@ -125,27 +144,42 @@ const requestSelectSql = sql`
   LEFT JOIN rental_service rs ON rs.id = br.rental_service_id
   LEFT JOIN (SELECT DISTINCT ON (entity_id) entity_id, details FROM audit_log
              WHERE entity = 'booking_request' AND action = 'request.from_link' ORDER BY entity_id, id DESC) link ON link.entity_id = br.id
+  LEFT JOIN (${callsSql}) calls ON calls.entity_id = br.id
 `;
 
 export async function listRequests(db: Db, query: RequestListQuery): Promise<RequestPage> {
-  const filters = [sql`br.status = ${query.status}::request_status`];
-  if (query.channel) filters.push(sql`br.channel = ${query.channel}::request_channel`);
+  const filters = [sql`true`];
+  const isLink = sql`EXISTS (SELECT 1 FROM audit_log l WHERE l.entity = 'booking_request' AND l.entity_id = br.id AND l.action = 'request.from_link')`;
+  if (query.channel === "link") filters.push(isLink);
+  // The database calls these phone calls too, but nobody called.
+  else if (query.channel === "call") filters.push(sql`br.channel = 'call' AND NOT ${isLink}`);
+  else if (query.channel) filters.push(sql`br.channel = ${query.channel}::request_channel`);
+  if (query.search) {
+    const text = `%${escapeLike(query.search)}%`;
+    const digits = query.search.replace(/\D/g, "");
+    filters.push(sql`(EXISTS (SELECT 1 FROM farmer s WHERE (s.id = br.farmer_id OR (br.farmer_id IS NULL AND s.phone = br.caller_phone)) AND s.full_name ILIKE ${text})
+      ${digits ? sql`OR br.caller_phone LIKE ${`%${digits}%`}` : sql``})`);
+  }
+  const where = sql.join(filters, sql` AND `);
 
   const orderBy =
     query.status === "booked" || query.status === "declined"
       ? sql`ORDER BY br.handled_at DESC NULLS LAST, br.id DESC`
-      : sql`ORDER BY br.received_at ASC, br.id ASC`;
+      // Someone who asked to be called later waits at the end until then.
+      : sql`ORDER BY (calls.action = 'request.call_later' AND calls.at > now()) IS TRUE, br.received_at ASC, br.id ASC`;
 
-  const [{ total }] = (await rows<{ total: number }>(db, sql`SELECT count(*)::int AS total FROM booking_request br WHERE ${sql.join(filters, sql` AND `)}`)) as [{ total: number }];
+  const counts: Record<RequestStatus, number> = { new: 0, called_back: 0, booked: 0, declined: 0 };
+  for (const row of await rows<{ status: RequestStatus; count: number }>(db, sql`SELECT br.status, count(*)::int AS count FROM booking_request br WHERE ${where} GROUP BY br.status`)) counts[row.status] = row.count;
+  const total = counts[query.status];
   const page = Math.min(query.page, Math.max(1, Math.ceil(total / query.pageSize)));
   const base = await typedRows<RequestBaseRow>(
     db,
     sql`${requestSelectSql}
-        WHERE ${sql.join(filters, sql` AND `)}
+        WHERE br.status = ${query.status}::request_status AND ${where}
         ${orderBy}
         LIMIT ${query.pageSize} OFFSET ${(page - 1) * query.pageSize}`,
   );
-  return { items: await attachFields(db, base), total, page };
+  return { items: await attachFields(db, base), total, counts, page };
 }
 
 export async function getRequestById(db: Db, id: number): Promise<RequestItem | null> {
@@ -269,18 +303,65 @@ export async function markCalledBack(tx: Tx, id: number, input: CallBackInput, a
   await audit(tx, actor, "request.called_back", "booking_request", id, { farmerId });
 }
 
-export async function declineRequest(tx: Tx, id: number, input: DeclineRequestInput, actor: Actor): Promise<void> {
-  const [request] = await rows<{ id: number; status: string; note: string | null }>(
-    tx,
-    sql`SELECT id, status, note FROM booking_request WHERE id = ${id} FOR UPDATE`,
-  );
+const UNDOABLE = { "request.no_answer": null, "request.call_later": null, "request.talked": "called_back", "request.declined": "declined" } as const;
+
+/** An open request, locked. Booked and declined ones are done. */
+async function lockOpen(tx: Tx, id: number) {
+  const [request] = await rows<{ status: RequestStatus; note: string | null }>(tx, sql`SELECT status, note FROM booking_request WHERE id = ${id} FOR UPDATE`);
   if (!request) throw new AppError(404, "NOT_FOUND", "Request not found.");
   if (request.status === "booked" || request.status === "declined") {
     throw new AppError(409, "REQUEST_HANDLED", "This request has already been handled.");
   }
+  return request;
+}
+
+/** Writes down what was done, with what it was before, and returns the line so that it can be taken back. */
+async function record(tx: Tx, actor: Actor, action: keyof typeof UNDOABLE, id: number, details: object): Promise<{ logId: number }> {
+  await audit(tx, actor, action, "booking_request", id, details);
+  const [line] = await rows<{ id: number }>(tx, sql`SELECT max(id)::int AS id FROM audit_log WHERE entity = 'booking_request' AND entity_id = ${id} AND action = ${action}`);
+  return { logId: line!.id };
+}
+
+/** How a call ended. Only a farmer who was reached moves on. The others stay where they are in the list. */
+export async function logCall(tx: Tx, id: number, input: CallOutcome, actor: Actor): Promise<{ logId: number }> {
+  const { status } = await lockOpen(tx, id);
+  if (input.outcome === "no_answer") return record(tx, actor, "request.no_answer", id, { from: status });
+  if (input.outcome === "later") {
+    const wait = Date.parse(input.at) - Date.now();
+    if (wait <= 0 || wait > MAX_BACKDATE_MS) throw new AppError(400, "BAD_TIME", "Choose a time in the next 7 days.");
+    return record(tx, actor, "request.call_later", id, { from: status, at: input.at });
+  }
+  await tx.execute(sql`UPDATE booking_request SET status = 'called_back', handled_by = ${actor.id}, handled_at = now() WHERE id = ${id}`);
+  return record(tx, actor, "request.talked", id, { from: status });
+}
+
+export async function declineRequest(tx: Tx, id: number, input: DeclineRequestInput, actor: Actor): Promise<{ logId: number }> {
+  const request = await lockOpen(tx, id);
   const combinedNote = [request.note, `Declined: ${input.note}`].filter(Boolean).join("\n");
   await tx.execute(sql`UPDATE booking_request
     SET status = 'declined', note = ${combinedNote}, handled_by = ${actor.id}, handled_at = now()
     WHERE id = ${id}`);
-  await audit(tx, actor, "request.declined", "booking_request", id, { reason: input.note });
+  return record(tx, actor, "request.declined", id, { reason: input.note, from: request.status, note: request.note });
+}
+
+/** Takes the last step back, if nobody did anything with the request after it. */
+export async function undoRequest(tx: Tx, id: number, logId: number, actor: Actor): Promise<void> {
+  const [request] = await rows<{ status: RequestStatus }>(tx, sql`SELECT status FROM booking_request WHERE id = ${id} FOR UPDATE`);
+  if (!request) throw new AppError(404, "NOT_FOUND", "Request not found.");
+  const [last] = await rows<{ id: number; action: string; details: { from?: RequestStatus; note?: string | null } }>(
+    tx,
+    sql`SELECT id::int AS id, action, details FROM audit_log WHERE entity = 'booking_request' AND entity_id = ${id}
+          AND action <> 'request.voice_note_attached' ORDER BY id DESC LIMIT 1`,
+  );
+  const from = last?.details.from;
+  if (!last || last.id !== logId || !from || !(last.action in UNDOABLE) || request.status !== (UNDOABLE[last.action as keyof typeof UNDOABLE] ?? from)) {
+    throw new AppError(409, "REQUEST_HANDLED", "This request has already been handled.");
+  }
+  await tx.execute(sql`UPDATE booking_request
+    SET status = ${from}::request_status,
+        handled_by = CASE WHEN ${from} = 'new' THEN NULL ELSE handled_by END,
+        handled_at = CASE WHEN ${from} = 'new' THEN NULL ELSE handled_at END
+        ${last.action === "request.declined" ? sql`, note = ${last.details.note ?? null}` : sql``}
+    WHERE id = ${id}`);
+  await audit(tx, actor, "request.undone", "booking_request", id, { logId, action: last.action });
 }

@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, Empty, Notice, PageHeader, Section, Segments, Sheet, Stats, type Tone, Paged } from "@/components/kit";
 import { PayByUpi } from "@/components/PayByUpi";
@@ -13,6 +13,7 @@ import { fromPaise, rupees, toPaise } from "@/shared/money";
 import { PAYMENT_METHODS, paymentSchema, voidSchema, type BillJob, type FarmerKhata, type Invoice, type KhataPayment, type PaymentMethod } from "@/shared/schemas/billing";
 import type { UpiAccount } from "@/shared/upi";
 import { Day, Problem, useErrorText, useKhataAction } from "../parts";
+import { PayLater } from "./PayLater";
 
 export function FarmerKhataScreen({ farmerId, today, upi }: { farmerId: number; today: string; upi: UpiAccount | null }) {
   const { t, i18n } = useTranslation();
@@ -44,7 +45,7 @@ export function FarmerKhataScreen({ farmerId, today, upi }: { farmerId: number; 
           {/* On a phone: jobs to bill, then the payment form, then the past. The second row takes the height left beside the form. */}
           <div className="grid items-start gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[auto_1fr]">
             {data.jobs.length > 0 && <JobsToBill farmerId={farmerId} jobs={data.jobs} />}
-            <PaymentForm farmerId={farmerId} due={data.farmer.due} upi={upi} />
+            <PaymentForm farmerId={farmerId} due={data.farmer.due} upi={upi}><PayLater farmerId={farmerId} today={today} due={data.farmer.due} promisedOn={data.farmer.promisedOn} /></PaymentForm>
             <div className="grid gap-8 xl:col-start-1">
               <Bills invoices={data.invoices} today={today} />
               <Payments payments={data.payments} />
@@ -92,7 +93,7 @@ function Payments({ payments }: { payments: FarmerKhata["payments"] }) {
         )}</Paged>
       )}
       <Sheet title={t("khata.pay.wrong")} note={wrong && rupees(wrong.amount)} open={wrong !== null} onClose={() => setWrong(null)}>
-        {wrong && <CancelPayment id={wrong.id} close={() => setWrong(null)} />}
+        {wrong && <CancelPayment payment={wrong} close={() => setWrong(null)} />}
       </Sheet>
     </Section>
   );
@@ -158,7 +159,7 @@ function JobsToBill({ farmerId, jobs }: { farmerId: number; jobs: BillJob[] }) {
   );
 }
 
-function PaymentForm({ farmerId, due, upi }: { farmerId: number; due: string; upi: UpiAccount | null }) {
+function PaymentForm({ farmerId, due, upi, children }: { farmerId: number; due: string; upi: UpiAccount | null; children: ReactNode }) {
   const { t } = useTranslation();
   const { busy, problem, run, setFields, errorOf } = useKhataAction();
   const [method, setMethod] = useState<PaymentMethod>("cash");
@@ -180,6 +181,7 @@ function PaymentForm({ farmerId, due, upi }: { farmerId: number; due: string; up
     setReference("");
     setKey(crypto.randomUUID());
   }
+  const valid = /^\d{1,8}(\.\d{1,2})?$/.test(amount.trim()) && Number(amount) > 0;
   return (
     <Section title={t("khata.pay.title")} note={t("khata.pay.help")} className="max-w-xl xl:col-start-2 xl:row-span-2 xl:row-start-1">
       <form className="grid gap-4" noValidate onSubmit={(event) => void send(event)}>
@@ -187,11 +189,12 @@ function PaymentForm({ farmerId, due, upi }: { farmerId: number; due: string; up
         <Field label={t("khata.pay.amount")} name="amount" value={amount} onChange={setAmount} error={errorOf("amount")} inputMode="decimal"
           hint={Number(due) > 0 ? t("khata.pay.owes", { amount: rupees(due) }) : undefined} />
         {method !== "cash" && <Field label={t(method === "upi" ? "khata.pay.upi" : "khata.pay.bank")} name="reference" value={reference} onChange={setReference} error={errorOf("reference")} />}
-        {method === "upi" && upi && <PayByUpi account={upi} farmerId={farmerId} amount={/^\d{1,8}(\.\d{1,2})?$/.test(amount.trim()) ? amount.trim() : due} staff />}
+        {method === "upi" && upi && <PayByUpi account={upi} farmerId={farmerId} amount={valid ? amount.trim() : due} staff />}
         <Problem text={problem} />
         {saved && <Notice tone="good" role="status">{saved}</Notice>}
-        <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy}>{t(busy ? "auth.wait" : "khata.pay.save")}</button>
+        <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy}>{busy ? t("auth.wait") : valid ? t("khata.pay.saveAmount", { amount: rupees(amount.trim()) }) : t("khata.pay.save")}</button>
       </form>
+      {children}
     </Section>
   );
 }
@@ -308,14 +311,14 @@ function Bill({ bill, today }: { bill: Invoice; today: string }) {
       {state !== "void" && (
         <div className="grid gap-5">
           <Link href={`/bill/${bill.id}`} className={`${ui.primary} justify-self-start`}><Printer aria-hidden size={17} /> {t("bill.print")}</Link>
-          <VoidBill id={bill.id} />
+          <VoidBill id={bill.id} no={bill.invoiceNo} />
         </div>
       )}
     </div>
   );
 }
 
-function CancelPayment({ id, close }: { id: number; close: () => void }) {
+function CancelPayment({ payment, close }: { payment: KhataPayment; close: () => void }) {
   const { t } = useTranslation();
   const { busy, problem, run, setFields, errorOf } = useKhataAction();
   const [reason, setReason] = useState("");
@@ -323,7 +326,7 @@ function CancelPayment({ id, close }: { id: number; close: () => void }) {
     event.preventDefault();
     const checked = voidSchema.safeParse({ reason });
     if (!checked.success) return setFields({ reason: checked.error.issues[0]!.message });
-    if (await run(() => call(`/api/payments/${id}/cancel`, { body: checked.data }))) close();
+    if (await run(() => call(`/api/payments/${payment.id}/cancel`, { body: checked.data }))) close();
   }
   return (
     <form className="grid gap-4" noValidate onSubmit={(event) => void cancel(event)}>
@@ -331,14 +334,14 @@ function CancelPayment({ id, close }: { id: number; close: () => void }) {
       <Field label={t("khata.bill.why")} name="reason" value={reason} onChange={setReason} error={errorOf("reason")} />
       <Problem text={problem} />
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className={ui.danger} disabled={busy}>{t(busy ? "auth.wait" : "khata.pay.wrongSave")}</button>
+        <button type="submit" className={ui.danger} disabled={busy}>{busy ? t("auth.wait") : t("khata.pay.wrongSave", { amount: rupees(payment.amount) })}</button>
         <button type="button" className={ui.secondary} disabled={busy} onClick={close}>{t("jobs.farmer.cancel")}</button>
       </div>
     </form>
   );
 }
 
-function VoidBill({ id }: { id: number }) {
+function VoidBill({ id, no }: { id: number; no: string }) {
   const { t } = useTranslation();
   const { busy, problem, run, setFields, errorOf } = useKhataAction();
   const [open, setOpen] = useState(false);
@@ -358,7 +361,7 @@ function VoidBill({ id }: { id: number }) {
       <Field label={t("khata.bill.why")} name="reason" value={reason} onChange={setReason} error={errorOf("reason")} />
       <Problem text={problem} />
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className={ui.danger} disabled={busy}>{t(busy ? "auth.wait" : "khata.bill.voidSave")}</button>
+        <button type="submit" className={ui.danger} disabled={busy}>{busy ? t("auth.wait") : t("khata.bill.voidSave", { no })}</button>
         <button type="button" className={ui.secondary} disabled={busy} onClick={() => setOpen(false)}>{t("jobs.farmer.cancel")}</button>
       </div>
     </form>

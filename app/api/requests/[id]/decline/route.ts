@@ -7,6 +7,6 @@ import { declineRequestSchema } from "@/shared/schemas/requests";
 export const POST = api(OFFICE, async ({ request, user, context }) => {
   const id = await readId((context as { params: Promise<{ id: string }> }).params);
   const input = await readBody(request, declineRequestSchema);
-  await withTransaction((tx) => declineRequest(tx, id, input, user));
-  return getRequestById(getDb(), id);
+  const { logId } = await withTransaction((tx) => declineRequest(tx, id, input, user));
+  return { ...(await getRequestById(getDb(), id)), logId };
 });

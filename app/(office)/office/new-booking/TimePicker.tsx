@@ -11,8 +11,8 @@ import { indiaDay, timeText } from "@/shared/dates";
 import type { Suggestion, Times } from "@/shared/schemas/desk";
 
 // The calendar works with the browser's own days. We keep days as text, such as 2026-06-25, so no time zone can shift them.
-const toDate = (day: string) => new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8)));
-const toDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+export const toDate = (day: string) => new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8)));
+export const toDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
 // 12 or 24 hours is this person's own choice, so this browser remembers it.
 const CLOCK = "clock";
