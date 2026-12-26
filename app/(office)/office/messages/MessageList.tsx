@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useUrlTab } from "@/lib/useUrlTab";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { call } from "@/lib/api-client";
@@ -18,7 +19,7 @@ export function MessageList() {
   const { t } = useTranslation();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>("queued");
+  const [tab, setTab] = useUrlTab<Tab>("show", ["queued", "sent", "failed"], "queued");
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const messages = useQuery({
     queryKey: ["messages", tab],

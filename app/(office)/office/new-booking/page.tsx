@@ -8,7 +8,7 @@ import { OFFICE } from "@/shared/roles";
 import { phoneSchema } from "@/shared/schemas/farmers";
 import { NewBooking } from "./NewBooking";
 
-/** One form for every booking: empty for a call, filled in for a request (?request=12) or a known farmer (?phone=). */
+/** One form for every booking: empty for a call, filled in for a request (?request=12) a known farmer (?phone=) or a kind of work (?work=seed_drill). */
 export default async function NewBookingPage({ searchParams }: PageProps<"/office/new-booking">) {
   await requirePage(OFFICE);
   const query = await searchParams;
@@ -21,5 +21,6 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/offic
   ]);
   const phone = request?.callerPhone ?? phoneSchema.safeParse(query.phone).data ?? "";
   const { farmer } = phone ? await lookupFarmerByPhone(db, phone) : { farmer: null };
-  return <NewBooking key={`${id}:${phone}`} request={request} phone={phone} farmer={farmer} services={services} villages={villages} today={indiaDay(new Date())} listens={canListen()} />;
+  const work = typeof query.work === "string" ? query.work : "";
+  return <NewBooking key={`${id}:${phone}:${work}`} work={work} request={request} phone={phone} farmer={farmer} services={services} villages={villages} today={indiaDay(new Date())} listens={canListen()} />;
 }

@@ -1,15 +1,17 @@
 import "server-only";
-import { countedCash } from "../billing";
+import { countedCash, farmersWhoOwe, jobsToBill } from "../billing";
 import { rows, sql, type Db } from "../db";
 import { pendingMessages } from "../messages/pending";
-import type { OfficeToday } from "@/shared/schemas/office";
+import { indiaDay } from "@/shared/dates";
+import { fromPaise, toPaise } from "@/shared/money";
+import { LATE_START_MINUTES, type OfficeToday } from "@/shared/schemas/office";
 
 const today = sql`(now() AT TIME ZONE 'Asia/Kolkata')::date`;
 
 /** What waits for the office right now. Every number is counted from the same records the linked screen shows. */
 export async function officeToday(db: Db): Promise<OfficeToday> {
-  const [[row], messages] = await Promise.all([
-    rows<Omit<OfficeToday, "messages">>(
+  const [[row], messages, owing, unbilled] = await Promise.all([
+    rows<Omit<OfficeToday, "messages" | "money" | "toBill">>(
     db,
     sql`SELECT
       (SELECT json_build_object('count', count(*), 'since', min(received_at)) FROM booking_request WHERE status = 'new') AS requests,
@@ -26,16 +28,33 @@ export async function officeToday(db: Db): Promise<OfficeToday> {
       (SELECT json_build_object(
           'booked', count(DISTINCT b.id) FILTER (WHERE b.status = 'scheduled'),
           'working', count(DISTINCT b.id) FILTER (WHERE b.status = 'in_progress'),
-          'done', count(DISTINCT b.id) FILTER (WHERE b.status = 'completed'))
+          'done', count(DISTINCT b.id) FILTER (WHERE b.status = 'completed'),
+          'late', count(DISTINCT b.id) FILTER (WHERE (b.status = 'in_progress' AND ms.ends_at < now())
+            OR (b.status = 'scheduled' AND ms.starts_at + make_interval(mins => ms.travel_minutes::int + ${LATE_START_MINUTES}::int) < now())))
         FROM machine_schedule ms JOIN booking b ON b.id = ms.booking_id
         WHERE ms.kind = 'job' AND NOT ms.is_cancelled 
           -- Every job that touches today, like the table it opens. One that ends after midnight counts too.
           AND ms.starts_at < (${today}::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata' AND ms.ends_at > ${today}::date::timestamp AT TIME ZONE 'Asia/Kolkata') AS jobs,
+      (SELECT json_build_object('count', count(*)) FROM notification_outbox WHERE status = 'failed') AS "failedMessages",
       (SELECT json_build_object('count', count(*), 'seconds', percentile_cont(0.5) WITHIN GROUP (ORDER BY (details ->> 'waitedSeconds')::int))
         FROM audit_log WHERE action = 'booking.approved' AND at > now() - interval '7 days') AS speed`,
     ),
     // The messages screen leaves out the ones that no longer apply, so count the same list.
     pendingMessages(db),
+    // The same lists as the bills screen, so both always say the same.
+    farmersWhoOwe(db),
+    jobsToBill(db),
   ]);
-  return { ...row!, messages: { count: messages.length } };
+  const day = indiaDay(new Date());
+  return {
+    ...row!,
+    messages: { count: messages.length },
+    money: {
+      owed: fromPaise(owing.reduce((sum, farmer) => sum + toPaise(farmer.due), BigInt(0))),
+      farmers: owing.length,
+      late: owing.filter((farmer) => farmer.overdueSince).length,
+      missed: owing.filter((farmer) => farmer.promisedOn && farmer.promisedOn < day).length,
+    },
+    toBill: { count: unbilled.filter((job) => job.ready).length },
+  };
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Phone, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
@@ -51,6 +51,12 @@ export function BookingDialog({ id, onClose, onMoved }: { id: number; onClose: (
               {b.machines.length > 0 && <Fact label={t("board.with")}>{b.machines.map((m) => m.code).join(" + ")}</Fact>}
               {b.operator && <Fact label={t("board.operators")}>{b.operator.name}, <a className="underline underline-offset-2" href={`tel:${b.operator.phone}`}>{b.operator.phone}</a></Fact>}
             </dl>
+            {(b.status === "scheduled" || b.status === "in_progress") && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {b.operator && <a className={ui.secondary} href={`tel:${b.operator.phone}`}><Phone size={16} aria-hidden /> {t("board.callOperator")}</a>}
+                <a className={ui.secondary} href={`tel:${b.farmerPhone}`}><Phone size={16} aria-hidden /> {t("board.callFarmer")}</a>
+              </div>
+            )}
             {!b.canChange && <p className="text-sm text-muted">{t("board.started")}</p>}
             {change !== null && (
               <div className="border-t border-line pt-5">

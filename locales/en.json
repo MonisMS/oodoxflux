@@ -952,7 +952,8 @@
       "remove": "Remove",
       "badDay": "Choose a day from today, up to one year ahead"
     },
-    "promised": "Promised"
+    "promised": "Promised",
+    "needBill": "Need a bill"
   },
   "review": {
     "intro": "Finished jobs on their way to a bill. Settle what a farmer disputed, and agree for a farmer who is away.",
@@ -1145,7 +1146,9 @@
       "workshop": "in the workshop then",
       "drive": "cannot arrive in time because of the drive",
       "kind": "wrong kind of machine for this work"
-    }
+    },
+    "callOperator": "Call operator",
+    "callFarmer": "Call farmer"
   },
   "plan": {
     "long": "This work needs about {{need}} hours. Only {{hours}} are booked here, so book the rest for another day.",
@@ -1206,7 +1209,15 @@
       "parts_one": "spare part is running low",
       "parts_other": "spare parts are running low",
       "messages_one": "message to send",
-      "messages_other": "messages to send"
+      "messages_other": "messages to send",
+      "lateJobs_one": "job is running late",
+      "lateJobs_other": "jobs are running late",
+      "latePayers_one": "farmer is late paying",
+      "latePayers_other": "farmers are late paying",
+      "toBill_one": "finished job needs a bill",
+      "toBill_other": "finished jobs need a bill",
+      "failed_one": "message did not go out",
+      "failed_other": "messages did not go out"
     },
     "name": {
       "disputes": "disputes",
@@ -1217,7 +1228,11 @@
       "service": "service",
       "cash": "cash with operators",
       "parts": "spare parts",
-      "messages": "messages"
+      "messages": "messages",
+      "lateJobs": "late jobs",
+      "latePayers": "late payments",
+      "toBill": "bills to make",
+      "failed": "failed messages"
     },
     "schedule": "Today's jobs",
     "openBoard": "Open the board",
@@ -1229,17 +1244,13 @@
     "jobsNote": "{{booked}} booked, {{working}} going on, {{done}} done",
     "readyNote": "Villages with enough rain",
     "hello": "Namaste, {{name}}",
-    "machinesNow": "Machines right now",
     "machine": {
       "working": "Working",
       "booked": "Booked today",
       "free": "Free today",
-      "broken": "Broken"
+      "broken": "Broken",
+      "leave": "On leave"
     },
-    "speed": "Usual time to give a slot",
-    "speedNote_one": "From the farmer asking to getting a time. {{count}} booking, last 7 days",
-    "speedNote_other": "From the farmer asking to getting a time. {{count}} bookings, last 7 days",
-    "speedNone": "No booking was given a time from the New booking form in the last 7 days",
     "waitingNote": "{{machines}} for a machine, {{tools}} for a tool",
     "waitingTitle": "Farmers waiting",
     "villagesTitle": "Rain for sowing",
@@ -1259,9 +1270,26 @@
       "jobs": "All of today's jobs",
       "in_progress": "Going on",
       "scheduled": "Booked",
-      "completed": "Done"
+      "completed": "Done",
+      "late": "Running late"
     },
-    "serviceFirst": "Service first"
+    "serviceFirst": "Service first",
+    "owed": "Money owed",
+    "owedNote": "{{farmers}} farmers, {{late}} late",
+    "rightNow": "Right now",
+    "machinesTab": "Machines",
+    "operatorsTab": "Operators",
+    "nobody": "No operator is in this state.",
+    "book": "Book",
+    "fix": "Open repairs",
+    "lateHint": "Call the operator",
+    "missed_one": "{{count}} promised a day and did not pay",
+    "missed_other": "{{count}} promised a day and did not pay",
+    "showMore": "Show {{count}} more",
+    "late": {
+      "in_progress": "Running late",
+      "scheduled": "Not started"
+    }
   },
   "online": {
     "pay": "Pay {{amount}} online",

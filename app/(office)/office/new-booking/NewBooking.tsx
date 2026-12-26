@@ -30,6 +30,8 @@ import { dayOf, TimePicker, useClock } from "./TimePicker";
 
 type Farmer = NonNullable<FarmerLookupResult["farmer"]>;
 type Props = {
+  /** The code of the work to start with. */
+  work?: string;
   request: RequestItem | null; phone: string; farmer: Farmer | null; services: ServiceOption[]; villages: VillageItem[]; today: string; listens: boolean;
 };
 
@@ -61,7 +63,7 @@ export function NewBooking(props: Props) {
   return <Form key={round} {...props} {...(used ? { request: null, phone: "", farmer: null } : {})} onAgain={again} />;
 }
 
-function Form({ request, phone: startPhone, farmer: startFarmer, services, villages, today, listens, onAgain }: Props & { onAgain: () => void }) {
+function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer, services, villages, today, listens, onAgain }: Props & { onAgain: () => void }) {
   const { t, i18n } = useTranslation();
   const asked = request?.asked ?? null;
   // What the farmer said is in the note, so nobody asks twice.
@@ -81,7 +83,7 @@ function Form({ request, phone: startPhone, farmer: startFarmer, services, villa
   const form = useForm<Values>({
     defaultValues: (() => {
       const field = asked ? asked.fieldId : startFarmer?.fields[0]?.id;
-      const work = services.find((each) => each.id === request?.rentalServiceId) ?? serviceOf(said.serviceCode);
+      const work = services.find((each) => each.id === request?.rentalServiceId) ?? serviceOf(said.serviceCode) ?? serviceOf(startWork);
       const size = said.quantity?.unit === "bigha" || said.quantity?.unit === "acre" ? String(said.quantity.amount) : "";
       return {
         phone: startPhone, fullName: "", villageId: String(startFarmer?.villageId ?? said.villageId ?? ""), serviceId: String(work?.id ?? ""),

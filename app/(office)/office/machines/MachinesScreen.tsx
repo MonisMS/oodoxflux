@@ -2,7 +2,7 @@
 import { Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
 import { Badge, Notice, PageHeader, Section, Sheet, Paged } from "@/components/kit";
@@ -32,6 +32,11 @@ export function MachinesScreen() {
   const errorText = useErrorText();
   const board = useQuery({ queryKey: [KEY], queryFn: () => call<MachineBoard>("/api/machines") });
   const data = board.data;
+  // The office home links to one part of this page, which is only here once it has loaded.
+  const loaded = data !== undefined;
+  useEffect(() => {
+    if (loaded && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [loaded]);
   const broken = data?.machines.filter((machine) => machine.status === "under_repair") ?? [];
   const engines = data?.machines.filter((machine) => machine.interval !== null) ?? [];
   const others = data?.machines.filter((machine) => machine.interval === null) ?? [];
@@ -43,11 +48,11 @@ export function MachinesScreen() {
       {data && (
         <>
           {broken.length > 0 && (
-            <Section title={<>{t("machines.broken")} <span className="font-normal text-muted">{broken.length}</span></>}>
+            <div id="broken" className="scroll-mt-4"><Section title={<>{t("machines.broken")} <span className="font-normal text-muted">{broken.length}</span></>}>
               <Paged rows={broken} size={6}>{(page) => <div className="grid gap-2">{page.map((machine) => <Broken key={machine.id} machine={machine} parts={data.parts} />)}</div>}</Paged>
-            </Section>
+            </Section></div>
           )}
-          <Section title={t("machines.service")} note={t("machines.serviceHelp")}>
+          <div id="service" className="scroll-mt-4"><Section title={t("machines.service")} note={t("machines.serviceHelp")}>
             <Paged rows={engines}>{(page) => (
               <table className="data">
                 <thead>
@@ -63,8 +68,8 @@ export function MachinesScreen() {
               </table>
             )}</Paged>
             <p className="mt-3 text-sm text-muted">{t("machines.noEngine")} {others.map((machine) => machine.code).join(", ")}</p>
-          </Section>
-          <PartsSection board={data} />
+          </Section></div>
+          <div id="parts" className="scroll-mt-4"><PartsSection board={data} /></div>
         </>
       )}
     </div>

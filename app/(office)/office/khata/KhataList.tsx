@@ -19,7 +19,7 @@ import { Day, Problem, useErrorText, useKhataAction } from "./parts";
 export function KhataList() {
   const { t, i18n } = useTranslation();
   const errorText = useErrorText();
-  const [show, setShow] = useUrlTab("show", ["all", "late", "promised"], "all");
+  const [show, setShow] = useUrlTab("show", ["all", "bill", "late", "promised"], "all");
   const [search, setSearch] = useState("");
   const list = useQuery({
     queryKey: ["khata", "list", search],
@@ -30,7 +30,7 @@ export function KhataList() {
     event.preventDefault();
     setSearch(String(new FormData(event.currentTarget).get("search")).trim());
   };
-  const farmers = list.data?.farmers.filter((farmer) => show === "all" || (show === "late" ? farmer.overdueSince : farmer.promisedOn)) ?? [];
+  const farmers = list.data?.farmers.filter((farmer) => show === "all" || (show === "bill" ? farmer.readyJobs > 0 : show === "late" ? farmer.overdueSince : farmer.promisedOn)) ?? [];
   if (show === "promised") farmers.sort((a, b) => a.promisedOn!.localeCompare(b.promisedOn!));
   const today = indiaDay(new Date());
   return (
@@ -43,6 +43,7 @@ export function KhataList() {
           value={show}
           items={[
             { value: "all", label: t("khata.all"), count: list.data?.farmers.length },
+            { value: "bill", label: t("khata.needBill"), count: list.data?.farmers.filter((farmer) => farmer.readyJobs > 0).length },
             { value: "late", label: t("khata.late"), count: list.data?.farmers.filter((farmer) => farmer.overdueSince).length },
             { value: "promised", label: t("khata.promised"), count: list.data?.farmers.filter((farmer) => farmer.promisedOn).length },
           ]}

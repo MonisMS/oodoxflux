@@ -489,6 +489,24 @@ const pay = (farmer, amount, more = {}) => send("POST", "/api/payments", { farme
   const h = (await send("GET", "/api/office/today")).data;
   const [requests, messages, queue, money] = [await one("SELECT count(*)::int AS n FROM booking_request WHERE status = 'new'"), (await send("GET", "/api/messages")).data, (await send("GET", "/api/queue")).data, (await send("GET", "/api/khata")).data];
   check("the office home counts what the other screens show", h.requests.count === requests.n && h.messages.count === messages.length && h.waiting.count === queue.filter((r) => r.toolKind === null).length && h.cash.count === money.cash.length, h);
+  const owing = money.farmers.filter((f) => Number(f.due) > 0);
+  check("the office home counts the same money as the bills screen", h.money.farmers === owing.length && paise(h.money.owed) === owing.reduce((sum, f) => sum + paise(f.due), 0) && h.money.late === owing.filter((f) => f.overdueSince).length && h.toBill.count === money.farmers.reduce((sum, f) => sum + f.readyJobs, 0), [h.money, h.toBill]);
+  check("and the same failed messages", h.failedMessages.count === (await one("SELECT count(*)::int AS n FROM notification_outbox WHERE status = 'failed'")).n, h.failedMessages);
+  // A booked job counts as late a quarter of an hour after its time.
+  const late = () => send("GET", "/api/office/today").then((r) => r.data.jobs.late);
+  const before = await late();
+  const blocks = await q(`SELECT ms.id, ms.starts_at AS s, ms.ends_at AS e, ms.travel_minutes AS t FROM machine_schedule ms WHERE NOT ms.is_cancelled AND ms.booking_id = (
+    SELECT b.id FROM booking b JOIN machine_schedule m ON m.booking_id = b.id AND NOT m.is_cancelled WHERE b.status = 'scheduled'
+    GROUP BY b.id HAVING min(m.starts_at) > now() + interval '1 day' AND NOT EXISTS (SELECT 1 FROM machine_schedule o WHERE o.machine_id = ANY(array_agg(m.machine_id)) AND NOT o.is_cancelled
+      AND o.starts_at < now() + interval '1 hour' AND o.ends_at > now() - interval '1 hour') ORDER BY b.id LIMIT 1)`).then((r) => r.rows ?? r);
+  if (blocks.length > 0) {
+    const move = async (from) => { for (const b of blocks) await q("UPDATE machine_schedule SET starts_at = now() + $2::interval, ends_at = now() + interval '30 minutes', travel_minutes = 0 WHERE id = $1", [b.id, from]); };
+    await move("-10 minutes");
+    check("a job ten minutes past its time is not late yet", (await late()) === before, await late());
+    await move("-20 minutes");
+    check("after a quarter of an hour it is", (await late()) === before + 1, await late());
+    for (const b of blocks) await q("UPDATE machine_schedule SET starts_at = $2, ends_at = $3, travel_minutes = $4 WHERE id = $1", [b.id, b.s, b.e, b.t]);
+  } else check("a job was found to run late", false);
 }
 // "what each machine earned and cost ... today, this week and this season"
 {
