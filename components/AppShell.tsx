@@ -1,4 +1,26 @@
 "use client";
+import * as Dialog from "@radix-ui/react-dialog";
+import {
+  House,
+  CalendarDays,
+  ClipboardList,
+  Users,
+  UserRound,
+  Tractor,
+  CloudRain,
+  Wallet,
+  Settings2,
+  ChartColumn,
+  Wrench,
+  MessagesSquare,
+  CalendarSync,
+  ClipboardCheck,
+  Menu,
+  X,
+  LogOut,
+  CircleUserRound,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -8,6 +30,29 @@ import { ui } from "@/lib/ui";
 import { MENU, type Role } from "@/shared/roles";
 import { LanguageToggle } from "./LanguageToggle";
 import { Logo } from "./Logo";
+
+const groups = {
+  overview: ["office", "business"],
+  plan: ["requests", "board", "replan", "review", "rain"],
+  people: ["farmers", "groups", "khata", "messages"],
+  fleet: ["tools", "machines", "rates"],
+};
+const icons: Record<string, LucideIcon> = {
+  "menu.office": House,
+  "menu.business": ChartColumn,
+  "menu.requests": ClipboardList,
+  "menu.board": CalendarDays,
+  "menu.replan": CalendarSync,
+  "menu.review": ClipboardCheck,
+  "menu.rain": CloudRain,
+  "menu.farmers": UserRound,
+  "menu.groups": Users,
+  "menu.khata": Wallet,
+  "menu.messages": MessagesSquare,
+  "menu.tools": Wrench,
+  "menu.machines": Tractor,
+  "menu.rates": Settings2,
+};
 
 /** The frame around every signed-in screen: name, menu, language and sign out. */
 export function AppShell({ role, name, children }: { role: Role; name: string; children: ReactNode }) {
@@ -25,35 +70,106 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
       setLeaving(false);
     }
   }
+  const [open, setOpen] = useState(false);
+  const items = MENU[role];
+  const active =
+    items.find((item) => path === item.href) ??
+    items.find((item) => item.href.split("/").length > 2 && path.startsWith(item.href + "/"));
+  const link = (item: (typeof items)[number]) => {
+    const Icon = icons[item.label] ?? House;
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={() => setOpen(false)}
+        aria-current={active === item ? "page" : undefined}
+      >
+        <Icon size={20} aria-hidden />
+        {t(item.label)}
+      </Link>
+    );
+  };
+  const sections = Object.entries(groups).map(([group, keys]) => {
+    const links = keys.flatMap((k) => items.filter((i) => i.label === "menu." + k));
+    return links.length ? (
+      <div key={group}>
+        <p>{t("design." + group)}</p>
+        {links.map(link)}
+      </div>
+    ) : null;
+  });
+  const logout = (
+    <button type="button" className={ui.secondary} onClick={signOut} disabled={leaving}>
+      <LogOut size={17} />
+      {t("app.signOut")}
+    </button>
+  );
+  const office = role !== "operator";
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div className={office ? "workspace" : "operator"}>
+      {office && (
+        <aside className="rail">
           <Logo />
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-muted">
-              {name} · {t(`roles.${role}`)}
-            </span>
-            <LanguageToggle />
-            <button type="button" className={ui.secondary} onClick={signOut} disabled={leaving}>
-              {t("app.signOut")}
-            </button>
+          <nav>{sections}</nav>
+          {logout}
+        </aside>
+      )}
+      <div className="min-w-0">
+        <header className="appbar">
+          {office && (
+            <Dialog.Root open={open} onOpenChange={setOpen}>
+              <Dialog.Trigger
+                aria-label={t("design.menu")}
+                className="grid size-11 place-items-center rounded-xl border border-line lg:hidden"
+              >
+                <Menu />
+              </Dialog.Trigger>
+              <Dialog.Portal>
+                <Dialog.Overlay className="fixed inset-0 z-40 bg-black/35" />
+                <Dialog.Content aria-describedby={undefined} className="rail drawer">
+                  <div className="flex items-center justify-between">
+                    <Dialog.Title>
+                      <Logo />
+                    </Dialog.Title>
+                    <Dialog.Close aria-label={t("design.close")} className="grid size-11 place-items-center">
+                      <X />
+                    </Dialog.Close>
+                  </div>
+                  <p className="rounded-xl bg-brand-50 p-3 font-semibold">
+                    {name} · {t("roles." + role)}
+                  </p>
+                  <nav>{sections}</nav>
+                  {logout}
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
+          )}
+          <div className={office ? "brand-slot lg:hidden" : "brand-slot"}>
+            <Logo />
           </div>
-        </div>
-        <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-3 pb-2">
-          {MENU[role].map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={path === item.href ? "page" : undefined}
-              className="flex min-h-11 items-center whitespace-nowrap rounded-xl px-3 text-sm font-medium hover:bg-brand-50 aria-[current=page]:bg-brand-600 aria-[current=page]:text-white"
-            >
-              {t(item.label)}
-            </Link>
-          ))}
-        </nav>
-      </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 p-4">{children}</main>
+          <div className="ml-auto flex items-center gap-3">
+            <div className="hidden items-center gap-2 sm:flex">
+              <CircleUserRound className="text-brand-600" />
+              <div className="leading-tight">
+                <strong>{name}</strong>
+                <p className="text-sm text-muted">{t("roles." + role)}</p>
+              </div>
+            </div>
+            <LanguageToggle />
+            {!office && logout}
+          </div>
+        </header>
+        <main data-page={active?.label.slice(5)} className="screen">
+          {children}
+        </main>
+        {office && (
+          <nav className="dock">
+            {["office", "board", "requests", "khata"]
+              .map((key) => items.find((i) => i.label === "menu." + key))
+              .map((item) => item && link(item))}
+          </nav>
+        )}
+      </div>
     </div>
   );
 }

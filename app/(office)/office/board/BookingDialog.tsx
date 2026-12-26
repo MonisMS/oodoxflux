@@ -1,6 +1,7 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
@@ -27,6 +28,7 @@ export function BookingDialog({ id, onClose, onMoved }: { id: number; onClose: (
   const b = booking.data;
   return (
     <dialog ref={box} onCancel={onClose} aria-label={t("board.open")} className="m-auto w-[min(44rem,calc(100vw-1.5rem))] rounded-2xl border border-line bg-surface p-4 text-ink backdrop:bg-black/40 sm:p-6">
+      <button className="float-right ml-2 grid size-11 place-items-center rounded-full bg-canvas" type="button" aria-label={t("design.close")} onClick={onClose}><X size={20}/></button>
       {booking.isPending && <p>{t("jobs.loading")}</p>}
       <Problem text={booking.isError ? errorText(booking.error) : undefined} />
       {b && (
@@ -64,5 +66,5 @@ export function BookingDialog({ id, onClose, onMoved }: { id: number; onClose: (
 }
 
 const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <div><dt className="text-sm text-muted">{label}</dt><dd className="font-medium">{children}</dd></div>
+  <div className="rounded-xl bg-canvas p-3"><dt className="text-sm text-muted">{label}</dt><dd className="font-medium">{children}</dd></div>
 );

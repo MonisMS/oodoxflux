@@ -3,6 +3,7 @@ import "@fontsource/noto-sans-devanagari/400.css";
 import "@fontsource/noto-sans-devanagari/500.css";
 import "@fontsource/noto-sans-devanagari/600.css";
 import "@fontsource/noto-sans-devanagari/700.css";
+import "@fontsource-variable/dm-sans";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
 import { getLanguage } from "@/lib/language";

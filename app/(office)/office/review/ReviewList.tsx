@@ -1,4 +1,5 @@
 "use client";
+import { ClipboardCheck, MessageCircleWarning } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -36,12 +37,12 @@ export function ReviewList() {
       {list.isPending && <p>{t("jobs.loading")}</p>}
       <Problem text={list.isError ? errorText(list.error) : undefined} />
       {list.data && of(tab).length === 0 && <p className={`${ui.card} p-6`}>{t(`review.none.${tab}`)}</p>}
-      <ul className="grid gap-3">
+      <ul className="grid gap-3 xl:grid-cols-2">
         {of(tab).map((job) => (
           <li key={job.id}>
             <Link href={`/office/review/${job.id}`} className={`${ui.card} flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-brand-50`}>
               <span className="grid gap-1">
-                <strong className="text-lg">{job.farmerName}</strong>
+                <strong className="flex items-center gap-2 text-lg">{job.state==="disputed"?<MessageCircleWarning className="text-danger"/>:<ClipboardCheck className="text-brand-600"/>}{job.farmerName}</strong>
                 <span className="text-sm text-muted">
                   {[name(job.villageName, job.villageNameHi), name(job.serviceName, job.serviceNameHi), job.fieldLabel, job.machineCode].filter(Boolean).join(", ")} · <When at={job.doneAt} />
                 </span>

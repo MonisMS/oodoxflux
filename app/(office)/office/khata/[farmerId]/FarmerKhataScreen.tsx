@@ -30,7 +30,7 @@ export function FarmerKhataScreen({ farmerId, today }: { farmerId: number; today
             <p className="text-muted">
               {(i18n.language === "hi" && data.farmer.villageNameHi) || data.farmer.villageName}, <a className="underline" href={`tel:${data.farmer.phone}`}>{data.farmer.phone}</a>
             </p>
-            <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <dl className="balance-summary mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
               {[[t("khata.billed"), rupees(data.farmer.billed)], [t("khata.paid"), rupees(data.farmer.paid)],
                 Number(data.farmer.due) < 0 ? [t("khata.advanceLabel"), rupees(-Number(data.farmer.due))] : [t("khata.due"), rupees(data.farmer.due)]].map(([label, value]) => (
                 <div key={label} className="rounded-xl border border-line p-3">

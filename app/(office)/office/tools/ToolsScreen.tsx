@@ -1,4 +1,5 @@
 "use client";
+import { Warehouse, ClockAlert, Tractor } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -64,10 +65,10 @@ function Counts({ board }: { board: ToolBoard }) {
   const usable = (kind: ToolKind) => board.store.filter((tool) => tool.kind === kind && tool.condition !== "damaged").length;
   const cards = [...TOOL_KINDS.map((kind) => [t("tools.inStore", { tool: t(`tools.kind.${kind}`) }), usable(kind)] as const), [t("tools.withFarmers"), board.out.length] as const, [t("tools.late"), late] as const];
   return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      {cards.map(([label, count]) => (
+    <dl className="tool-counts grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {cards.map(([label, count],index) => (
         <div key={label} className={`${ui.card} p-4`}>
-          <dt className="text-sm text-muted">{label}</dt>
+          <dt className="grid gap-2 text-sm">{index===cards.length-1?<ClockAlert/>:index===cards.length-2?<Tractor/>:<Warehouse/>}{label}</dt>
           <dd className="text-2xl font-bold">{count}</dd>
         </div>
       ))}

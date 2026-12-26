@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { Logo } from "@/components/Logo";
+import { CalendarDate } from "@/components/CalendarDate";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -31,30 +32,22 @@ export function PublicQueueScreen({ initialData }: { initialData: PublicQueueDat
   return (
     <main className="mx-auto max-w-3xl space-y-5 p-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Logo />
-          <div>
-            <h1 className="text-xl font-bold">{t("publicQueue.title")}</h1>
-            <p className="text-xs text-muted">{t("publicQueue.subtitle")}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <LanguageToggle />
-          <Link href="/login" className={ui.secondary}>
-            {t("auth.signIn")}
-          </Link>
-        </div>
+        <Logo/><LanguageToggle/>
       </header>
-
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("publicQueue.filterLabel")}>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-800 p-5 text-white">
+        <div className="flex-1"><h1 className="text-2xl font-bold">{t("publicQueue.title")}</h1>
+        <p className="text-sm">{t("publicQueue.subtitle")}</p></div>
+        <Link href="/login" className={ui.secondary}>{t("auth.signIn")}</Link>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label={t("publicQueue.filterLabel")}>
         {data.filters.map((f) => (
           <button
             key={f.key}
             type="button"
-            role="tab"
-            aria-selected={data.activeFilter === f.key}
+            disabled={loading}
+            aria-pressed={data.activeFilter === f.key}
             onClick={() => void selectFilter(f.key)}
-            className={data.activeFilter === f.key ? ui.primary : ui.secondary}
+            className={(data.activeFilter === f.key ? ui.primary : ui.secondary)+" px-2! py-2 text-sm"}
           >
             {(i18n.language === "hi" && f.labelHi) || f.label}
           </button>
@@ -93,7 +86,7 @@ export function PublicQueueScreen({ initialData }: { initialData: PublicQueueDat
                     {(i18n.language === "hi" && entry.villageNameHi) || entry.villageName}
                   </p>
                   <p className="text-sm text-muted">
-                    {entry.scheduledAt ? <When at={entry.scheduledAt} /> : entry.preferredDate}
+                    {entry.scheduledAt ? <When at={entry.scheduledAt} /> : entry.preferredDate && <CalendarDate day={entry.preferredDate}/>}
                   </p>
                   {entry.movedUp && (
                     <p className="mt-1 inline-block rounded-lg bg-gold-50 px-2 py-0.5 text-xs font-medium text-gold-700">

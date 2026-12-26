@@ -1,4 +1,5 @@
 "use client";
+import { Wrench, Gauge } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -43,12 +44,12 @@ export function MachinesScreen() {
         <>
           {broken.length > 0 && (
             <section className={`${ui.card} p-4 sm:p-6`}>
-              <h2 className="text-lg font-bold">{t("machines.broken")}</h2>
+              <h2 className="flex items-center gap-2 text-lg font-bold text-danger!"><Wrench size={19}/>{t("machines.broken")} · {broken.length}</h2>
               <ul className="mt-2 divide-y divide-line">{broken.map((machine) => <Broken key={machine.id} machine={machine} parts={data.parts} />)}</ul>
             </section>
           )}
           <section className={`${ui.card} p-4 sm:p-6`}>
-            <h2 className="text-lg font-bold">{t("machines.service")}</h2>
+            <h2 className="flex items-center gap-2 text-lg font-bold"><Gauge/>{t("machines.service")}</h2>
             <p className="text-sm text-muted">{t("machines.serviceHelp")}</p>
             <ul className="mt-2 divide-y divide-line">{engines.map((machine) => <Engine key={machine.id} machine={machine} parts={data.parts} />)}</ul>
             <p className="mt-3 text-sm text-muted">{t("machines.noEngine")} {others.map((machine) => machine.code).join(", ")}</p>
@@ -140,6 +141,9 @@ function Engine({ machine, parts }: { machine: MachineRow; parts: PartRow[] }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span>
           <strong>{machine.code}</strong> · {machine.type}
+          <span aria-hidden className="my-2 block h-2 w-48 max-w-full overflow-hidden rounded-full bg-line">
+            <span className={`block h-full rounded-full ${free<=0?"bg-danger":free<25?"bg-gold":"bg-brand-600"}`} style={{width:Math.max(0,Math.min(100,100*(1-free/Number(machine.interval))))+"%"}}/>
+          </span>
           <span className="block text-sm text-muted">{t("machines.meter", { hours: machine.meter, last: machine.lastService })}{machine.hoursBooked ? ` · ${t("machines.booked", { hours: machine.hoursBooked })}` : ""}</span>
           {machine.plan && (
             <span className="block text-sm">

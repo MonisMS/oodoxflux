@@ -1,4 +1,5 @@
 "use client";
+import { VillageMap } from "../VillageMap";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -132,7 +133,8 @@ export function RainScreen({
       </form>
 
       <section className="space-y-3">
-        <h2 className="text-xl font-bold">{t("rain.progressTitle")}</h2>
+        <VillageMap villages={summaries}/>
+        <h2 className="mt-5 text-xl font-bold">{t("rain.progressTitle")}</h2>
         <ul className="grid gap-3 sm:grid-cols-2">
           {summaries.map((v) => {
             const pct = Math.min(100, Math.round((v.totalMm / v.targetMm) * 100));
