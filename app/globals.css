@@ -1,5 +1,52 @@
 @import "tailwindcss";
 
+@media (prefers-reduced-motion: no-preference) {
+  [data-login-icon] {
+    transition: scale 120ms ease-out;
+  }
+  button:active [data-login-icon] {
+    scale: 0.86;
+  }
+  button:is(:hover, :focus-visible, :active) [data-login-icon] {
+    animation: var(--login-motion) 480ms ease-in-out;
+  }
+  [data-login-icon="owner"] {
+    --login-motion: login-chart;
+    transform-origin: bottom;
+  }
+  [data-login-icon="staff"] {
+    --login-motion: login-calendar;
+    transform-origin: top;
+  }
+  [data-login-icon="operator"] { --login-motion: login-drive; }
+  [data-login-icon="farmer"] {
+    --login-motion: login-sprout;
+    transform-origin: bottom;
+  }
+  [data-login-icon="signin"] { --login-motion: login-arrow; }
+
+  @keyframes login-chart {
+    25% { transform: scaleY(0.75); }
+    65% { transform: scaleY(1.15); }
+  }
+  @keyframes login-calendar {
+    30% { transform: rotate(-12deg); }
+    65% { transform: rotate(7deg); }
+  }
+  @keyframes login-drive {
+    40% { transform: translate(3px, -2px) rotate(-5deg); }
+    65% { transform: translateX(4px); }
+  }
+  @keyframes login-sprout {
+    35% { transform: scale(1.12) rotate(-10deg); }
+    70% { transform: scale(1.05) rotate(6deg); }
+  }
+  @keyframes login-arrow {
+    25% { transform: translateX(-2px); }
+    65% { transform: translateX(6px); }
+  }
+}
+
 @theme {
   --color-brand-50: #eef4e4;
   --color-brand-100: #d8e7c5;
