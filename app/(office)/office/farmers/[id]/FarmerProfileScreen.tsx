@@ -36,6 +36,16 @@ export function FarmerProfileScreen({
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
 
+  function resetEditForm(source: FarmerProfile) {
+    setFullName(source.fullName);
+    setPhone(source.phone);
+    setVillageId(source.villageId);
+    setFarmerGroupId(source.farmerGroupId ?? "");
+    setPreferredLanguage(source.preferredLanguage);
+    setError("");
+    setFields({});
+  }
+
   async function saveProfile(e: FormEvent) {
     e.preventDefault();
     setError("");
@@ -87,7 +97,14 @@ export function FarmerProfileScreen({
             {profile.groupName ? ` · ${profile.groupName}` : ""} · {profile.preferredLanguage === "hi" ? "हिंदी" : "English"}
           </p>
         </div>
-        <button type="button" className={ui.secondary} onClick={() => setEditing((v) => !v)}>
+        <button
+          type="button"
+          className={ui.secondary}
+          onClick={() => {
+            resetEditForm(profile);
+            setEditing((v) => !v);
+          }}
+        >
           {editing ? t("farmers.cancel") : t("farmers.edit")}
         </button>
       </div>
@@ -103,25 +120,44 @@ export function FarmerProfileScreen({
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-sm font-medium">
               <span className="mb-1 block">{t("farmers.name")}</span>
-              <input value={fullName} onChange={(e) => setFullName(e.target.value)} className={ui.input} />
+              <input
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                aria-invalid={Boolean(fields.fullName)}
+                className={ui.input}
+              />
               {fields.fullName && <span className="mt-1 block text-xs text-danger">{fields.fullName}</span>}
             </label>
             <label className="block text-sm font-medium">
               <span className="mb-1 block">{t("auth.phone")}</span>
-              <input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={10} className={ui.input} />
+              <input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                maxLength={10}
+                aria-invalid={Boolean(fields.phone)}
+                className={ui.input}
+              />
               {fields.phone && <span className="mt-1 block text-xs text-danger">{fields.phone}</span>}
             </label>
             <div className="text-sm font-medium">
               <label htmlFor="edit-farmer-village" className="mb-1 block">
                 {t("farmers.village")}
               </label>
-              <VillagePicker id="edit-farmer-village" villages={villages} value={villageId} onChange={setVillageId} />
+              <VillagePicker
+                id="edit-farmer-village"
+                villages={villages}
+                value={villageId}
+                onChange={setVillageId}
+                invalid={Boolean(fields.villageId)}
+              />
+              {fields.villageId && <span className="mt-1 block text-xs text-danger">{fields.villageId}</span>}
             </div>
             <label className="block text-sm font-medium">
               <span className="mb-1 block">{t("farmers.groupOptional")}</span>
               <select
                 value={farmerGroupId === "" ? "" : String(farmerGroupId)}
                 onChange={(e) => setFarmerGroupId(e.target.value ? Number(e.target.value) : "")}
+                aria-invalid={Boolean(fields.farmerGroupId)}
                 className={ui.input}
               >
                 <option value="">{t("farmers.noGroup")}</option>
@@ -131,6 +167,7 @@ export function FarmerProfileScreen({
                   </option>
                 ))}
               </select>
+              {fields.farmerGroupId && <span className="mt-1 block text-xs text-danger">{fields.farmerGroupId}</span>}
             </label>
             <fieldset className="text-sm font-medium">
               <legend className="mb-1 block">{t("farmers.language")}</legend>
@@ -194,6 +231,7 @@ export function FarmerProfileScreen({
           </ul>
         )}
         <FieldForm
+          key={profile.villageId}
           farmerId={profile.id}
           villages={villages}
           defaultVillageId={profile.villageId}
@@ -220,7 +258,7 @@ export function FarmerProfileScreen({
                   </p>
                 </div>
                 <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-800">
-                  {b.status}
+                  {t(`portal.statuses.${b.status}`, b.status)}
                 </span>
               </li>
             ))}

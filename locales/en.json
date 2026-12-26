@@ -112,7 +112,10 @@
     "acrePreview": "Saved as {{acres}} acres",
     "bookingsTitle": "Recent bookings",
     "noBookings": "No bookings yet.",
-    "toolsOut": "Tools currently out"
+    "toolsOut": "Tools currently out",
+    "prevPage": "Previous",
+    "nextPage": "Next",
+    "pageOf": "Page {{page}} of {{totalPages}}"
   },
   "requests": {
     "intro": "Log calls, missed calls, WhatsApp voice notes, walk-ins and group requests. The farmer keeps the time they first asked.",
@@ -173,6 +176,8 @@
     },
     "quantity": "Estimated ({{unit}})",
     "autoFieldSize": "Leave blank to use field size",
+    "badQuantity": "Enter a number between 0 and 500.",
+    "audioFailedAfterSave": "Request was saved, but the voice note could not be uploaded. Attach it on the request row below.",
     "addToQueue": "Add booking to queue",
     "bookedQueued": "Booking #{{id}} added to queue (#{{pos}} in line).",
     "bookedOk": "Booking #{{id}} saved."

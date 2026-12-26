@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -11,6 +11,7 @@ import type { ServiceOption } from "@/shared/schemas/requests";
 import { VillagePicker, villageLabel } from "../farmers/VillagePicker";
 
 interface DraftRow {
+  rowKey: string;
   farmerId: number | "";
   fieldId: number | "";
   crop: "soybean" | "wheat" | "other" | "";
@@ -18,7 +19,8 @@ interface DraftRow {
   estimatedQuantity: string;
 }
 
-const emptyRow = (): DraftRow => ({
+const emptyRow = (rowKey: string): DraftRow => ({
+  rowKey,
   farmerId: "",
   fieldId: "",
   crop: "",
@@ -51,9 +53,10 @@ export function GroupsScreen({
   const [creating, setCreating] = useState(false);
 
   // Batch booking state
+  const nextRowKeyRef = useRef(2);
   const [serviceId, setServiceId] = useState<number | "">(services[0]?.id ?? "");
   const [preferredDate, setPreferredDate] = useState(today);
-  const [rows, setRows] = useState<DraftRow[]>([emptyRow()]);
+  const [rows, setRows] = useState<DraftRow[]>(() => [emptyRow("row-1")]);
   const [bookingBusy, setBookingBusy] = useState(false);
 
   const [banner, setBanner] = useState("");
@@ -96,6 +99,71 @@ export function GroupsScreen({
     }
   }
 
+  function clearFieldErrors(...keys: string[]) {
+    setFieldErrors((prev) => {
+      let changed = false;
+      const next: Record<string, string> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (keys.includes(k)) {
+          changed = true;
+          continue;
+        }
+        next[k] = v;
+      }
+      return changed ? next : prev;
+    });
+  }
+
+  function handleServiceChange(nextId: number | "") {
+    const nextService = services.find((s) => s.id === nextId);
+    const serviceShapeChanged =
+      nextService?.isTakeHome !== selectedService?.isTakeHome ||
+      nextService?.billingUnit !== selectedService?.billingUnit;
+    setServiceId(nextId);
+    if (serviceShapeChanged) {
+      setRows((prev) => prev.map((row) => ({ ...row, estimatedQuantity: "" })));
+      setFieldErrors({});
+    } else {
+      clearFieldErrors("serviceId");
+    }
+  }
+
+  function handleSelectGroup(nextId: number | "") {
+    setSelectedGroupId(nextId);
+    clearFieldErrors("groupId");
+  }
+
+  function addRow() {
+    const rowKey = `row-${nextRowKeyRef.current++}`;
+    setRows((prev) => [...prev, emptyRow(rowKey)]);
+    clearFieldErrors("rows");
+  }
+
+  function removeRow(index: number) {
+    setRows((prev) => prev.filter((_, i) => i !== index));
+    setFieldErrors((prev) => {
+      const next: Record<string, string> = {};
+      let changed = false;
+      for (const [k, v] of Object.entries(prev)) {
+        if (k === "rows") {
+          changed = true;
+          continue;
+        }
+        const match = /^rows\.(\d+)(\..+)?$/.exec(k);
+        if (!match) {
+          next[k] = v;
+          continue;
+        }
+        changed = true;
+        const rowIdx = Number(match[1]);
+        if (rowIdx === index) continue;
+        const newIdx = rowIdx > index ? rowIdx - 1 : rowIdx;
+        next[`rows.${newIdx}${match[2] ?? ""}`] = v;
+      }
+      return changed ? next : prev;
+    });
+  }
+
   function updateRow(index: number, patch: Partial<DraftRow>) {
     setRows((prev) =>
       prev.map((row, i) => {
@@ -108,6 +176,11 @@ export function GroupsScreen({
         return next;
       }),
     );
+    const keysToClear = ["rows", ...Object.keys(patch).map((k) => `rows.${index}.${k}`)];
+    if (patch.farmerId !== undefined) {
+      keysToClear.push(`rows.${index}.fieldId`);
+    }
+    clearFieldErrors(...keysToClear);
   }
 
   async function handleBookGroup(e: FormEvent) {
@@ -124,23 +197,32 @@ export function GroupsScreen({
       const payload = {
         serviceId: serviceId || undefined,
         preferredDate,
-        rows: rows.map((r) => ({
-          farmerId: r.farmerId || undefined,
-          ...(isTool
-            ? {
-                toolKind: r.toolKind,
-                estimatedQuantity: r.estimatedQuantity ? Number(r.estimatedQuantity) : 1,
-              }
-            : {
-                fieldId: r.fieldId || undefined,
-                crop: r.crop || undefined,
-                ...(r.estimatedQuantity.trim() ? { estimatedQuantity: Number(r.estimatedQuantity) } : {}),
-              }),
-        })),
+        rows: rows.map((r) => {
+          const trimmedQty = r.estimatedQuantity.trim();
+          return {
+            farmerId: r.farmerId || undefined,
+            ...(isTool
+              ? {
+                  toolKind: r.toolKind,
+                  estimatedQuantity: trimmedQty ? trimmedQty : 1,
+                }
+              : {
+                  fieldId: r.fieldId || undefined,
+                  crop: r.crop || undefined,
+                  ...(trimmedQty ? { estimatedQuantity: trimmedQty } : {}),
+                }),
+          };
+        }),
       };
       const result = await call<GroupBookingResult>(`/api/groups/${selectedGroupId}/book`, { body: payload });
-      setRows([emptyRow()]);
+      setRows([emptyRow(`row-${nextRowKeyRef.current++}`)]);
       setBanner(t("groups.booked", { count: result.count }));
+      try {
+        const refreshed = await call<{ items: GroupDetailItem[] }>("/api/groups");
+        setGroups(refreshed.items);
+      } catch {
+        // Keep the success banner visible if the best-effort refresh fails.
+      }
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
       setError(err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message));
@@ -234,7 +316,7 @@ export function GroupsScreen({
               <button
                 type="button"
                 className="w-full text-left"
-                onClick={() => setSelectedGroupId(g.id)}
+                onClick={() => handleSelectGroup(g.id)}
               >
                 <p className="font-semibold">{g.name}</p>
                 <p className="text-sm text-muted">
@@ -257,7 +339,7 @@ export function GroupsScreen({
             <span className="mb-1 block">{t("groups.selectGroup")}</span>
             <select
               value={selectedGroupId === "" ? "" : String(selectedGroupId)}
-              onChange={(e) => setSelectedGroupId(e.target.value ? Number(e.target.value) : "")}
+              onChange={(e) => handleSelectGroup(e.target.value ? Number(e.target.value) : "")}
               className={ui.input}
             >
               <option value="">{t("replan.choose")}</option>
@@ -272,7 +354,8 @@ export function GroupsScreen({
             <span className="mb-1 block">{t("requests.service")}</span>
             <select
               value={serviceId === "" ? "" : String(serviceId)}
-              onChange={(e) => setServiceId(e.target.value ? Number(e.target.value) : "")}
+              onChange={(e) => handleServiceChange(e.target.value ? Number(e.target.value) : "")}
+              aria-invalid={Boolean(fieldErrors.serviceId)}
               className={ui.input}
             >
               {services.map((svc) => (
@@ -281,15 +364,21 @@ export function GroupsScreen({
                 </option>
               ))}
             </select>
+            {fieldErrors.serviceId && <span className="mt-1 block text-xs text-danger">{fieldErrors.serviceId}</span>}
           </label>
           <label className="block text-sm font-medium">
             <span className="mb-1 block">{t("requests.preferredDate")}</span>
             <input
               type="date"
               value={preferredDate}
-              onChange={(e) => setPreferredDate(e.target.value)}
+              onChange={(e) => {
+                setPreferredDate(e.target.value);
+                clearFieldErrors("preferredDate");
+              }}
+              aria-invalid={Boolean(fieldErrors.preferredDate)}
               className={ui.input}
             />
+            {fieldErrors.preferredDate && <span className="mt-1 block text-xs text-danger">{fieldErrors.preferredDate}</span>}
           </label>
         </div>
 
@@ -299,11 +388,16 @@ export function GroupsScreen({
             <button
               type="button"
               className={ui.secondary}
-              onClick={() => setRows((prev) => [...prev, emptyRow()])}
+              onClick={addRow}
             >
               + {t("groups.addFamily")}
             </button>
           </div>
+          {fieldErrors.rows && (
+            <p role="alert" className="text-xs font-medium text-danger">
+              {fieldErrors.rows}
+            </p>
+          )}
 
           {rows.map((row, index) => {
             const farmer = farmers.find((f) => f.id === row.farmerId);
@@ -312,7 +406,7 @@ export function GroupsScreen({
               .map(([, msg]) => msg);
             return (
               <div
-                key={index}
+                key={row.rowKey}
                 className={`space-y-3 rounded-xl border p-3 ${rowErr.length > 0 ? "border-danger bg-danger-50/40" : "border-line bg-canvas/50"}`}
               >
                 <div className="flex items-center justify-between">
@@ -321,7 +415,7 @@ export function GroupsScreen({
                     <button
                       type="button"
                       className="text-xs font-medium text-danger hover:underline"
-                      onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
+                      onClick={() => removeRow(index)}
                     >
                       {t("groups.remove")}
                     </button>

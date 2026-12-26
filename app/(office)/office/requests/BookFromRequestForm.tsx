@@ -35,6 +35,20 @@ export function BookFromRequestForm({
   const selectedService = services.find((s) => s.id === serviceId);
   const isTool = selectedService?.isTakeHome ?? false;
 
+  function handleServiceChange(raw: string) {
+    const nextId = raw ? Number(raw) : "";
+    const nextService = services.find((s) => s.id === nextId);
+    if (
+      selectedService?.isTakeHome !== nextService?.isTakeHome ||
+      selectedService?.billingUnit !== nextService?.billingUnit
+    ) {
+      setEstimatedQuantity("");
+      setFields({});
+      setError("");
+    }
+    setServiceId(nextId);
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
@@ -42,6 +56,18 @@ export function BookFromRequestForm({
     if (!request.farmerId) {
       setError(t("requests.callBackFirst"));
       return;
+    }
+    const trimmedQty = estimatedQuantity.trim();
+    let parsedQuantity: number | undefined;
+    if (trimmedQty) {
+      const num = Number(trimmedQty);
+      if (!/^\d+(?:\.\d+)?$/.test(trimmedQty) || !Number.isFinite(num) || num <= 0 || num > 500) {
+        setFields({ estimatedQuantity: t("requests.badQuantity") });
+        return;
+      }
+      parsedQuantity = num;
+    } else if (isTool) {
+      parsedQuantity = 1;
     }
     setBusy(true);
     try {
@@ -53,11 +79,11 @@ export function BookFromRequestForm({
       };
       if (isTool) {
         body.toolKind = toolKind;
-        body.estimatedQuantity = estimatedQuantity ? Number(estimatedQuantity) : 1;
+        body.estimatedQuantity = parsedQuantity;
       } else {
         body.fieldId = fieldId || undefined;
         body.crop = crop || undefined;
-        if (estimatedQuantity.trim()) body.estimatedQuantity = Number(estimatedQuantity);
+        if (parsedQuantity !== undefined) body.estimatedQuantity = parsedQuantity;
       }
       const result = await call<{ id: number; queuePosition: number | null }>("/api/bookings", { body });
       onBooked(result.id, result.queuePosition);
@@ -84,7 +110,7 @@ export function BookFromRequestForm({
           <select
             value={serviceId === "" ? "" : String(serviceId)}
             aria-invalid={Boolean(fields.serviceId)}
-            onChange={(e) => setServiceId(e.target.value ? Number(e.target.value) : "")}
+            onChange={(e) => handleServiceChange(e.target.value)}
             className={ui.input}
           >
             <option value="">{t("replan.choose")}</option>
@@ -114,12 +140,14 @@ export function BookFromRequestForm({
             <span className="mb-1 block">{t("requests.toolKind")}</span>
             <select
               value={toolKind}
+              aria-invalid={Boolean(fields.toolKind)}
               onChange={(e) => setToolKind(e.target.value as "battery_sprayer" | "water_pump")}
               className={ui.input}
             >
               <option value="battery_sprayer">{t("requests.tools.battery_sprayer")}</option>
               <option value="water_pump">{t("requests.tools.water_pump")}</option>
             </select>
+            {fields.toolKind && <span className="mt-1 block text-xs text-danger">{fields.toolKind}</span>}
           </label>
         ) : (
           <>
