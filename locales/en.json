@@ -90,7 +90,16 @@
     "SERVICE_SAVED": "A service at this reading is already saved.",
     "PART_EXISTS": "A part with this number is already saved.",
     "SLOT_NOT_FREE": "That machine is booked at this time. Choose another time.",
-    "NOT_BROKEN": "That machine is not under repair."
+    "NOT_BROKEN": "That machine is not under repair.",
+    "PRICE_PLANNED": "A price already starts on that day or later. Remove it, or choose a later day.",
+    "PRICE_STARTED": "This price has already started. Set a new price instead.",
+    "PRICE_NOT_RUNNING": "Only a group price that is running now can be stopped.",
+    "EMI_PAID": "This EMI is already saved as paid.",
+    "CLAIM_MOVED": "This claim is not at that step. Refresh and check.",
+    "DAYS_PAID": "Some of these days are already in a payout.",
+    "STILL_WORKING": "A job from these days is not finished yet.",
+    "NOTHING_TO_PAY": "There are no hours to pay for these days.",
+    "PAY_CHANGED": "The hours have changed. Refresh and check the new amount."
   },
   "farmers": {
     "count_one": "{{count}} farmer",
@@ -849,6 +858,98 @@
     },
     "errors": {
       "days": "Choose 1 to 90 days"
+    }
+  },
+  "rates": {
+    "title": "Rates and pay",
+    "intro": "Prices, operator pay, EMIs, subsidies and the size of a bigha.",
+    "prices": "Prices",
+    "showOld": "Show old prices",
+    "hideOld": "Hide old prices",
+    "change": "Change price",
+    "everyone": "Everyone",
+    "per": {
+      "hour": "per hour",
+      "acre": "per acre",
+      "day": "per day"
+    },
+    "state": {
+      "now": "Since",
+      "planned": "Starts",
+      "past": "Was"
+    },
+    "remove": "Remove",
+    "stop": "Stop group price",
+    "who": "For",
+    "newPrice": "New price (₹)",
+    "from": "Starts on",
+    "oldKept": "Bookings already made keep their old price.",
+    "savePrice": "Save price",
+    "bigha": "Size of a bigha",
+    "bighaHelp": "For fields added from now on. Saved fields keep their acres.",
+    "bighaIn": "{{district}}: acres in 1 bigha",
+    "save": "Save",
+    "saved": "Saved",
+    "pay": "Operator pay",
+    "payHelp": "Hours from start to finish of each job, times the hourly wage. Time stuck in a field is paid too.",
+    "fromDay": "From",
+    "toDay": "To",
+    "noWork": "Nobody worked on these days.",
+    "sum": "{{hours}} h × {{wage}}",
+    "hours": "{{hours}} h",
+    "markPaid": "Mark as paid",
+    "paid": "Paid",
+    "payState": {
+      "paid": "Some of these days are already in a payout",
+      "working": "A job is not finished yet"
+    },
+    "payouts": "Payouts",
+    "loans": "EMIs",
+    "loansHelp": "A paid EMI is added to that machine's running cost.",
+    "newLoan": "Add a loan",
+    "loanOf": "Loan of {{amount}}",
+    "lastEmi": "last EMI",
+    "due": "Due",
+    "late": "Late, was due",
+    "allPaid": "All paid",
+    "machine": "Machine",
+    "lender": "Bank or lender",
+    "principal": "Loan amount (₹)",
+    "emi": "Monthly EMI (₹)",
+    "firstOn": "First EMI on",
+    "lastOn": "Last EMI on",
+    "claims": "Subsidies",
+    "claimsHelp": "Subsidy money is not counted as income from rentals.",
+    "newClaim": "Add a claim",
+    "claimSum": "{{percent}}% of {{cost}}",
+    "claim": {
+      "draft": "Draft",
+      "submitted": "Submitted",
+      "approved": "Approved",
+      "received": "Received",
+      "rejected": "Rejected"
+    },
+    "move": {
+      "submitted": "Mark as submitted",
+      "approved": "Mark as approved",
+      "received": "Mark as received",
+      "rejected": "Mark as rejected"
+    },
+    "receivedAmount": "Amount received (₹)",
+    "scheme": "Scheme",
+    "cost": "Cost that counts for the subsidy (₹)",
+    "percent": "Subsidy (%)",
+    "errors": {
+      "money": "Enter an amount above 0",
+      "day": "Choose a date",
+      "past": "Choose today or a later day",
+      "planned": "A price already starts then or later",
+      "bigha": "Enter 0.05 to 2 acres",
+      "order": "The last day must be after the first",
+      "name": "Enter a name",
+      "emiDay": "Choose a day from 1 to 28",
+      "percent": "Enter 1 to 100",
+      "notOver": "Choose yesterday or earlier"
     }
   }
 }
