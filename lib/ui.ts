@@ -9,9 +9,11 @@ export const ui = {
   primary: `${full} border-transparent bg-brand-600 text-white hover:bg-brand-700`,
   secondary: `${full} border-line-strong bg-surface text-ink hover:bg-canvas`,
   /** For the main action inside a row or beside a heading. */
-  ghost: `${small} border-brand-600/45 bg-surface text-brand-700 hover:border-brand-600 hover:bg-brand-50`,
+  ghost: `${small} border-brand-600/25 bg-brand-50 text-brand-800 hover:border-brand-600/50 hover:bg-brand-100`,
   /** For the action a person needs least, such as leaving someone out. */
   quiet: `${small} border-line-strong bg-surface text-ink hover:bg-canvas`,
+  /** For going back or cancelling, beside a button that matters. */
+  plain: "inline-flex min-h-10 items-center justify-center rounded-lg px-3 text-sm font-semibold text-muted hover:text-ink hover:underline pointer-coarse:min-h-11 disabled:opacity-55",
   danger: `${full} border-danger/45 bg-surface text-danger hover:bg-danger-50`,
   /** Takes something away from inside a row. */
   remove: `${small} border-danger/45 bg-surface text-danger hover:bg-danger-50`,

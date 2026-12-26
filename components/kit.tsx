@@ -1,6 +1,6 @@
 "use client";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowLeft, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -111,11 +111,13 @@ export function Pager({ page, size, total, busy = false, onPage }: { page: numbe
   if (total <= size) return null;
   const last = Math.ceil(total / size);
   // aria-disabled, not disabled: on the last page the button keeps the keyboard's place.
-  const button = (to: number, text: string) => (
+  const button = (to: number, text: string, Icon: LucideIcon) => (
     <button
       type="button"
       aria-disabled={busy || to < 1 || to > last}
-      className={`${ui.secondary} aria-disabled:cursor-not-allowed aria-disabled:opacity-55`}
+      aria-label={text}
+      title={text}
+      className={`${ui.quiet} w-9 px-0! pointer-coarse:w-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-45`}
       onClick={(event) => {
         if (busy || to < 1 || to > last) return;
         const list = event.currentTarget.closest("[data-paged]");
@@ -124,13 +126,13 @@ export function Pager({ page, size, total, busy = false, onPage }: { page: numbe
         if (list && list.getBoundingClientRect().top < 0) requestAnimationFrame(() => list.scrollIntoView({ block: "start" }));
       }}
     >
-      {text}
+      <Icon aria-hidden size={18} />
     </button>
   );
   return (
-    <nav aria-label={t("design.pages")} className="mt-4 flex flex-wrap items-center justify-between gap-3">
+    <nav aria-label={t("design.pages")} className="mt-3 flex flex-wrap items-center justify-end gap-3">
       <span role="status" className="text-sm text-muted">{t("design.rows", { from: (page - 1) * size + 1, to: Math.min(page * size, total), total })}</span>
-      <span className="flex gap-2">{button(page - 1, t("design.prevPage"))}{button(page + 1, t("design.nextPage"))}</span>
+      <span className="flex gap-1.5">{button(page - 1, t("design.prevPage"), ChevronLeft)}{button(page + 1, t("design.nextPage"), ChevronRight)}</span>
     </nav>
   );
 }

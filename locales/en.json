@@ -35,6 +35,27 @@
     "skip": "Skip to the page"
   },
   "messages": {
+    "read": "Read the message to {{name}}",
+    "kindLabel": "Kind of message",
+    "allKinds": "All messages",
+    "kind": {
+      "bill_ready": "Bill ready",
+      "booking_confirmed": "Booking confirmed",
+      "job_completed": "Job finished",
+      "request_received": "Call received",
+      "booking_queued": "In the waiting list",
+      "back_in_queue": "In the waiting list",
+      "new_time": "New time",
+      "job_continues": "New time",
+      "job_waits": "In the waiting list",
+      "breakdown_delay": "Machine breakdown",
+      "breakdown_alert": "Machine breakdown",
+      "mechanic_alert": "For the mechanic",
+      "dues_reminder": "Payment reminder",
+      "tool_overdue": "Tool is late",
+      "straw_reaper_offer": "Straw reaper offer",
+      "other": "Message"
+    },
     "noLongerPending": "This message is no longer pending. The list has been refreshed.",
     "empty": "No messages waiting to be sent.",
     "emptySent": "No sent messages yet.",
@@ -43,12 +64,11 @@
     "retry": "Try again",
     "retryError": "Could not queue the message again. Try again.",
     "saveError": "Could not mark the message as sent. Try again.",
-    "open": "Open WhatsApp",
+    "open": "WhatsApp",
     "mark": "Mark as sent",
-    "openSms": "Open SMS",
+    "openSms": "Send by SMS",
     "smsText_one": "Short SMS text ({{count}} SMS)",
     "smsText_other": "Short SMS text ({{count}} SMS)",
-    "smsHelp": "For a farmer without WhatsApp, open this page on a phone with a SIM and use SMS. Your mobile plan decides if an SMS costs money.",
     "confirm": "Have you sent this message? How?",
     "sentBy": {
       "whatsapp": "Sent on WhatsApp",
@@ -653,6 +673,19 @@
     "seeQueue": "See the queue"
   },
   "replan": {
+    "findVillage": "Search or choose villages",
+    "noVillage": "No village with this name.",
+    "isChosen": "chosen",
+    "leaveOut": "Remove {{name}}",
+    "clear": "Clear all",
+    "allDone": "Nothing is blocked, and nobody needs a call.",
+    "past_one": "{{count}} past re-plan",
+    "past_other": "{{count}} past re-plans",
+    "until": "until",
+    "callsLeft_one": "{{calls}} of {{count}} farmer to call",
+    "callsLeft_other": "{{calls}} of {{count}} farmers to call",
+    "noCall_one": "{{count}} farmer, no call needed",
+    "noCall_other": "{{count}} farmers, no call needed",
     "title": "Re-plan",
     "intro": "Rain, a breakdown or leave? See new times first. Nothing changes until you approve.",
     "cause": {
@@ -688,7 +721,6 @@
     "changed": "{{count}} had changed and were left alone.",
     "recent": "Recent re-plans",
     "noRecent": "No re-plans yet.",
-    "open": "Still blocked",
     "end": {
       "rain": "Soil is dry, open again",
       "breakdown": "Repaired, open again",
@@ -713,8 +745,6 @@
     "sameTimeKept": "Same time, other machine or operator",
     "jobs_one": "{{count}} job",
     "jobs_other": "{{count}} jobs",
-    "toCall_one": "{{count}} to call",
-    "toCall_other": "{{count}} to call",
     "send": "Send the messages",
     "sum": {
       "move_one": "{{count}} gets a new time",
@@ -1760,6 +1790,7 @@
     "saved": "Saved. This account is settled."
   },
   "rates": {
+    "more": "More for {{name}}",
     "sure": "Mark {{amount}} to {{name}} as paid?",
     "title": "Rates and pay",
     "intro": "Prices, operator pay, EMIs, subsidies and the size of a bigha.",
@@ -1797,7 +1828,7 @@
     "noWork": "Nobody worked on these days.",
     "sum": "{{hours}} h × {{wage}}",
     "hours": "{{hours}} h",
-    "markPaid": "Mark as paid",
+    "markPaid": "Mark paid",
     "paid": "Paid",
     "payState": {
       "paid": "Some of these days are already in a payout",
@@ -1830,9 +1861,9 @@
       "rejected": "Rejected"
     },
     "move": {
-      "submitted": "Mark as submitted",
-      "approved": "Mark as approved",
-      "received": "Mark as received",
+      "submitted": "Submit",
+      "approved": "Approve",
+      "received": "Received",
       "rejected": "Mark as rejected"
     },
     "receivedAmount": "Amount received (₹)",
