@@ -1,6 +1,7 @@
 "use client";
 import { useTranslation } from "react-i18next";
 import { ui } from "@/lib/ui";
+import { dateText } from "@/shared/dates";
 import { rupees } from "@/shared/money";
 import type { AccountPage, OperatorAccount } from "@/shared/schemas/accounts";
 import { Empty, Paged } from "./kit";
@@ -46,7 +47,7 @@ const signed = (amount: string) => `${Number(amount) < 0 ? "−" : "+"} ${rupees
 
 /** The ledger, newest first: a plus or a minus on every line, and the balance after it. `mine`: the operator is the one reading. */
 export function AccountEntries({ page, mine = false }: { page: AccountPage; mine?: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const who = mine ? "mine" : "theirs";
   return (
     <div className="grid gap-4">
@@ -67,7 +68,7 @@ export function AccountEntries({ page, mine = false }: { page: AccountPage; mine
               <li key={entry.key} className="flex items-start justify-between gap-3 py-3">
                 <div>
                   <p className="font-medium">{t(`accounts.${who}.${entry.kind}`)}</p>
-                  <p className="text-sm text-muted">{entry.farmer && `${entry.farmer}, `}{entry.hours !== null && `${t("rates.hours", { hours: entry.hours })}, `}<When at={entry.at} />{entry.how && `, ${t(`portal.paymentMethods.${entry.how.method}`)}${entry.how.reference ? ` ${entry.how.reference}` : ""}`}</p>
+                  <p className="text-sm text-muted">{entry.farmer && `${entry.farmer}, `}{entry.hours !== null && `${t("rates.hours", { hours: entry.hours })}, `}{entry.kind === "payEarned" ? t("accounts.upTo", { day: dateText(new Date(Date.parse(entry.at) - 60_000), i18n.language) }) : <When at={entry.at} />}{entry.how && `, ${t(`portal.paymentMethods.${entry.how.method}`)}${entry.how.reference ? ` ${entry.how.reference}` : ""}`}</p>
                 </div>
                 <p className="text-right whitespace-nowrap">
                   <span className={`font-semibold ${Number(entry.amount) < 0 ? "text-gold-700" : "text-brand-700"}`}>{signed(entry.amount)}</span>

@@ -36,4 +36,6 @@ export type OperatorAccount = {
 export type AccountEntry = { key: string; at: string; kind: "payEarned" | "payGiven" | "cashTaken" | "cashGiven"; amount: string; after: string; farmer: string | null; hours: number | null; how: { method: PaymentMethod; reference: string | null } | null };
 /** Since the beginning: cash taken from farmers, cash given to the office, and pay received. */
 export type AccountTotals = { taken: string; given: string; paid: string };
-export type AccountPage = { account: OperatorAccount; totals: AccountTotals; entries: AccountEntry[]; /** Where an operator can send the money by UPI. */ upi: UpiAccount | null };
+/** One job. `minutes` is from its start to its end. */
+export type UnpaidWork = { id: number; at: string; farmer: string; minutes: number };
+export type AccountPage = { account: OperatorAccount; totals: AccountTotals; entries: AccountEntry[]; /** The work behind the hours that are not paid yet, newest first. */ work: UnpaidWork[]; /** Where an operator can send the money by UPI. */ upi: UpiAccount | null };

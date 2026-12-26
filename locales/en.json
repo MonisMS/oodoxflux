@@ -1715,8 +1715,12 @@
       "help": "Work is counted up to yesterday. If you see a mistake, tell the office.",
       "cashTaken": "You took cash from a farmer",
       "cashGiven": "You gave cash to the office",
-      "payGiven": "You were paid"
-    }
+      "payGiven": "You were paid",
+      "work": "Jobs not paid yet",
+      "time": "{{hours}} h {{minutes}} min",
+      "copy": "Weak or no signal. This is your account from {{time}}."
+    },
+    "upTo": "up to {{day}}"
   },
   "rates": {
     "sure": "Mark {{amount}} to {{name}} as paid?",

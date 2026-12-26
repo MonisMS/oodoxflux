@@ -2,6 +2,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { ApiError, call } from "@/lib/api-client";
+import type { AccountPage } from "@/shared/schemas/accounts";
 import type { FieldCash } from "@/shared/schemas/billing";
 import type { Job, JobSummary, StopJobResult } from "@/shared/schemas/jobs";
 import { kept, outbox } from "./db";
@@ -130,6 +131,9 @@ const show = (key: unknown[]) => (fresh: Loaded<unknown>) => void queries?.setQu
 export const loadJob = async (id: number) => (await load<Job>(`job:${id}`, `/api/jobs/${id}`, show(["job", id]))).value;
 export const loadCash = async (id: number) => (await load<FieldCash[]>(`cash:${id}`, `/api/jobs/${id}/cash`, show(["job-cash", id]))).value;
 
+/** The operator's own account. Without signal it is the copy from the last time, with its time. */
+export const loadAccount = () => load<AccountPage>("account", "/api/accounts/me", (fresh) => void queries?.setQueryData(["my-account"], fresh));
+
 export async function loadJobs(day: string): Promise<Loaded<List>> {
   try {
     const keep = (list: Loaded<List>) => kept.put("list", { at: list.savedAt ?? Date.now(), value: list.value }).catch(() => {});
@@ -168,7 +172,9 @@ export async function saveForLater(jobs: JobSummary[], tomorrow: string): Promis
     if (next.savedAt !== null) return false;
     const all = new Map([...jobs, ...next.value.jobs].filter((job) => job.stage !== "agreed").map((job) => [job.id, job]));
     for (const id of all.keys()) await load<Job>(`job:${id}`, `/api/jobs/${id}`);
-    await savePages("dharti-pages", ["/op", ...[...all.keys()].map((id) => `/op/jobs/${id}`)]);
+    // The account is good to have, but the jobs are saved without it too.
+    await loadAccount().catch(() => {});
+    await savePages("dharti-pages", ["/op", "/op/account", ...[...all.keys()].map((id) => `/op/jobs/${id}`)]);
     return !state.offline && !state.signIn;
   } catch (error) {
     if (error instanceof ApiError || error instanceof TypeError || error instanceof DOMException) return false;

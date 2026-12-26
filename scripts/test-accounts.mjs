@@ -31,6 +31,7 @@ check("the balance is the pay less the farmers' cash", now.cash === "400.00" && 
 check("the operator sees the same numbers", JSON.stringify((await get("/api/accounts/me", operatorCookie)).account) === JSON.stringify(now));
 const page = await get(`/api/accounts/${me}`);
 check("the cash is in the history, with the farmer", page.entries.some((entry) => entry.kind === "cashTaken" && entry.amount === "-400.00" && entry.farmer), page.entries.slice(0, 3));
+check("the jobs behind the unpaid hours add up to them", Math.abs(page.work.reduce((sum, job) => sum + job.minutes, 0) / 60 - page.account.hours) < 0.1 + page.work.length / 60, [page.work, page.account.hours]);
 const adds = (p) => p.entries.every((entry, i, all) => paise(entry.after) === paise(entry.amount) + (all[i + 1] ? paise(all[i + 1].after) : 0));
 check("every line adds up, and the last balance is the account's", adds(page) && paise(page.entries[0].after) === paise(page.account.balance), page);
 const wrong = await one("INSERT INTO payment (farmer_id, amount, method, reference, received_by, cancelled_at, cancelled_by, cancel_reason) SELECT b.farmer_id, 50, 'cash', 'FIELD CASH ' || $2::text, $3, now(), $3, 'Typed twice' FROM job_card jc JOIN booking b ON b.id = jc.booking_id WHERE jc.id = $1 RETURNING id", [cards[0].id, (await cash(50)).id, me]);
