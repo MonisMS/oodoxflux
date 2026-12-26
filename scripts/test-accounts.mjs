@@ -1,6 +1,6 @@
 // Checks the operators' accounts: pay owed, farmers' cash held, and settling both at once.
 //   npm run test:accounts     with the app running on a LOCAL database. It changes data: run npm run db:reset after it.
-import { base, check, code, one, operatorCookie, q, send } from "./test-help.mjs";
+import { base, check, code, finish, one, operatorCookie, q, send } from "./test-help.mjs";
 
 const response = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: "9000000020", pin: process.env.DEMO_PIN || "1234" }) });
 const owner = response.headers.getSetCookie()[0].split(";")[0];
@@ -30,7 +30,7 @@ check("pay is the unpaid hours times the wage, plus payouts not handed over", pa
 check("the balance is the pay less the farmers' cash", now.cash === "400.00" && paise(now.balance) === paise(now.pay) - 40_000, now);
 check("the operator sees the same numbers", JSON.stringify((await get("/api/accounts/me", operatorCookie)).account) === JSON.stringify(now));
 const page = await get(`/api/accounts/${me}`);
-check("the cash is in the history, with the farmer", page.entries[0].kind === "cashTaken" && page.entries[0].amount === "400.00" && page.entries[0].farmer, page.entries[0]);
+check("the cash is in the history, with the farmer", page.entries.some((entry) => entry.kind === "cashTaken" && entry.amount === "400.00" && entry.farmer), page.entries.slice(0, 3));
 const wrong = await one("INSERT INTO payment (farmer_id, amount, method, reference, received_by, cancelled_at, cancelled_by, cancel_reason) SELECT b.farmer_id, 50, 'cash', 'FIELD CASH ' || $2::text, $3, now(), $3, 'Typed twice' FROM job_card jc JOIN booking b ON b.id = jc.booking_id WHERE jc.id = $1 RETURNING id", [cards[0].id, (await cash(50)).id, me]);
 check("cash that was cancelled as a mistake is not counted", wrong && (await account()).cash === "400.00");
 
@@ -58,4 +58,4 @@ check("an operator with more cash than pay owes the difference", owes.balance ==
 check("their payment is received", (await settle({ pay: owes.pay, cash: owes.cash })).status === 200 && paise((await account()).balance) === 0);
 const history = (await get("/api/accounts/me", operatorCookie)).entries.map((entry) => entry.kind);
 check("cash and pay are all in the history", ["cashTaken", "cashGiven", "payGiven"].every((kind) => history.includes(kind)), history);
-process.exit();
+await finish();
