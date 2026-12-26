@@ -1,0 +1,130 @@
+"use client";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { call } from "@/lib/api-client";
+import { ui } from "@/lib/ui";
+import { fromIndia, indiaDay, indiaHour, timeText } from "@/shared/dates";
+import type { Availability, BoardBooking } from "@/shared/schemas/board";
+import { Problem, useErrorText } from "../khata/parts";
+import { addDays, REFRESH, useBoardAction } from "./parts";
+
+const FIRST = 6;
+const LAST = 20;
+const STARTS = Array.from({ length: (LAST - FIRST) * 2 }, (_, i) => FIRST + i / 2);
+const HOURS = Array.from({ length: 24 }, (_, i) => (i + 1) / 2);
+
+/** The day asked for at 9 am, or the next half hour if that has passed. */
+function firstChoice(day: string) {
+  const now = Date.now();
+  const today = indiaDay(now);
+  if (day > today) return { day, start: 9 };
+  const next = Math.max(Math.ceil(indiaHour(now) * 2 + 0.2) / 2, FIRST);
+  return next < LAST - 1 ? { day: today, start: next } : { day: addDays(today, 1), start: 9 };
+}
+
+/** Gives a booking a day, time, machines and operator. Used for a waiting farmer and for moving a job. */
+export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours: askedHours, now, button, onDone, onClose }: {
+  bookingId: number; serviceId: number; villageId: number; day: string; hours: number;
+  /** What the job has now, when it is moved: its own machines look busy until it moves. */
+  now?: Pick<BoardBooking, "machines" | "operator" | "startsAt">;
+  button: string; onDone: (day: string) => void; onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const errorText = useErrorText();
+  const { busy, problem, run } = useBoardAction();
+  const [{ day, start }, setWhen] = useState(() => firstChoice(askedDay));
+  const [hours, setHours] = useState(Math.min(Math.max(askedHours, 0.5), 12));
+  const [machines, setMachines] = useState<Record<string, number>>(() => Object.fromEntries((now?.machines ?? []).map((m) => [m.typeName, m.id])));
+  const [operator, setOperator] = useState(now?.operator?.id ?? null);
+  const startsAt = day ? fromIndia(day, start).toISOString() : "";
+  const free = useQuery({
+    queryKey: ["board", "free", serviceId, villageId, startsAt, hours],
+    queryFn: () => call<Availability>(`/api/availability?${new URLSearchParams({ serviceId: String(serviceId), villageId: String(villageId), startsAt, hours: String(hours) })}`),
+    enabled: startsAt !== "",
+    placeholderData: keepPreviousData,
+    refetchInterval: REFRESH,
+  });
+  const typeName = (name: string) => t(`board.type.${name.toLowerCase().replaceAll(" ", "_")}`, name);
+  // On its own day the job is what keeps its machines and operator busy. On another day, busy means busy.
+  const own = now?.startsAt && indiaDay(new Date(now.startsAt)) === day ? now : undefined;
+  const needs = (free.data?.needs ?? []).map((need) => {
+    const kept = (own?.machines ?? []).filter((m) => m.typeName === need.name && !need.options.some((o) => o.machineId === m.id));
+    return { ...need, options: [...need.options.map((o) => ({ id: o.machineId, label: t("board.slot.drive", { code: o.code, n: o.travelMinutes }) })), ...kept.map((m) => ({ id: m.id, label: t("board.slot.now", { name: m.code }) }))] };
+  });
+  const operators = (free.data?.operators ?? []).map((o) => ({ id: o.operatorId, label: o.name }));
+  if (own?.operator && !operators.some((o) => o.id === own.operator!.id)) operators.push({ id: own.operator.id, label: t("board.slot.now", { name: own.operator.name }) });
+  // Someone else may take the chosen machine while this form is open.
+  const chosen = needs.flatMap((need) => (need.options.some((o) => o.id === machines[need.name]) ? [machines[need.name]!] : []));
+  const chosenOperator = operators.some((o) => o.id === operator) ? operator : null;
+  const missing = [...needs.filter((need) => need.options.length < need.quantity).map((need) => t("board.slot.noMachine", { type: typeName(need.name) })), ...(free.data && operators.length === 0 ? [t("board.slot.noOperator")] : [])];
+  const tooLate = start + hours > LAST;
+  const pick = free.data?.pick;
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    const slot = { startsAt, hours, ...(chosen.length > 0 && { machineIds: chosen }), ...(chosenOperator !== null && { operatorId: chosenOperator }) };
+    if (await run(() => call(`/api/bookings/${bookingId}/reschedule`, { body: { slot } }))) onDone(day);
+  }
+  return (
+    <form className="mt-3 grid gap-4 rounded-xl bg-canvas p-3 sm:p-4" noValidate onSubmit={(event) => void save(event)}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Labelled label={t("board.slot.day")}>
+          <input type="date" name="day" className={ui.input} value={day} min={indiaDay(new Date())} onChange={(event) => setWhen({ day: event.target.value, start })} />
+        </Labelled>
+        <Labelled label={t("board.slot.start")}>
+          <select name="start" className={ui.input} value={start} onChange={(event) => setWhen({ day, start: Number(event.target.value) })}>
+            {STARTS.map((hour) => <option key={hour} value={hour}>{timeText(fromIndia("2026-01-01", hour), i18n.language)}</option>)}
+          </select>
+        </Labelled>
+        <Labelled label={t("board.slot.hours")}>
+          <select name="hours" className={ui.input} value={hours} onChange={(event) => setHours(Number(event.target.value))}>
+            {HOURS.map((n) => <option key={n} value={n}>{t("board.slot.hoursValue", { n })}</option>)}
+          </select>
+        </Labelled>
+      </div>
+      <Problem text={tooLate ? t("board.slot.tooLate") : free.isError ? errorText(free.error) : undefined} />
+      {free.data && !tooLate && (
+        <div className={free.isPlaceholderData ? "opacity-60" : ""}>
+          {missing.length > 0 ? (
+            <p role="status" className="rounded-xl bg-gold-50 p-3 text-sm font-medium text-gold-700">{missing.join(" ")} {t("board.slot.tryOther")}</p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {needs.map((need) => (
+                <Labelled key={need.name} label={t("board.slot.free", { type: typeName(need.name), n: need.options.length })}>
+                  <select name={need.name} className={ui.input} value={chosen.find((id) => need.options.some((o) => o.id === id)) ?? ""} onChange={(event) => setMachines({ ...machines, [need.name]: Number(event.target.value) })}>
+                    <option value="">{t("board.slot.nearest")}</option>
+                    {need.options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                  </select>
+                </Labelled>
+              ))}
+              <Labelled label={t("board.slot.free", { type: t("board.operators"), n: operators.length })}>
+                <select name="operator" className={ui.input} value={chosenOperator ?? ""} onChange={(event) => setOperator(Number(event.target.value) || null)}>
+                  <option value="">{t("board.slot.anyone")}</option>
+                  {operators.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                </select>
+              </Labelled>
+            </div>
+          )}
+          {pick && chosen.length === 0 && chosenOperator === null && (
+            <p className="mt-3 text-sm text-muted">
+              {t("board.slot.pick", {
+                machines: pick.machines.map((m) => m.code).join(" + "), time: timeText(new Date(pick.departure), i18n.language),
+                operator: free.data.operators.find((o) => o.operatorId === pick.operatorId)?.name ?? "",
+              })}
+            </p>
+          )}
+        </div>
+      )}
+      <Problem text={problem} />
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className={ui.primary} disabled={busy || tooLate || !free.data || missing.length > 0}>{busy ? t("auth.wait") : button}</button>
+        <button type="button" className={ui.secondary} disabled={busy} onClick={onClose}>{t("jobs.farmer.cancel")}</button>
+      </div>
+    </form>
+  );
+}
+
+const Labelled = ({ label, children }: { label: string; children: ReactNode }) => (
+  <label className="grid content-start gap-1.5 text-sm font-medium">{label}{children}</label>
+);
