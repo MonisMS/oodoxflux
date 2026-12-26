@@ -1,17 +1,19 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Printer } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { PayByUpi } from "@/components/PayByUpi";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { rupees } from "@/shared/money";
 import { PAYMENT_METHODS, paymentSchema, voidSchema, type BillJob, type FarmerKhata, type Invoice, type PaymentMethod } from "@/shared/schemas/billing";
+import type { UpiAccount } from "@/shared/upi";
 import { Day, Problem, useErrorText, useKhataAction } from "../parts";
 
-export function FarmerKhataScreen({ farmerId, today }: { farmerId: number; today: string }) {
+export function FarmerKhataScreen({ farmerId, today, upi }: { farmerId: number; today: string; upi: UpiAccount | null }) {
   const { t, i18n } = useTranslation();
   const errorText = useErrorText();
   const khata = useQuery({ queryKey: ["khata", farmerId], queryFn: () => call<FarmerKhata>(`/api/khata/${farmerId}`) });
@@ -41,7 +43,7 @@ export function FarmerKhataScreen({ farmerId, today }: { farmerId: number; today
             </dl>
           </header>
           {data.jobs.length > 0 && <JobsToBill farmerId={farmerId} jobs={data.jobs} />}
-          <PaymentForm farmerId={farmerId} due={data.farmer.due} />
+          <PaymentForm farmerId={farmerId} due={data.farmer.due} upi={upi} />
           <Bills invoices={data.invoices} today={today} />
           <section className={`${ui.card} p-4 sm:p-6`}>
             <h2 className="text-lg font-bold">{t("khata.payments")}</h2>
@@ -123,7 +125,7 @@ function JobsToBill({ farmerId, jobs }: { farmerId: number; jobs: BillJob[] }) {
   );
 }
 
-function PaymentForm({ farmerId, due }: { farmerId: number; due: string }) {
+function PaymentForm({ farmerId, due, upi }: { farmerId: number; due: string; upi: UpiAccount | null }) {
   const { t } = useTranslation();
   const { busy, problem, run, setFields, errorOf } = useKhataAction();
   const [method, setMethod] = useState<PaymentMethod>("cash");
@@ -160,6 +162,7 @@ function PaymentForm({ farmerId, due }: { farmerId: number; due: string }) {
             hint={Number(due) > 0 ? t("khata.pay.owes", { amount: rupees(due) }) : undefined} />
           {method !== "cash" && <Field label={t(method === "upi" ? "khata.pay.upi" : "khata.pay.bank")} name="reference" value={reference} onChange={setReference} error={errorOf("reference")} />}
         </div>
+        {method === "upi" && upi && <PayByUpi account={upi} farmerId={farmerId} amount={/^\d{1,8}(\.\d{1,2})?$/.test(amount.trim()) ? amount.trim() : due} staff />}
         <Problem text={problem} />
         {saved && <p role="status" className="rounded-xl bg-brand-50 p-3 font-medium">{saved}</p>}
         <button type="submit" className={`${ui.primary} justify-self-start`} disabled={busy}>{t(busy ? "auth.wait" : "khata.pay.save")}</button>
@@ -239,7 +242,10 @@ function Bill({ bill, today, open }: { bill: Invoice; today: string; open: boole
             <p className="text-sm">
               {t("khata.bill.dueOn")} <Day day={bill.dueOn} />. {left > 0 ? t("khata.bill.left", { paid: rupees(bill.paid), left: rupees(left) }) : t("khata.bill.settled")}
             </p>
-            <VoidBill id={bill.id} />
+            <div className="flex flex-wrap items-start gap-2">
+              <Link href={`/bill/${bill.id}`} className={ui.secondary}><Printer aria-hidden className="size-4" /> {t("bill.print")}</Link>
+              <VoidBill id={bill.id} />
+            </div>
           </>
         )}
       </div>

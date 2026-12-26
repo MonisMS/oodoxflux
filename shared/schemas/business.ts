@@ -23,3 +23,12 @@ export type BusinessReport = {
   owed: { total: string; farmers: number; villages: { name: string; nameHi: string | null; farmers: number; amount: string }[] };
 };
 export type Share = { token: string; url: string; createdAt: string; expiresAt: string };
+
+/** Litres for each engine hour, from meter to meter. Null when there are too few fills. */
+export type DieselMachine = { code: string; type: string; usual: number | null; recent: number | null; lastFill: string; high: boolean };
+export type DieselCheck = {
+  machines: DieselMachine[];
+  /** Two fills on one job with hardly any work between them. */
+  close: { code: string; at: string; operator: string; litres: string; litresBefore: string; hours: number }[];
+  fills: number; percent: number; days: number;
+};

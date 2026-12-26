@@ -187,4 +187,13 @@ BEGIN
 END
 $$;
 
+-- ---------- Diesel the owner should ask about ----------
+-- TR-08 took far more than its usual on its last four fills, and one job of TR-06 was filled twice with almost no work between.
+UPDATE fuel_log SET litres = round(litres * 1.4, 1), amount = round(amount * 1.4, 2)
+WHERE id IN (SELECT f.id FROM fuel_log f JOIN machine m ON m.id = f.machine_id WHERE m.code = 'TR-08' ORDER BY f.filled_at DESC, f.id DESC LIMIT 4);
+INSERT INTO fuel_log (machine_id, job_card_id, litres, amount, engine_hours_at_fill, filled_at, filled_by)
+SELECT f.machine_id, f.job_card_id, 15, 1417.50, f.engine_hours_at_fill, f.filled_at + interval '12 minutes', f.filled_by
+FROM fuel_log f JOIN machine m ON m.id = f.machine_id
+WHERE m.code = 'TR-06' AND f.job_card_id IS NOT NULL AND f.filled_at < now() - interval '1 day' ORDER BY f.filled_at DESC, f.id DESC LIMIT 1;
+
 COMMIT;

@@ -2,32 +2,55 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { SpeakButton } from "@/components/SpeakButton";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
-import { formatAcres } from "@/shared/format";
+import { indiaDay } from "@/shared/dates";
+import { formatAcres, toAcres } from "@/shared/format";
+import type { VillageItem } from "@/shared/schemas/farmers";
 import type { RequestItem, ServiceOption } from "@/shared/schemas/requests";
+import { understand, type Spoken } from "@/shared/spoken";
 import { villageLabel } from "../farmers/VillagePicker";
 
 export function BookFromRequestForm({
   request,
   services,
+  villages,
   defaultDate,
   onBooked,
   onCancel,
 }: {
   request: RequestItem;
   services: ServiceOption[];
+  villages: VillageItem[];
   defaultDate: string;
   onBooked: (bookingId: number, queuePosition: number | null) => void;
   onCancel: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [serviceId, setServiceId] = useState<number | "">(request.rentalServiceId ?? services[0]?.id ?? "");
+  const serviceOf = (found: Spoken) => services.find((s) => s.code === found.serviceCode);
+  /** The amount that was said, when it is in the unit this service is billed in. Bigha becomes acres by the field's own district. */
+  function quantityOf(found: Spoken, service: ServiceOption | undefined, field: number | ""): string | undefined {
+    if (!found.quantity || !service) return undefined;
+    const { amount, unit } = found.quantity;
+    if (unit === service.billingUnit) return String(amount);
+    const villageId = request.fields.find((f) => f.id === field)?.villageId;
+    const bigha = villages.find((v) => v.id === villageId)?.acresPerBigha;
+    return unit === "bigha" && service.billingUnit === "acre" && bigha ? formatAcres(toAcres(amount.toFixed(2), "bigha", bigha)) : undefined;
+  }
+  // What the farmer said when the request was logged is already in the note, so nobody asks twice.
+  const [start] = useState(() => {
+    const found = request.note ? understand(request.note, villages) : {};
+    const day = found.inDays === undefined ? undefined : indiaDay(Date.parse(request.receivedAt) + found.inDays * 86_400_000);
+    return { found, day: day !== undefined && day >= defaultDate ? day : undefined };
+  });
+  const [serviceId, setServiceId] = useState<number | "">(request.rentalServiceId ?? serviceOf(start.found)?.id ?? services[0]?.id ?? "");
   const [fieldId, setFieldId] = useState<number | "">(request.fields[0]?.id ?? "");
-  const [crop, setCrop] = useState<"soybean" | "wheat" | "other" | "">("");
-  const [toolKind, setToolKind] = useState<"battery_sprayer" | "water_pump">("battery_sprayer");
-  const [preferredDate, setPreferredDate] = useState(defaultDate);
-  const [estimatedQuantity, setEstimatedQuantity] = useState("");
+  const [crop, setCrop] = useState<"soybean" | "wheat" | "other" | "">(start.found.crop ?? "");
+  const [toolKind, setToolKind] = useState<"battery_sprayer" | "water_pump">(start.found.toolKind ?? "battery_sprayer");
+  const [preferredDate, setPreferredDate] = useState(start.day ?? defaultDate);
+  const [estimatedQuantity, setEstimatedQuantity] = useState(() => quantityOf(start.found, services.find((s) => s.id === serviceId), fieldId) ?? "");
+  const [filled, setFilled] = useState(Object.keys(start.found).some((key) => key !== "phone" && key !== "villageId"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -47,6 +70,18 @@ export function BookFromRequestForm({
       setError("");
     }
     setServiceId(nextId);
+  }
+
+  function fillFrom(text: string) {
+    const found = understand(text, villages);
+    const service = serviceOf(found) ?? selectedService;
+    if (serviceOf(found)) handleServiceChange(String(serviceOf(found)!.id));
+    if (found.crop) setCrop(found.crop);
+    if (found.toolKind) setToolKind(found.toolKind);
+    if (found.inDays !== undefined) setPreferredDate(indiaDay(Date.now() + found.inDays * 86_400_000));
+    const quantity = quantityOf(found, service, fieldId);
+    if (quantity) setEstimatedQuantity(quantity);
+    setFilled(true);
   }
 
   async function submit(e: FormEvent) {
@@ -99,6 +134,8 @@ export function BookFromRequestForm({
   return (
     <form onSubmit={submit} className="mt-4 space-y-3 rounded-xl border border-brand-100 bg-brand-50/40 p-4" noValidate>
       <h4 className="font-semibold text-brand-800">{t("requests.bookTitle")}</h4>
+      <SpeakButton help={t("speak.bookHelp")} onHeard={fillFrom} />
+      {filled && <p role="status" className="rounded-xl bg-gold-50 p-3 text-sm font-medium text-gold-700">{t("speak.check")}</p>}
       {error && (
         <p role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger">
           {error}

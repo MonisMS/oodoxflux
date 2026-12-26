@@ -6,8 +6,10 @@ import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { fromIndia, indiaDay, indiaHour, timeText } from "@/shared/dates";
 import type { Availability, BoardBooking } from "@/shared/schemas/board";
+import type { Nearby } from "@/shared/schemas/plan";
 import { Problem, useErrorText } from "../khata/parts";
-import { addDays, REFRESH, useBoardAction } from "./parts";
+import { When } from "@/components/When";
+import { addDays, REFRESH, useBoardAction, useName } from "./parts";
 
 const FIRST = 6;
 const LAST = 20;
@@ -37,6 +39,7 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
   const [hours, setHours] = useState(Math.min(Math.max(askedHours, 0.5), 12));
   const [machines, setMachines] = useState<Record<string, number>>(() => Object.fromEntries((now?.machines ?? []).map((m) => [m.typeName, m.id])));
   const [operator, setOperator] = useState(now?.operator?.id ?? null);
+  const [nearIds, setNearIds] = useState<number[]>([]);
   const startsAt = day ? fromIndia(day, start).toISOString() : "";
   const free = useQuery({
     queryKey: ["board", "free", serviceId, villageId, startsAt, hours],
@@ -45,6 +48,13 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
     placeholderData: keepPreviousData,
     refetchInterval: REFRESH,
   });
+  // Only for a waiting farmer: a job being moved would find itself. It is a hint, and the queue order stays as it is.
+  const near = useQuery({
+    queryKey: ["board", "near", serviceId, villageId, askedDay, hours],
+    queryFn: () => call<Nearby[]>(`/api/nearby?${new URLSearchParams({ serviceId: String(serviceId), villageId: String(villageId), day: askedDay, hours: String(hours) })}`),
+    enabled: now === undefined,
+  });
+  const placeName = useName();
   const typeName = (name: string) => t(`board.type.${name.toLowerCase().replaceAll(" ", "_")}`, name);
   // On its own day the job is what keeps its machines and operator busy. On another day, busy means busy.
   const own = now?.startsAt && indiaDay(new Date(now.startsAt)) === day ? now : undefined;
@@ -55,12 +65,22 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
   const operators = (free.data?.operators ?? []).map((o) => ({ id: o.operatorId, label: o.name }));
   if (own?.operator && !operators.some((o) => o.id === own.operator!.id)) operators.push({ id: own.operator.id, label: t("board.slot.now", { name: own.operator.name }) });
   // Someone else may take the chosen machine while this form is open.
-  const chosen = needs.flatMap((need) => (need.options.some((o) => o.id === machines[need.name]) ? [machines[need.name]!] : []));
+  const chosen = needs.flatMap((need) => {
+    const id = need.name in machines ? machines[need.name] : need.options.find((o) => nearIds.includes(o.id))?.id;
+    return need.options.some((o) => o.id === id) ? [id!] : [];
+  });
   const chosenOperator = operators.some((o) => o.id === operator) ? operator : null;
   const missing = [...needs.filter((need) => need.options.length < need.quantity).map((need) => t("board.slot.noMachine", { type: typeName(need.name) })), ...(free.data && operators.length === 0 ? [t("board.slot.noOperator")] : [])];
   const tooLate = start + hours > LAST;
   const pick = free.data?.pick;
 
+  /** Fills in the time and the machine that is already close. Staff still press save. */
+  function use(hint: Nearby) {
+    const at = new Date(hint.startsAt);
+    setWhen({ day: indiaDay(at), start: indiaHour(at) });
+    setNearIds(hint.machineIds);
+    setOperator(hint.operatorId);
+  }
   async function save(event: FormEvent) {
     event.preventDefault();
     const slot = { startsAt, hours, ...(chosen.length > 0 && { machineIds: chosen }), ...(chosenOperator !== null && { operatorId: chosenOperator }) };
@@ -68,6 +88,15 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
   }
   return (
     <form className="mt-3 grid gap-4 rounded-xl bg-canvas p-3 sm:p-4" noValidate onSubmit={(event) => void save(event)}>
+      {near.data?.map((hint) => (
+        <div key={hint.startsAt + hint.code} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-600 bg-brand-50 p-3 text-sm">
+          <span className="min-w-60 flex-1">
+            <strong className="block">{t("near.title", { code: hint.code, village: placeName(hint.villageName, hint.villageNameHi) })}</strong>
+            {t(hint.travelMinutes === 0 ? "near.same" : "near.why", { n: hint.travelMinutes, depot: hint.fromDepotMinutes })} <When at={hint.startsAt} />
+          </span>
+          <button type="button" className={ui.secondary} onClick={() => use(hint)}>{t("near.use")}</button>
+        </div>
+      ))}
       <div className="grid gap-3 sm:grid-cols-3">
         <Labelled label={t("board.slot.day")}>
           <input type="date" name="day" className={ui.input} value={day} min={indiaDay(new Date())} onChange={(event) => setWhen({ day: event.target.value, start })} />

@@ -136,7 +136,7 @@ export function BoardScreen({ today, initialQueue }: { today: string; initialQue
             </p>
           )}
           {queue.isPending && <p>{t("jobs.loading")}</p>}
-          {queue.data && <WaitingList rows={queue.data} onBooked={(on, farmer) => setSaved({ day: on, farmer })} />}
+          {queue.data && <WaitingList rows={queue.data} onBooked={(on, farmer) => setSaved({ day: on, farmer })} onPlanned={show} />}
         </>
       )}
       {open !== null && (
