@@ -1,0 +1,242 @@
+import "server-only";
+import { rows, sql, type Db } from "../db";
+import { SOWING_RAIN_MM } from "../rain";
+import { indiaDay } from "@/shared/dates";
+
+export interface PortalBooking {
+  id: number;
+  bookingCode: string;
+  serviceName: string;
+  serviceNameHi: string;
+  fieldLabel: string | null;
+  areaAcres: string | null;
+  villageName: string;
+  villageNameHi: string | null;
+  crop: string | null;
+  preferredDate: string;
+  status: "queued" | "scheduled" | "in_progress" | "completed" | "cancelled";
+  startsAt: string | null;
+  endsAt: string | null;
+  operatorName: string | null;
+  operatorPhone: string | null;
+  queuePosition: number | null;
+  waitingForRain: boolean;
+  rainMm: number | null;
+}
+
+export interface PortalInvoiceLine {
+  id: number;
+  description: string;
+  quantity: string;
+  unit: string;
+  rate: string;
+  amount: string;
+}
+
+export interface PortalInvoice {
+  id: number;
+  invoiceNo: string;
+  issuedOn: string;
+  dueOn: string;
+  taxNote: string;
+  totalAmount: string;
+  lines: PortalInvoiceLine[];
+}
+
+export interface PortalPayment {
+  id: number;
+  amount: string;
+  method: string;
+  receivedAt: string;
+}
+
+export interface FarmerPortalData {
+  bookings: PortalBooking[];
+  summary: {
+    totalBilled: string;
+    totalPaid: string;
+    balanceDue: string;
+    oldestDueOn: string | null;
+  };
+  invoices: PortalInvoice[];
+  payments: PortalPayment[];
+}
+
+type RowOf<T> = T & Record<string, unknown>;
+const typedRows = <T>(db: Db, query: ReturnType<typeof sql>) => rows<RowOf<T>>(db, query);
+
+/**
+ * All bookings, bills and payments for ONE farmer.
+ * Always pass `farmerId` straight from `readFarmerLink(db, token)` — never from client input.
+ */
+export async function getFarmerPortalData(db: Db, farmerId: number): Promise<FarmerPortalData> {
+  const today = indiaDay(new Date());
+  const year = Number(today.slice(0, 4)) - (today.slice(5, 7) < "06" ? 1 : 0);
+  const seasonStart = `${year}-06-01`;
+
+  const [bookingRows, summaryRows, invoiceRows, paymentRows] = await Promise.all([
+    typedRows<{
+      id: number;
+      serviceName: string;
+      serviceNameHi: string;
+      serviceCode: string;
+      fieldLabel: string | null;
+      areaAcres: string | null;
+      villageName: string;
+      villageNameHi: string | null;
+      crop: string | null;
+      preferredDate: string;
+      status: PortalBooking["status"];
+      startsAt: string | null;
+      endsAt: string | null;
+      operatorName: string | null;
+      operatorPhone: string | null;
+      queuePosition: number | null;
+      rainMm: number;
+    }>(
+      db,
+      sql`SELECT b.id, rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", rs.code AS "serviceCode",
+                 fl.label AS "fieldLabel", fl.area_acres::text AS "areaAcres",
+                 v.name AS "villageName", v.name_hi AS "villageNameHi",
+                 b.crop, b.preferred_date::text AS "preferredDate", b.status,
+                 (SELECT min(ms.starts_at + make_interval(mins => ms.travel_minutes::int))::text
+                  FROM machine_schedule ms
+                  WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled) AS "startsAt",
+                 (SELECT max(ms.ends_at)::text
+                  FROM machine_schedule ms
+                  WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled) AS "endsAt",
+                 op.full_name AS "operatorName",
+                 op.phone AS "operatorPhone",
+                 bq.queue_position AS "queuePosition",
+                 (SELECT coalesce(sum(rf.mm), 0)::float8
+                  FROM rainfall rf
+                  WHERE rf.village_id = v.id
+                    AND rf.rained_on BETWEEN ${seasonStart}::date AND ${today}::date) AS "rainMm"
+          FROM booking b
+          JOIN rental_service rs ON rs.id = b.rental_service_id
+          JOIN farmer f ON f.id = b.farmer_id
+          LEFT JOIN field fl ON fl.id = b.field_id
+          JOIN village v ON v.id = coalesce(fl.village_id, f.village_id)
+          LEFT JOIN booking_queue bq ON bq.booking_id = b.id AND bq.farmer_id = ${farmerId}
+          LEFT JOIN LATERAL (
+            SELECT u.full_name, u.phone
+            FROM operator_schedule os
+            JOIN app_user u ON u.id = os.operator_id
+            WHERE os.booking_id = b.id AND os.kind = 'job' AND NOT os.is_cancelled
+            ORDER BY os.starts_at ASC
+            LIMIT 1
+          ) op ON true
+          WHERE b.farmer_id = ${farmerId} AND b.status <> 'cancelled'
+          ORDER BY
+            CASE b.status WHEN 'in_progress' THEN 0 WHEN 'scheduled' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,
+            b.preferred_date ASC,
+            b.id DESC
+          LIMIT 25`,
+    ),
+    typedRows<FarmerPortalData["summary"]>(
+      db,
+      sql`SELECT round(total_billed, 2)::text AS "totalBilled",
+                 round(total_paid, 2)::text AS "totalPaid",
+                 round(balance_due, 2)::text AS "balanceDue",
+                 oldest_due_on::text AS "oldestDueOn"
+          FROM farmer_balance
+          WHERE farmer_id = ${farmerId}`,
+    ),
+    typedRows<{
+      id: number;
+      invoiceNo: string;
+      issuedOn: string;
+      dueOn: string;
+      taxNote: string;
+      totalAmount: string;
+    }>(
+      db,
+      sql`SELECT i.id, i.invoice_no AS "invoiceNo", i.issued_on::text AS "issuedOn",
+                 i.due_on::text AS "dueOn", i.tax_note AS "taxNote",
+                 coalesce((SELECT round(sum(il.amount), 2)::text FROM invoice_line il WHERE il.invoice_id = i.id), '0.00') AS "totalAmount"
+          FROM invoice i
+          WHERE i.farmer_id = ${farmerId} AND NOT i.is_void
+          ORDER BY i.issued_on DESC, i.id DESC
+          LIMIT 20`,
+    ),
+    typedRows<PortalPayment>(
+      db,
+      sql`SELECT id, amount::text AS amount, method, received_at::text AS "receivedAt"
+          FROM payment
+          WHERE farmer_id = ${farmerId}
+          ORDER BY received_at DESC, id DESC
+          LIMIT 20`,
+    ),
+  ]);
+
+  const invoiceIds = invoiceRows.map((i) => i.id);
+  const linesByInvoice = new Map<number, PortalInvoiceLine[]>();
+  if (invoiceIds.length > 0) {
+    const lineRows = await typedRows<PortalInvoiceLine & { invoiceId: number }>(
+      db,
+      sql`SELECT il.invoice_id AS "invoiceId", il.id, il.description,
+                 trim_scale(il.quantity)::text AS quantity, il.unit,
+                 il.rate::text AS rate, il.amount::text AS amount
+          FROM invoice_line il
+          JOIN invoice i ON i.id = il.invoice_id
+          WHERE i.farmer_id = ${farmerId}
+            AND il.invoice_id IN (${sql.join(invoiceIds.map((id) => sql`${id}`), sql`, `)})
+          ORDER BY il.id ASC`,
+    );
+    for (const line of lineRows) {
+      const list = linesByInvoice.get(line.invoiceId) ?? [];
+      list.push({
+        id: line.id,
+        description: line.description,
+        quantity: line.quantity,
+        unit: line.unit,
+        rate: line.rate,
+        amount: line.amount,
+      });
+      linesByInvoice.set(line.invoiceId, list);
+    }
+  }
+
+  const bookings: PortalBooking[] = bookingRows.map((row) => {
+    const waitingForRain =
+      row.status === "queued" &&
+      row.serviceCode === "seed_drill" &&
+      row.crop === "soybean" &&
+      row.rainMm < SOWING_RAIN_MM;
+    return {
+      id: row.id,
+      bookingCode: `DHR-${String(row.id).padStart(4, "0")}`,
+      serviceName: row.serviceName,
+      serviceNameHi: row.serviceNameHi,
+      fieldLabel: row.fieldLabel,
+      areaAcres: row.areaAcres,
+      villageName: row.villageName,
+      villageNameHi: row.villageNameHi,
+      crop: row.crop,
+      preferredDate: row.preferredDate,
+      status: row.status,
+      startsAt: row.startsAt,
+      endsAt: row.endsAt,
+      operatorName: row.operatorName,
+      operatorPhone: row.operatorPhone,
+      queuePosition: row.queuePosition,
+      waitingForRain,
+      rainMm: waitingForRain ? Math.round(row.rainMm * 10) / 10 : null,
+    };
+  });
+
+  return {
+    bookings,
+    summary: summaryRows[0] ?? {
+      totalBilled: "0.00",
+      totalPaid: "0.00",
+      balanceDue: "0.00",
+      oldestDueOn: null,
+    },
+    invoices: invoiceRows.map((inv) => ({
+      ...inv,
+      lines: linesByInvoice.get(inv.id) ?? [],
+    })),
+    payments: paymentRows,
+  };
+}

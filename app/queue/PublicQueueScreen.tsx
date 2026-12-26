@@ -1,0 +1,117 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { LanguageToggle } from "@/components/LanguageToggle";
+import { Logo } from "@/components/Logo";
+import { When } from "@/components/When";
+import { ApiError, call } from "@/lib/api-client";
+import { ui } from "@/lib/ui";
+import type { PublicQueueData } from "@/server/requests/public-queue";
+
+export function PublicQueueScreen({ initialData }: { initialData: PublicQueueData }) {
+  const { t, i18n } = useTranslation();
+  const [data, setData] = useState(initialData);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function selectFilter(key: string) {
+    setLoading(true);
+    setError("");
+    try {
+      const next = await call<PublicQueueData>(`/api/public/queue?filter=${encodeURIComponent(key)}`);
+      setData(next);
+    } catch (err) {
+      if (err instanceof ApiError) setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-3xl space-y-5 p-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Logo />
+          <div>
+            <h1 className="text-xl font-bold">{t("publicQueue.title")}</h1>
+            <p className="text-xs text-muted">{t("publicQueue.subtitle")}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <LanguageToggle />
+          <Link href="/login" className={ui.secondary}>
+            {t("auth.signIn")}
+          </Link>
+        </div>
+      </header>
+
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("publicQueue.filterLabel")}>
+        {data.filters.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            role="tab"
+            aria-selected={data.activeFilter === f.key}
+            onClick={() => void selectFilter(f.key)}
+            className={data.activeFilter === f.key ? ui.primary : ui.secondary}
+          >
+            {(i18n.language === "hi" && f.labelHi) || f.label}
+          </button>
+        ))}
+      </div>
+
+      {error && (
+        <p role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger">
+          {error}
+        </p>
+      )}
+
+      <p className="text-xs text-muted">{t("publicQueue.privacyNote")}</p>
+
+      {loading ? (
+        <p className="text-sm text-muted">{t("auth.wait")}</p>
+      ) : data.entries.length === 0 ? (
+        <p className={`${ui.card} p-6 text-center text-muted`}>{t("publicQueue.empty")}</p>
+      ) : (
+        <ol className="space-y-3">
+          {data.entries.map((entry) => (
+            <li key={entry.bookingCode} className={`${ui.card} flex flex-wrap items-center justify-between gap-3 p-4`}>
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-base font-bold text-brand-800">
+                  {entry.position}
+                </span>
+                <div>
+                  <p className="font-semibold">
+                    {entry.bookingCode} ·{" "}
+                    {(i18n.language === "hi" && entry.villageNameHi) || entry.villageName}
+                  </p>
+                  <p className="text-sm text-muted">
+                    {entry.scheduledAt ? <When at={entry.scheduledAt} /> : entry.preferredDate}
+                  </p>
+                  {entry.movedUp && (
+                    <p className="mt-1 inline-block rounded-lg bg-gold-50 px-2 py-0.5 text-xs font-medium text-gold-700">
+                      {t("publicQueue.movedUp")}
+                      {entry.movedUpReason ? `: ${entry.movedUpReason}` : ""}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <span
+                className={
+                  entry.status === "scheduled"
+                    ? "rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-800"
+                    : "rounded-full bg-canvas px-3 py-1 text-xs font-semibold text-ink border border-line"
+                }
+              >
+                {entry.reason === "waiting_for_rain"
+                  ? t("publicQueue.reasons.waiting_for_rain", { mm: entry.rainMm ?? 0 })
+                  : t(`publicQueue.reasons.${entry.reason}`)}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </main>
+  );
+}
