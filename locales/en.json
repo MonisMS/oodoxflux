@@ -567,5 +567,94 @@
       "reason": "Write the reason",
       "jobs": "Choose a job"
     }
+  },
+  "board": {
+    "tab": {
+      "board": "Day board",
+      "queue": "Waiting list"
+    },
+    "before": "Day before",
+    "today": "Today",
+    "after": "Next day",
+    "legend": "What the colours mean",
+    "operators": "Operators",
+    "freeAllDay": "Free all day",
+    "underRepair": "Under repair",
+    "serviceSoon": "{{n}} h to service",
+    "leaves": "leaves {{time}}",
+    "look": {
+      "scheduled": "Booked",
+      "in_progress": "Working now",
+      "completed": "Done",
+      "service": "Service",
+      "breakdown": "Broken down",
+      "leave": "On leave",
+      "drive": "Driving"
+    },
+    "type": {
+      "tractor": "Tractors",
+      "rotavator": "Rotavators",
+      "seed_drill": "Seed drills",
+      "combine_harvester": "Combine harvesters",
+      "straw_reaper": "Straw reapers"
+    },
+    "tool": {
+      "battery_sprayer": "Battery sprayer",
+      "water_pump": "Water pump"
+    },
+    "crop": {
+      "soybean": "Soybean",
+      "wheat": "Wheat",
+      "other": "Other crop"
+    },
+    "open": "Booking",
+    "work": "Work",
+    "field": "Field",
+    "starts": "Work starts",
+    "with": "Machines",
+    "started": "This job has started or is finished, so it can no longer be changed.",
+    "move": "Move to another time",
+    "saveMove": "Save the new time",
+    "cancel": "Cancel booking",
+    "cancelHelp": "No message is sent, so phone the farmer too.",
+    "cancelSave": "Cancel this booking",
+    "close": "Close",
+    "reason": "Reason",
+    "reasonNeeded": "Write the reason in a few words",
+    "slot": {
+      "day": "Day",
+      "start": "Work starts",
+      "hours": "How long",
+      "hoursValue": "{{n}} hours",
+      "tooLate": "Work must finish by 8 pm. Choose an earlier start or fewer hours.",
+      "free": "{{type}}: {{n}} free",
+      "nearest": "Nearest one",
+      "anyone": "Whoever has less work",
+      "drive": "{{code}} ({{n}} min drive)",
+      "now": "{{name}} (has it now)",
+      "noMachine": "{{type}}: none free then.",
+      "noOperator": "No operator is free then.",
+      "tryOther": "Try another time or day.",
+      "pick": "The app will send {{machines}} with {{operator}}, leaving at {{time}}."
+    },
+    "queue": {
+      "help": "The farmer who asked first is first in line, for each service.",
+      "filter": "Show one service",
+      "all": "All",
+      "empty": "Nobody is waiting.",
+      "wants": "Wants it on",
+      "movedUp": "Moved up: {{reason}}",
+      "give": "Give a time",
+      "save": "Book this time",
+      "up": "Move up",
+      "upHelp": "{{name}} goes ahead of everyone in this line. The reason is shown to all staff.",
+      "upSave": "Move to the front",
+      "saved": "{{name}} is booked. The message is ready to send.",
+      "see": "See on the board"
+    },
+    "serviceDue": "Service due, not bookable",
+    "allDay": "All day",
+    "until": "Until {{time}}",
+    "from": "From {{time}}"
   }
 }
