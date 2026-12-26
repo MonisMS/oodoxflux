@@ -1,10 +1,10 @@
 "use client";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Phone } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, Section, Paged } from "@/components/kit";
+import { Section, Paged } from "@/components/kit";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -21,8 +21,11 @@ function outcome(item: Item) {
 /** The farmer has not said yes to the time they have now. */
 const toCall = (item: Item) => item.reason !== "REPLACED" && (item.answer === "waiting" || item.answer === "another_time");
 
-/** What was re-planned and what each farmer said, so staff know whom to phone. */
-export function RecentReplans({ replans }: { replans: Awaited<ReturnType<typeof recentReplans>> }) {
+type Replan = Awaited<ReturnType<typeof recentReplans>>[number];
+const isActive = (replan: Replan) => replan.isOpen || replan.items.some(toCall);
+
+/** What was re-planned: first what is still blocked or needs a call, and the rest folded away. */
+export function RecentReplans({ replans }: { replans: Replan[] }) {
   const { t } = useTranslation();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -41,55 +44,85 @@ export function RecentReplans({ replans }: { replans: Awaited<ReturnType<typeof 
       setBusy(false);
     }
   }
-
+  const active = replans.filter(isActive);
+  const past = replans.filter((replan) => !isActive(replan));
+  const list = (some: Replan[]) => (
+    <Paged rows={some} size={5}>{(page) => (
+      <ul className="divide-y divide-line border-y border-line">{page.map((replan) => <OneReplan key={replan.id} replan={replan} busy={busy} onEnd={() => void end(replan.id)} />)}</ul>
+    )}</Paged>
+  );
   return (
     <Section title={t("replan.recent")}>
       {problem && <p role="alert" className="mb-3 rounded-lg bg-danger-50 p-3 text-sm text-danger">{problem}</p>}
-      {replans.length === 0 && <p className="border-t border-line pt-3 text-muted">{t("replan.noRecent")}</p>}
-      {replans.length > 0 && (
-        <Paged rows={replans} size={5}>{(page) => (
-          <ul className="divide-y divide-line border-y border-line">
-            {page.map((r) => (
-              <li key={r.id}>
-                {/* Only what still needs a call or is still blocked stands open. */}
-                <details className="group py-4" open={r.isOpen || r.items.some(toCall)}>
-                  <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-                    <span className="flex items-start justify-between gap-x-3">
-                      <span className="line-clamp-3 flex-1 font-medium">{`${t(`replan.cause.${r.cause}`)}: ${r.what}`}</span>
-                      {r.isOpen && <Badge tone="warn">{t("replan.open")}</Badge>}
-                      <ChevronDown aria-hidden size={17} className="mt-0.5 shrink-0 text-muted group-open:rotate-180" />
-                    </span>
-                    <span className="block text-sm text-muted"><When at={r.startsAt} /> – <When at={r.endsAt} /></span>
-                    <span className="block text-sm text-muted">
-                      {t("replan.jobs", { count: r.items.length })}
-                      {r.items.some(toCall) && <> · <strong className="font-semibold text-gold-700">{t("replan.toCall", { count: r.items.filter(toCall).length })}</strong></>}
-                    </span>
-                  </summary>
-                {r.items.length > 0 && (
-                  <Paged rows={r.items} size={5}>{(page) => (
-                    <ul className="mt-2 grid gap-2">
-                      {page.map((i) => (
-                        <li key={i.bookingId} className="text-sm">
-                          <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                            <span>{`#${i.bookingId} `}<Link href={`/office/farmers/${i.farmerId}`} className="font-medium hover:underline">{i.farmerName}</Link></span>
-                            <a className="inline-flex items-center text-muted underline underline-offset-2 hover:text-ink pointer-coarse:min-h-11" href={`tel:+91${i.farmerPhone}`}>{i.farmerPhone}</a>
-                          </span>
-                          <span className="block text-muted">
-                            {i.newStartsAt && <><When at={i.newStartsAt} /> · </>}
-                            <span className={i.answer === "accepted" ? "text-brand-700" : i.reason === "REPLACED" || (i.result === "moved" && !i.answer) ? "text-muted" : i.answer === "another_time" ? "text-danger" : "text-gold-700"}>{t(outcome(i))}</span>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}</Paged>
-                )}
-                {r.isOpen && <button type="button" className={`${ui.secondary} mt-3 min-h-9! px-3!`} disabled={busy} onClick={() => end(r.id)}>{t(`replan.end.${r.cause}`)}</button>}
-                </details>
-              </li>
-            ))}
-          </ul>
-        )}</Paged>
+      {active.length === 0 && <p className="border-t border-line pt-3 text-muted">{t(past.length > 0 ? "replan.allDone" : "replan.noRecent")}</p>}
+      {active.length > 0 && list(active)}
+      {past.length > 0 && (
+        <details className="group mt-3">
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 py-1.5 text-sm font-medium text-muted hover:text-ink pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+            {t("replan.past", { count: past.length })} <ChevronDown aria-hidden size={16} className="group-open:rotate-180" />
+          </summary>
+          {list(past)}
+        </details>
       )}
     </Section>
+  );
+}
+
+function OneReplan({ replan, busy, onEnd }: { replan: Replan; busy: boolean; onEnd: () => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const calls = replan.items.filter(toCall);
+  const others = replan.items.filter((item) => !toCall(item));
+  return (
+    <li className="py-3.5">
+      <button type="button" aria-expanded={open} disabled={replan.items.length === 0} className="flex w-full items-start justify-between gap-3 text-left" onClick={() => setOpen(!open)}>
+        <span className="min-w-0">
+          <span className="line-clamp-2 font-semibold">{replan.what}</span>
+          <span className="block text-sm text-muted">{t(`replan.cause.${replan.cause}`)} · {t("replan.until")} <When at={replan.endsAt} /></span>
+        </span>
+        {replan.items.length > 0 && <ChevronDown aria-hidden size={17} className={`mt-1 shrink-0 text-muted ${open ? "rotate-180" : ""}`} />}
+      </button>
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm">
+          {calls.length > 0 ? <strong className="font-semibold text-gold-700">{t("replan.callsLeft", { calls: calls.length, count: replan.items.length })}</strong>
+            : <span className="text-muted">{t("replan.jobs", { count: replan.items.length })}</span>}
+        </span>
+        {replan.isOpen && <button type="button" className={ui.ghost} disabled={busy} onClick={onEnd}><Check aria-hidden size={16} /> {t(`replan.end.${replan.cause}`)}</button>}
+      </div>
+      {open && (
+        <div className="mt-3 grid gap-2">
+          {calls.length > 0 && (
+            <Paged rows={calls} size={5}>{(page) => (
+              <ul className="grid gap-2">
+                {page.map((item) => (
+                  <li key={item.bookingId} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="min-w-0">
+                      <Link href={`/office/farmers/${item.farmerId}`} className="block truncate font-medium hover:underline">{item.farmerName}</Link>
+                      <span className="block text-muted">{item.newStartsAt && <When at={item.newStartsAt} />}{item.answer === "another_time" && <span className="block text-danger">{t(outcome(item))}</span>}</span>
+                    </span>
+                    <a className={`${ui.ghost} shrink-0 tabular-nums`} href={`tel:+91${item.farmerPhone}`} aria-label={`${t("board.callFarmer")}: ${item.farmerName}, ${item.farmerPhone}`}><Phone aria-hidden size={15} /> {item.farmerPhone}</a>
+                  </li>
+                ))}
+              </ul>
+            )}</Paged>
+          )}
+          {others.length > 0 && (
+            <details open={calls.length === 0} className="text-sm">
+              <summary className="w-fit cursor-pointer py-1 font-medium text-muted hover:text-ink pointer-coarse:py-3">{t("replan.noCall", { count: others.length })}</summary>
+              <Paged rows={others} size={5}>{(page) => (
+                <ul className="mt-1 grid gap-1.5">
+                  {page.map((item) => (
+                    <li key={item.bookingId} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <Link href={`/office/farmers/${item.farmerId}`} className="hover:underline">{item.farmerName}</Link>
+                      <span className={item.answer === "accepted" ? "text-brand-700" : "text-muted"}>{t(outcome(item))}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}</Paged>
+            </details>
+          )}
+        </div>
+      )}
+    </li>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import { Check } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -48,8 +49,8 @@ export function FieldBreakdowns({ breakdowns }: { breakdowns: Awaited<ReturnType
                 {b.laterJobs > 0 && <p className="mt-1 text-sm font-medium text-gold-700">{t("stop.later", { count: b.laterJobs })}</p>}
               </div>
               <div className="flex flex-wrap gap-2">
-                {b.laterJobs > 0 && <Link href={`/office/replan?machine=${b.machineId}`} className={ui.secondary}>{t("stop.moveLater")}</Link>}
-                <button type="button" className={ui.secondary} disabled={busy} onClick={() => repaired(b.machineId)}>{t("stop.repaired")}</button>
+                {b.laterJobs > 0 && <Link href={`/office/replan?machine=${b.machineId}`} className={ui.quiet}>{t("stop.moveLater")}</Link>}
+                <button type="button" className={ui.ghost} disabled={busy} onClick={() => repaired(b.machineId)}><Check aria-hidden size={16} /> {t("stop.repaired")}</button>
               </div>
             </li>
           ))}
