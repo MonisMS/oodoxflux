@@ -53,6 +53,8 @@ export interface PortalBooking {
   bookedByName: string | null;
   bookedByPhone: string | null;
   queuePosition: number | null;
+  /** Its list on the public queue page. */
+  queueList: string;
   canChangeDate: boolean;
   /** How many of the PROGRESS steps are done. */
   steps: number;

@@ -159,7 +159,11 @@ export function FarmerPortalContent({
               ) : (
                 <p>
                   {t("portal.preferredDate")}: <CalendarDate day={b.preferredDate} />
-                  {b.queuePosition && <span className="block font-medium">{t("portal.queuePos", { pos: b.queuePosition })}</span>}
+                  {b.queuePosition && (
+                    <span className="flex flex-wrap items-center gap-x-3 font-medium">{t("portal.queuePos", { pos: b.queuePosition })}
+                      <Link href={`/queue?filter=${encodeURIComponent(b.queueList)}&find=${b.bookingCode}`} className="live-only inline-flex min-h-11 items-center text-brand-700 underline">{t("portal.seeQueue")}</Link>
+                    </span>
+                  )}
                 </p>
               )}
               {b.status === "cancelled" ? b.cancelReason && <p>{t("portal.cancelReason", { reason: b.cancelReason })}</p> : <Progress steps={b.steps} />}

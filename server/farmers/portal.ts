@@ -3,6 +3,7 @@ import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { SOWING_RAIN_MM } from "../rain";
 import { seasonStart } from "../rain/queries";
+import { publicList } from "../requests/public-queue";
 import { updateBooking } from "../scheduling/bookings";
 import { indiaDay } from "@/shared/dates";
 import type {
@@ -56,6 +57,7 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       serviceName: string;
       serviceNameHi: string;
       serviceCode: string;
+      serviceId: number;
       billingUnit: PortalBooking["billingUnit"];
       fieldLabel: string | null;
       areaAcres: string | null;
@@ -88,7 +90,7 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       photoIds: number[];
     }>(
       db,
-      sql`SELECT b.id, rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", rs.code AS "serviceCode",
+      sql`SELECT b.id, rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", rs.code AS "serviceCode", rs.id::int AS "serviceId",
                  rs.billing_unit AS "billingUnit",
                  fl.label AS "fieldLabel", trim_scale(fl.area_acres)::text AS "areaAcres",
                  v.name AS "villageName", v.name_hi AS "villageNameHi",
@@ -258,6 +260,7 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       bookedByName: row.bookedByName,
       bookedByPhone: row.bookedByPhone,
       queuePosition: row.queuePosition,
+      queueList: publicList(row.serviceId, row.toolKind),
       canChangeDate: Boolean(row.canChangeDate),
       steps: row.paid ? 6 : row.billed ? 5 : row.status === "completed" ? 4 : row.status === "queued" ? 2 : 3,
       waitingForRain,

@@ -549,7 +549,7 @@
   },
   "publicQueue": {
     "title": "Public Queue",
-    "subtitle": "Live queue position by village and service",
+    "subtitle": "Who is waiting for each machine, and in what order",
     "filterLabel": "Filter by service",
     "privacyNote": "For privacy, names, phone numbers, field area and amounts are never shown here.",
     "empty": "No active bookings in this list.",
@@ -563,7 +563,12 @@
       "moved_by_leave": "Moved by operator leave"
     },
     "number": "Number",
-    "updated": "Updated"
+    "updated": "Updated",
+    "find": "Your booking number or village",
+    "notHere": "Not in this list. Check the number, or choose another machine above.",
+    "day": "Day",
+    "comes": "Comes on",
+    "wanted": "Wanted on"
   },
   "soon": "This screen is being built.",
   "link": {
@@ -641,7 +646,8 @@
     "lateSince": "Late. It was due on",
     "advance": "You have paid {{amount}} in advance.",
     "officeHelps": "To change your number, or to change or cancel a booking, call the office.",
-    "openBill": "Open the bill"
+    "openBill": "Open the bill",
+    "seeQueue": "See the queue"
   },
   "replan": {
     "title": "Re-plan",
