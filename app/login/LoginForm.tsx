@@ -67,7 +67,7 @@ export function LoginForm({ demo }: { demo: boolean }) {
 
   const [first, ...rest] = t("app.name").split(" ");
   return (
-    <main className="grid min-h-dvh max-lg:grid-rows-[auto_1fr] lg:grid-cols-2">
+    <main className="login-page relative grid min-h-dvh max-lg:grid-rows-[auto_1fr] lg:grid-cols-2">
       <section className="relative isolate flex min-h-44 flex-col overflow-hidden p-6 pt-16 lg:sticky lg:top-0 lg:min-h-dvh lg:self-start lg:p-9 xl:p-12">
         <Image src="/login-rows.webp" alt="" fill sizes="(min-width: 1024px) 50vw, 100vw" preload className="-z-10 object-cover opacity-90 [mask-image:linear-gradient(to_bottom,black_65%,transparent)] lg:[mask-image:linear-gradient(to_right,black_70%,transparent)] object-[50%_45%] lg:object-center" />
         <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-2/5 [mask-image:linear-gradient(to_right,black_70%,transparent)] bg-linear-to-t from-[#101c0ccc] to-transparent max-lg:hidden" />
@@ -85,10 +85,13 @@ export function LoginForm({ demo }: { demo: boolean }) {
           ))}
         </ul>
       </section>
-      <div className="absolute top-6 right-6 z-10 rounded-lg border border-line bg-surface/90 lg:right-8 [&_button]:text-ink">
-        <LanguageToggle />
+      <div className="login-actions absolute top-3 right-4 z-10 flex items-center gap-2 lg:right-8">
+        <InstallButton compact />
+        <div className="rounded-lg border border-line bg-surface [&_button]:text-ink">
+          <LanguageToggle />
+        </div>
       </div>
-      <div className="flex flex-col items-center justify-center px-4 pb-5 lg:px-8 lg:pt-20">
+      <div className="login-panel flex flex-col items-center justify-center px-4 pb-2 lg:px-8 lg:pt-16">
         <Card className="w-full max-w-[27rem] gap-5 rounded-3xl border-[#dce3d4] bg-white px-5 py-6 shadow-[0_5px_0_#e4ebdb,0_16px_36px_rgba(38,61,33,0.08)] sm:px-8">
           <CardHeader className="justify-items-center gap-1 px-0 text-center">
             <div className="mb-2 flex items-center gap-2.5">
@@ -155,7 +158,6 @@ export function LoginForm({ demo }: { demo: boolean }) {
             {t("auth.seeQueue")}
           </Link>
         </p>
-        <InstallButton />
       </div>
     </main>
   );
