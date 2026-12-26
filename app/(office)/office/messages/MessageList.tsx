@@ -1,6 +1,6 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Check, ChevronDown, MessageCircle, RotateCw, Search, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -12,6 +12,8 @@ import { ui } from "@/lib/ui";
 import { smsCount, smsLink } from "@/shared/sms";
 import { Badge, Empty, Notice, Section, Paged } from "@/components/kit";
 import { When } from "@/components/When";
+import { RowMenu } from "@/components/RowMenu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { RemindersButton } from "@/components/RemindersButton";
 
@@ -19,6 +21,9 @@ export type Message = { id: number; phone: string; body: string; sms: string; te
 type By = "whatsapp" | "sms";
 export type Tab = "queued" | "sent" | "failed";
 export const TABS: Tab[] = ["queued", "sent", "failed"];
+
+/** The first line without "Namaste, name ji", which every message has. */
+const gist = (body: string) => body.split("\n")[0]!.replace(/^.{0,80}? जी, /, "");
 
 /** The cards above choose the list. Each list starts fresh. */
 export function MessageList() {
@@ -31,6 +36,8 @@ function OneList({ tab }: { tab: Tab }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [kind, setKind] = useState("");
   const messages = useQuery({
     queryKey: ["messages", tab],
     queryFn: () => call<Message[]>(`/api/messages${tab === "queued" ? "" : `?status=${tab}`}`),
@@ -39,7 +46,12 @@ function OneList({ tab }: { tab: Tab }) {
   // A link can show one farmer's messages: ?find=<mobile number>.
   const find = useSearchParams().get("find") ?? "";
   const words = find.trim().toLowerCase();
-  const shown = words ? messages.data?.filter((message) => message.phone.includes(words) || message.recipientName?.toLowerCase().includes(words)) : messages.data;
+  const found = words ? messages.data?.filter((message) => message.phone.includes(words) || message.recipientName?.toLowerCase().includes(words)) : messages.data;
+  const kindText = (template: string) => t(`messages.kind.${template}`, { defaultValue: t("messages.kind.other") });
+  // Kinds with the same name are one choice, and a kind that has run out no longer filters.
+  const kinds = [...new Set((found ?? []).map((message) => kindText(message.template)))];
+  const only = kinds.includes(kind) ? kind : "";
+  const shown = only ? found?.filter((message) => kindText(message.template) === only) : found;
   function search(text: string) {
     setConfirmId(null);
     open.reset();
@@ -103,11 +115,19 @@ function OneList({ tab }: { tab: Tab }) {
   const emptyText = t(tab === "queued" ? "messages.empty" : tab === "sent" ? "messages.emptySent" : "messages.emptyFailed");
   return (
     <>
-      <Section title={t(`design.${tab}`)} note={tab === "queued" ? t("messages.smsHelp") : undefined}>
+      <Section title={t(`design.${tab}`)}>
         <div className="grid gap-3">
+          <div className="flex flex-wrap gap-2">
           <div className="relative w-full sm:w-72">
             <Search aria-hidden size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
             <Input type="search" name="find" autoComplete="off" aria-label={t("messages.find")} placeholder={t("messages.find")} value={find} onChange={(event) => search(event.target.value)} className="h-10 bg-surface pl-9 pointer-coarse:h-11" />
+          </div>
+          {kinds.length > 1 && (
+            <select name="kind" aria-label={t("messages.kindLabel")} className={`${ui.input} w-full! text-sm sm:w-60!`} value={only} onChange={(event) => { setKind(event.target.value); setConfirmId(null); }}>
+              <option value="">{t("messages.allKinds")} ({found!.length})</option>
+              {kinds.map((each) => <option key={each} value={each}>{each} ({found!.filter((message) => kindText(message.template) === each).length})</option>)}
+            </select>
+          )}
           </div>
           {messages.isPending && <p role="status" className="text-muted">{t("auth.wait")}</p>}
           {messages.isError && (
@@ -122,42 +142,51 @@ function OneList({ tab }: { tab: Tab }) {
           {open.isSuccess && !open.data && <Notice role="status">{t("messages.noLongerPending")}</Notice>}
           {shown?.length === 0 && <Empty>{words ? t("messages.noMatch") : emptyText}</Empty>}
           {shown && shown.length > 0 && (
-            <Paged key={words} rows={shown} size={6}>{(page) => (
+            <Paged key={`${words}:${only}`} rows={shown}>{(page) => (
               <ul className="divide-y divide-line border-y border-line">
-                {page.map((message) => (
-                  <li key={message.id} className="grid gap-x-8 gap-y-2 py-4 lg:grid-cols-[minmax(0,1fr)_auto]">
-                    <div className="max-w-2xl">
-                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-                        {message.recipientName && (message.farmerId
-                          ? <Link href={`/office/farmers/${message.farmerId}`} className="font-medium text-ink hover:underline">{message.recipientName}</Link>
-                          : <span className="font-medium text-ink">{message.recipientName}</span>)}
-                        <a href={`tel:+91${message.phone}`} className="hover:underline">{message.phone}</a>
-                        {message.at && <span>· <When at={message.at} /></span>}
-                        {message.urgent && tab === "queued" && <Badge tone="bad">{t("messages.urgent")}</Badge>}
-                      </p>
-                      <p className="mt-0.5 whitespace-pre-wrap break-words">{message.body}</p>
-                      {tab === "queued" && <details className="mt-1 text-sm text-muted">
-                        <summary className="w-fit cursor-pointer py-1.5 pointer-coarse:py-3 font-medium">{t("messages.smsText", { count: smsCount(message.sms) })}</summary>
-                        <p className="whitespace-pre-wrap break-words pb-1">{message.sms}</p>
-                      </details>}
+                {page.map((message) => {
+                  const isOpen = openId === message.id;
+                  return (
+                  <li key={message.id} className="grid gap-y-2 py-3">
+                    <div className="grid items-center gap-x-6 gap-y-2 lg:grid-cols-[minmax(0,1fr)_auto]">
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                          {message.recipientName && (message.farmerId
+                            ? <Link href={`/office/farmers/${message.farmerId}`} className="font-semibold text-ink hover:underline">{message.recipientName}</Link>
+                            : <span className="font-semibold text-ink">{message.recipientName}</span>)}
+                          <a href={`tel:+91${message.phone}`} className="hover:underline">{message.phone}</a>
+                          <Badge>{kindText(message.template)}</Badge>
+                          {message.urgent && tab === "queued" && <Badge tone="bad">{t("messages.urgent")}</Badge>}
+                          {message.at && <When at={message.at} />}
+                        </p>
+                        <button type="button" aria-expanded={isOpen} aria-label={t("messages.read", { name: message.recipientName ?? message.phone })} className="mt-0.5 flex w-full items-center gap-2 text-left text-sm hover:text-brand-700 pointer-coarse:min-h-11" onClick={() => setOpenId(isOpen ? null : message.id)}>
+                          <span className="truncate">{gist(message.body)}</span>
+                          <ChevronDown aria-hidden size={16} className={`shrink-0 text-muted ${isOpen ? "rotate-180" : ""}`} />
+                        </button>
+                      </div>
+                      {tab === "failed" && (
+                        <button type="button" className={`${ui.ghost} justify-self-start`} disabled={retry.isPending} onClick={() => retry.mutate(message.id)}><RotateCw aria-hidden size={16} /> {t("messages.retry")}</button>
+                      )}
+                      {tab === "queued" && <div className="flex items-center gap-1.5">
+                        <button type="button" className={ui.ghost} disabled={open.isPending || sent.isPending}
+                          onClick={() => openMessage(message.id, "whatsapp")}><MessageCircle aria-hidden size={16} /> {t("messages.open")}</button>
+                        <RowMenu label={t("requests.more", { name: message.recipientName ?? message.phone })} disabled={open.isPending || sent.isPending}>
+                          <DropdownMenuItem className="pointer-coarse:min-h-11" onSelect={() => openMessage(message.id, "sms")}><Smartphone aria-hidden /> {t("messages.openSms")}</DropdownMenuItem>
+                          <DropdownMenuItem className="pointer-coarse:min-h-11" onSelect={() => { sent.reset(); setConfirmId(message.id); }}><Check aria-hidden /> {t("messages.mark")}</DropdownMenuItem>
+                        </RowMenu>
+                      </div>}
                     </div>
-                    {tab === "failed" && (
-                      <button type="button" className={`${ui.secondary} self-start`} disabled={retry.isPending} onClick={() => retry.mutate(message.id)}>{t("messages.retry")}</button>
+                    {isOpen && (
+                      <div className="max-w-2xl rounded-lg bg-canvas px-4 py-3">
+                        <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                        {tab === "queued" && <details className="mt-2 border-t border-line pt-1 text-sm text-muted">
+                          <summary className="w-fit cursor-pointer py-1.5 pointer-coarse:py-3 font-medium">{t("messages.smsText", { count: smsCount(message.sms) })}</summary>
+                          <p className="whitespace-pre-wrap break-words pb-1">{message.sms}</p>
+                        </details>}
+                      </div>
                     )}
-                    {tab === "queued" && <div className="flex flex-wrap items-center gap-1 self-start">
-                      <button type="button" className={ui.secondary} disabled={open.isPending || sent.isPending}
-                        onClick={() => openMessage(message.id, "whatsapp")}>
-                        {t("messages.open")}
-                      </button>
-                      <button type="button" className={ui.secondary} disabled={open.isPending || sent.isPending}
-                        onClick={() => openMessage(message.id, "sms")}>
-                        {t("messages.openSms")}
-                      </button>
-                      <button type="button" className={ui.ghost} disabled={sent.isPending}
-                        onClick={() => { sent.reset(); setConfirmId(message.id); }}>{t("messages.mark")}</button>
-                    </div>}
                     {confirmId === message.id && (
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:col-span-2 lg:justify-end">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:justify-end">
                         <p className="font-medium">{t("messages.confirm")}</p>
                         <div className="flex flex-wrap gap-2">
                           {(["whatsapp", "sms"] as const).map((by) => (
@@ -165,14 +194,15 @@ function OneList({ tab }: { tab: Tab }) {
                               {t(`messages.sentBy.${by}`)}
                             </button>
                           ))}
-                          <button type="button" className={ui.secondary} disabled={sent.isPending} onClick={() => setConfirmId(null)}>
+                          <button type="button" className={ui.plain} disabled={sent.isPending} onClick={() => setConfirmId(null)}>
                             {t("messages.cancel")}
                           </button>
                         </div>
                       </div>
                     )}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}</Paged>
           )}
