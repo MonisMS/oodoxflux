@@ -1,6 +1,7 @@
 import "server-only";
 import { rows, sql, type Db } from "../db";
 import { AppError } from "../errors";
+import { BOOKING_NOTE } from "../scheduling/note";
 import type { BoardBooking } from "@/shared/schemas/board";
 
 /** One booking for the board: who, where, when, and the machines and operator it has now. */
@@ -9,7 +10,7 @@ export async function boardBooking(db: Db, id: number): Promise<BoardBooking> {
     db,
     sql`SELECT b.id, b.status, rs.id AS "serviceId", rs.name AS "serviceName", rs.name_hi AS "serviceNameHi",
                v.id AS "villageId", v.name AS "villageName", v.name_hi AS "villageNameHi", fa.full_name AS "farmerName", fa.phone AS "farmerPhone",
-               fi.label AS "fieldLabel", trim_scale(fi.area_acres)::text AS acres, b.crop,
+               fi.label AS "fieldLabel", trim_scale(fi.area_acres)::text AS acres, b.crop, ${BOOKING_NOTE} AS note,
                to_json(slot.starts_at) #>> '{}' AS "startsAt", to_json(slot.ends_at) #>> '{}' AS "endsAt", slot.machines,
                (SELECT json_build_object('id', u.id, 'name', u.full_name, 'phone', u.phone) FROM operator_schedule os JOIN app_user u ON u.id = os.operator_id
                 WHERE os.booking_id = b.id AND NOT os.is_cancelled LIMIT 1) AS operator,

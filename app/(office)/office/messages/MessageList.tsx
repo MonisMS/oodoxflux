@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useUrlTab } from "@/lib/useUrlTab";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,6 +26,14 @@ export function MessageList() {
     queryFn: () => call<Message[]>(`/api/messages${tab === "queued" ? "" : `?status=${tab}`}`),
     refetchInterval: 30_000,
   });
+  // A link can show one farmer's messages: ?find=<mobile number>.
+  const find = useSearchParams().get("find");
+  const shown = find ? messages.data?.filter((message) => message.phone === find) : messages.data;
+  function showAll() {
+    const query = new URLSearchParams(window.location.search);
+    query.delete("find");
+    window.history.replaceState(null, "", query.size ? `?${query}` : window.location.pathname);
+  }
   const open = useMutation({
     mutationFn: async ({ id }: { id: number; by: By; isIOS: boolean; opensTab: boolean; popup: Window | null }) => {
       // Recheck the balance or return before handing a message to WhatsApp.
@@ -94,9 +102,10 @@ export function MessageList() {
           {sent.isError && <Notice tone="bad" role="alert">{t("messages.saveError")}</Notice>}
           {retry.isError && <Notice tone="bad" role="alert">{t("messages.retryError")}</Notice>}
           {open.isSuccess && !open.data && <Notice role="status">{t("messages.noLongerPending")}</Notice>}
-          {messages.data?.length === 0 && <Empty>{emptyText}</Empty>}
-          {messages.data && messages.data.length > 0 && (
-            <Paged key={tab} rows={messages.data} size={6}>{(page) => (
+          {find && <Notice tone="info" role="status">{t("board.queue.onlyOne", { name: shown?.[0]?.recipientName ?? find })} <button type="button" className="min-h-8 font-semibold underline underline-offset-2 pointer-coarse:min-h-11" onClick={showAll}>{t("board.queue.showAll")}</button></Notice>}
+          {shown?.length === 0 && <Empty>{emptyText}</Empty>}
+          {shown && shown.length > 0 && (
+            <Paged key={`${tab}:${find ?? ""}`} rows={shown} size={6}>{(page) => (
               <ul className="divide-y divide-line border-y border-line">
                 {page.map((message) => (
                   <li key={message.id} className="grid gap-x-8 gap-y-2 py-4 lg:grid-cols-[minmax(0,1fr)_auto]">

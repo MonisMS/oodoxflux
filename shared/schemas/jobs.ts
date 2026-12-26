@@ -85,6 +85,8 @@ export type JobSummary = {
   machineMeter: string;
 };
 export type Job = JobSummary & {
+  /** What the office wrote for the operator. Missing on a job this phone saved before notes were sent. */
+  note?: string | null;
   /** The job card, made at the start. The breakdown form uses it. */
   cardId: number | null;
   hourMeterStart: string | null;

@@ -27,7 +27,11 @@ const MAX_BACKDATE_MS = 7 * 24 * 3_600_000;
 export async function listServiceOptions(db: Db): Promise<ServiceOption[]> {
   return typedRows<ServiceOption>(
     db,
-    sql`SELECT id, code, name, name_hi AS "nameHi", billing_unit AS "billingUnit", is_take_home AS "isTakeHome"
+    sql`SELECT id, code, name, name_hi AS "nameHi", billing_unit AS "billingUnit", is_take_home AS "isTakeHome",
+               CASE WHEN billing_unit = 'hour' THEN (
+                 SELECT CASE WHEN count(*) >= 10 THEN sum(jc.hour_meter_end - jc.hour_meter_start) / sum(jc.area_covered_acres) END
+                 FROM job_card jc JOIN booking b ON b.id = jc.booking_id
+                 WHERE b.rental_service_id = rental_service.id AND jc.area_covered_acres > 0 AND jc.hour_meter_end > jc.hour_meter_start) END::float8 AS "hoursPerAcre"
         FROM rental_service
         ORDER BY is_take_home ASC, id ASC`,
   );

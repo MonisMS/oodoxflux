@@ -191,5 +191,17 @@ export interface FarmerLookupResult {
     groupName: string | null;
     preferredLanguage: LanguageCode;
     fields: FieldItem[];
+    about: FarmerAbout;
   } | null;
+}
+
+/** What staff should know before they book for this farmer. */
+export interface FarmerAbout {
+  due: string;
+  /** The day the oldest unpaid bill was due, once it has passed. */
+  overdueSince: string | null;
+  /** Bookings still to be done, soonest first. No start means it waits in the list. */
+  bookings: { id: number; serviceName: string; serviceNameHi: string | null; startsAt: string | null }[];
+  /** What they asked for and nobody has booked yet, oldest first. */
+  requests: { id: number; serviceName: string | null; serviceNameHi: string | null; note: string | null; receivedAt: string }[];
 }

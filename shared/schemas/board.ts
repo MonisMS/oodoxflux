@@ -47,6 +47,8 @@ export type BoardBooking = {
   id: number; status: "queued" | "scheduled" | "in_progress" | "completed" | "cancelled";
   serviceId: number; serviceName: string; serviceNameHi: string | null; villageId: number; villageName: string; villageNameHi: string | null;
   farmerName: string; farmerPhone: string; fieldLabel: string | null; acres: string | null; crop: QueueRow["crop"];
+  /** What staff wrote for the operator. */
+  note: string | null;
   /** When work starts in the field, after the drive. */
   startsAt: string | null;
   endsAt: string | null;

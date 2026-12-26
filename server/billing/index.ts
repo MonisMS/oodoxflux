@@ -216,6 +216,12 @@ const farmerRow = sql`SELECT f.id, f.full_name AS name, f.phone, v.name AS "vill
     ) bill WHERE so_far > fb.total_paid AND due_on < (now() AT TIME ZONE 'Asia/Kolkata')::date
   ) late ON true`;
 
+/** What one farmer owes now, and since when a bill is late. */
+export async function moneyOf(db: Db, farmerId: number): Promise<Pick<KhataFarmer, "due" | "overdueSince">> {
+  const [farmer] = await rows<KhataFarmer>(db, sql`${farmerRow} WHERE f.id = ${farmerId}`);
+  return { due: farmer?.due ?? "0", overdueSince: farmer?.overdueSince ?? null };
+}
+
 /** Everyone who owes money, for the Excel file. */
 export const farmersWhoOwe = (db: Db) => rows<KhataFarmer>(db, sql`${farmerRow} WHERE fb.balance_due > 0 ORDER BY fb.balance_due DESC, f.full_name`);
 

@@ -10,7 +10,7 @@ import { NewBooking } from "./NewBooking";
 
 /** One form for every booking: empty for a call, filled in for a request (?request=12) a known farmer (?phone=) or a kind of work (?work=seed_drill). */
 export default async function NewBookingPage({ searchParams }: PageProps<"/office/new-booking">) {
-  await requirePage(OFFICE);
+  const user = await requirePage(OFFICE);
   const query = await searchParams;
   const id = Number(query.request);
   const db = getDb();
@@ -22,5 +22,7 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/offic
   const phone = request?.callerPhone ?? phoneSchema.safeParse(query.phone).data ?? "";
   const { farmer } = phone ? await lookupFarmerByPhone(db, phone) : { farmer: null };
   const work = typeof query.work === "string" ? query.work : "";
-  return <NewBooking key={`${id}:${phone}:${work}`} work={work} request={request} phone={phone} farmer={farmer} services={services} villages={villages} today={indiaDay(new Date())} listens={canListen()} />;
+  // Each way in keeps its own half-filled form.
+  const draft = `booking:${user.id}:${request?.id ?? ""}:${phone}:${work}`;
+  return <NewBooking key={draft} draft={draft} work={work} request={request} phone={phone} farmer={farmer} services={services} villages={villages} today={indiaDay(new Date())} listens={canListen()} />;
 }

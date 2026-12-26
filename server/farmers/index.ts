@@ -4,6 +4,7 @@ import { rows, sql, type Db, type Tx } from "../db";
 type RowOf<T> = T & Record<string, unknown>;
 const typedRows = <T>(db: Db, query: ReturnType<typeof sql>) => rows<RowOf<T>>(db, query);
 import { AppError } from "../errors";
+import { moneyOf } from "../billing";
 import { farmerLink } from "./link";
 import { isUniqueViolation } from "./pg-errors";
 import { audit, type Actor } from "../scheduling/bookings";
@@ -11,6 +12,7 @@ import { toAcres } from "@/shared/format";
 import {
   MAX_FIELD_ACRES,
   type DistrictItem,
+  type FarmerAbout,
   type FarmerBookingItem,
   type FarmerCreateInput,
   type FarmerListItem,
@@ -237,8 +239,27 @@ export async function lookupFarmerByPhone(db: Db, phone: string): Promise<Farmer
         WHERE f.phone = ${phone}`,
   );
   if (!farmer) return { farmer: null };
-  const fields = await listFields(db, farmer.id);
-  return { farmer: { ...farmer, fields } };
+  return { farmer: { ...farmer, fields: await listFields(db, farmer.id), about: await aboutFarmer(db, farmer.id, phone) } };
+}
+
+async function aboutFarmer(db: Db, id: number, phone: string): Promise<FarmerAbout> {
+  const { due, overdueSince } = await moneyOf(db, id);
+  const bookings = await rows<FarmerAbout["bookings"][number]>(
+    db,
+    sql`SELECT b.id, rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", to_json(slot.starts_at) #>> '{}' AS "startsAt"
+        FROM booking b JOIN rental_service rs ON rs.id = b.rental_service_id
+        CROSS JOIN LATERAL (SELECT min(ms.starts_at + make_interval(mins => ms.travel_minutes::int)) AS starts_at
+                            FROM machine_schedule ms WHERE ms.booking_id = b.id AND NOT ms.is_cancelled) slot
+        WHERE b.farmer_id = ${id} AND b.status IN ('queued', 'scheduled') ORDER BY slot.starts_at NULLS LAST, b.queued_at, b.id LIMIT 3`,
+  );
+  // A sarpanch's request is for the whole group, and is answered on the Groups screen.
+  const requests = await rows<FarmerAbout["requests"][number]>(
+    db,
+    sql`SELECT br.id, rs.name AS "serviceName", rs.name_hi AS "serviceNameHi", br.note, to_json(br.received_at) #>> '{}' AS "receivedAt"
+        FROM booking_request br LEFT JOIN rental_service rs ON rs.id = br.rental_service_id
+        WHERE br.caller_phone = ${phone} AND br.status IN ('new', 'called_back') AND br.channel <> 'group' ORDER BY br.received_at, br.id LIMIT 3`,
+  );
+  return { due, overdueSince, bookings, requests };
 }
 
 export async function createFarmer(tx: Tx, input: FarmerCreateInput, actor: Actor): Promise<{ id: number }> {

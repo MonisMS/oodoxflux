@@ -155,11 +155,23 @@ check("office home shows how long it took", /speed/.test(await (await fetch(`${b
   const first = await send("POST", "/api/requests", { channel: "missed_call", callerPhone: phone, calledAt: new Date(Date.now() - 30 * 60_000).toISOString() });
   const on = nextDay();
   const { data: free } = await suggest({ preferredDate: on });
-  const body = { ...work, newFarmer: { fullName: "Desk Farmer", phone, villageId: rau }, newField, preferredDate: on, channel: "call", startedAgo: 60, slot: slotOf(free) };
+  const body = { ...work, newFarmer: { fullName: "Desk Farmer", phone, villageId: rau }, newField, preferredDate: on, channel: "call", startedAgo: 60, slot: slotOf(free), note: "Gate locked, call first", said: "Two hours of tilling" };
   const saved = await send("POST", "/api/bookings/desk", body);
   const row = await one("SELECT b.booking_request_id::int AS request, f.full_name AS name, fi.area_acres::float8 AS acres FROM booking b JOIN farmer f ON f.id = b.farmer_id JOIN field fi ON fi.id = b.field_id WHERE b.id = $1", [saved.data.id]);
   check("a new farmer and field are saved with the booking", saved.status === 200 && row.name === "Desk Farmer" && row.acres === 4, [saved.data, row]);
   check("their earlier missed call is the one answered", row.request === first.data.request.id && saved.data.waitedSeconds >= 1_790, [row, saved.data]);
+  const kept = await one("SELECT note FROM booking_request WHERE id = $1", [row.request]);
+  check("what staff heard and wrote stays with the earlier request", kept.note === "Two hours of tilling\nGate locked, call first", kept);
+  const operator = await one("SELECT u.phone FROM operator_schedule os JOIN app_user u ON u.id = os.operator_id WHERE os.booking_id = $1 AND NOT os.is_cancelled", [saved.data.id]);
+  const login = await send("POST", "/api/auth/login", { phone: operator.phone, pin: process.env.DEMO_PIN || "1234" }, "");
+  const job = await send("GET", `/api/jobs/${saved.data.id}`, undefined, login.headers.getSetCookie()[0].split(";")[0]);
+  check("the operator sees the note", job.data.note === "Gate locked, call first", job.data);
+  check("staff see it on the board", (await send("GET", `/api/board/bookings/${saved.data.id}`)).data.note === "Gate locked, call first");
+  check("the farmer's page does not show it", !(await (await fetch(base + saved.data.farmerPage)).text()).includes("Gate locked"));
+  const about = (await send("GET", `/api/farmers/lookup?phone=${phone}`)).data.farmer.about;
+  check("the form tells what a farmer already has", about.bookings.length === 1 && about.bookings[0].id === saved.data.id && about.bookings[0].startsAt !== null && about.requests.length === 0 && Number(about.due) === 0 && about.overdueSince === null, about);
+  await send("POST", "/api/requests", { channel: "missed_call", callerPhone: phone });
+  check("and what they ask for next", (await send("GET", `/api/farmers/lookup?phone=${phone}`)).data.farmer.about.requests.length === 1);
   check("the same new farmer twice is refused", is(await send("POST", "/api/bookings/desk", body), 409, "PHONE_EXISTS"));
 
   const other = newPhone();

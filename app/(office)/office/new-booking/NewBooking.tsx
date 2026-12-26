@@ -1,9 +1,9 @@
 "use client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { CalendarCheck, FileAudio, MessageSquare, Smartphone } from "lucide-react";
+import { CalendarCheck, FileAudio, MessageSquare, Phone, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Notice, PageHeader } from "@/components/kit";
@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
+import { keepDraft, readDraft } from "@/lib/draft";
 import { ui } from "@/lib/ui";
 import { dateText, indiaDay, timeText } from "@/shared/dates";
 import { formatAcres, formatMoney, previewAcres, type AreaUnit } from "@/shared/format";
@@ -26,10 +27,13 @@ import { mobileDigits, PHONE_PATTERN, type FarmerLookupResult, type VillageItem 
 import type { RequestItem, ServiceOption } from "@/shared/schemas/requests";
 import { amountIn, understand } from "@/shared/spoken";
 import { villageLabel } from "../farmers/VillagePicker";
+import { boardLink, FarmerBox, FarmerNews } from "./FarmerBox";
 import { dayOf, TimePicker, useClock } from "./TimePicker";
 
 type Farmer = NonNullable<FarmerLookupResult["farmer"]>;
 type Props = {
+  /** Where this form is kept while it is half filled. */
+  draft: string;
   /** The code of the work to start with. */
   work?: string;
   request: RequestItem | null; phone: string; farmer: Farmer | null; services: ServiceOption[]; villages: VillageItem[]; today: string; listens: boolean;
@@ -40,10 +44,15 @@ type Values = {
   phone: string; fullName: string; villageId: string; serviceId: string; toolKind: string; fieldId: string;
   label: string; enteredArea: string; crop: string; estimatedQuantity: string; note: string;
 };
+/** A half-filled form. */
+type Booked = DeskResult & { slot: Suggestion["job"]; name: string; phone: string; /** Null when no price is set. */ price: string | null; /** The work and the field, in words. */ about: string };
+type Draft = { values: Values; farmer: Farmer | null; channel: (typeof DESK_CHANNELS)[number]; unit: AreaUnit; wanted: string; picked: string; part: boolean; heard: string; openedAt: number };
 const NEW = "new";
 /** Someone else may book while this form is open, so the times are read again this often. */
 const FRESH = 10_000;
 
+/** False on the server and for the first paint in the browser, where the kept form cannot be read yet. */
+const useInBrowser = () => useSyncExternalStore(() => () => {}, () => true, () => false);
 const secondsSince = (time: number) => Math.round((Date.now() - time) / 1000);
 
 export function NewBooking(props: Props) {
@@ -52,7 +61,9 @@ export function NewBooking(props: Props) {
   const [round, setRound] = useState(0);
   const [used, setUsed] = useState(false);
   const handled = props.request && (props.request.status === "booked" || props.request.status === "declined");
+  const inBrowser = useInBrowser();
   const again = () => { setUsed(true); setRound(round + 1); };
+  const clear = () => { keepDraft(props.draft, null); setRound(round + 1); };
   if (handled && !used)
     return (
       <div className="grid gap-6">
@@ -60,12 +71,13 @@ export function NewBooking(props: Props) {
         <Notice tone="info">{t("api.REQUEST_HANDLED")} <button type="button" className={ui.ghost} onClick={again}>{t("desk.another")}</button></Notice>
       </div>
     );
-  return <Form key={round} {...props} {...(used ? { request: null, phone: "", farmer: null } : {})} onAgain={again} />;
+  return <Form key={`${round}:${inBrowser}`} {...props} {...(used ? { request: null, phone: "", farmer: null } : {})} ready={inBrowser} kept={inBrowser ? readDraft<Draft>(props.draft) : null} onAgain={again} onClear={clear} />;
 }
 
-function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer, services, villages, today, listens, onAgain }: Props & { onAgain: () => void }) {
+function Form({ draft, ready: inBrowser, kept: keptNow, request, work: startWork, phone: startPhone, farmer: startFarmer, services, villages, today, listens, onAgain, onClear }: Props & { ready: boolean; kept: Draft | null; onAgain: () => void; onClear: () => void }) {
   const { t, i18n } = useTranslation();
   const asked = request?.asked ?? null;
+  const [kept] = useState(keptNow);
   // What the farmer said is in the note, so nobody asks twice.
   const [said] = useState(() => {
     const found = request?.note ? understand(request.note, villages) : {};
@@ -76,12 +88,14 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
   const bighaOf = (villageId: number | undefined) => villages.find((village) => village.id === villageId)?.acresPerBigha;
 
   const router = useRouter();
-  const [openedAt] = useState(() => Date.now());
-  const [channel, setChannel] = useState<(typeof DESK_CHANNELS)[number]>("call");
-  const [farmer, setFarmer] = useState(startFarmer);
-  const [unit, setUnit] = useState<AreaUnit>(said.quantity?.unit === "acre" ? "acre" : "bigha");
+  const [openedAt] = useState(() => kept?.openedAt ?? Date.now());
+  const [channel, setChannel] = useState<(typeof DESK_CHANNELS)[number]>(kept?.channel ?? "call");
+  const [farmer, setFarmer] = useState(kept ? kept.farmer : startFarmer);
+  // Letters typed in the number box look for a name.
+  const [finding, setFinding] = useState("");
+  const [unit, setUnit] = useState<AreaUnit>(kept ? kept.unit : said.quantity?.unit === "acre" ? "acre" : "bigha");
   const form = useForm<Values>({
-    defaultValues: (() => {
+    defaultValues: kept ? kept.values : (() => {
       const field = asked ? asked.fieldId : startFarmer?.fields[0]?.id;
       const work = services.find((each) => each.id === request?.rentalServiceId) ?? serviceOf(said.serviceCode) ?? serviceOf(startWork);
       const size = said.quantity?.unit === "bigha" || said.quantity?.unit === "acre" ? String(said.quantity.amount) : "";
@@ -99,18 +113,26 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
   const { setValue } = form;
 
   // The day the farmer asked for. Empty until someone says or taps one: then the first free day is offered.
-  const [wanted, setWanted] = useState(asked && asked.preferredDate >= today ? asked.preferredDate : said.day);
+  const [wanted, setWanted] = useState(kept ? (kept.wanted >= today ? kept.wanted : "") : asked && asked.preferredDate >= today ? asked.preferredDate : said.day);
   // A later day that is only looked at, because the day they asked for is full.
   const [looking, setLooking] = useState("");
   const [month, setMonth] = useState("");
-  const [picked, setPicked] = useState("");
-  const [part, setPart] = useState(asked?.estimatedQuantity !== undefined);
+  const [picked, setPicked] = useState(kept && kept.picked > new Date().toISOString() ? kept.picked : "");
+  const [part, setPart] = useState(kept ? kept.part : asked?.estimatedQuantity !== undefined);
   const clock = useClock();
-  const [heard, setHeard] = useState("");
+  const [heard, setHeard] = useState(kept?.heard ?? "");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const [done, setDone] = useState<(DeskResult & { slot: Suggestion["job"]; name: string }) | null>(null);
+  const [done, setDone] = useState<Booked | null>(null);
   const audio = useRef<HTMLInputElement>(null);
+  const when = useRef<HTMLElement>(null);
+
+  const now = JSON.stringify({ values, farmer, channel, unit, wanted, picked, part, heard, openedAt } satisfies Draft);
+  const [untouched] = useState(now);
+  // Leaving the page, or a refresh, keeps what was filled in. An empty form is not worth keeping.
+  useEffect(() => {
+    if (inBrowser) keepDraft(draft, done || (!kept && now === untouched) ? null : now);
+  }, [inBrowser, draft, done, kept, now, untouched]);
 
   const known = PHONE_PATTERN.test(values.phone);
   const service = services.find((each) => String(each.id) === values.serviceId);
@@ -121,7 +143,9 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
   const acres = savedField?.areaAcres ?? previewAcres(values.enteredArea, unit, bighaOf(villageId));
   // A new field is booked whole, so nobody types its size twice. Staff can still ask for a part of it.
   const wholeField = !isTool && !savedField && service?.billingUnit === "acre" && !part;
-  const amount = Number((!wholeField && values.estimatedQuantity.trim()) || (service?.billingUnit === "acre" ? acres : "") || 0);
+  // Nobody on the phone knows the hours, but finished jobs do. Half hours, rounded up unless it is only a minute or two over.
+  const usualHours = service?.hoursPerAcre && Number(acres) > 0 ? Math.max(0.5, Math.ceil(Number(acres) * service.hoursPerAcre * 2 - 0.1) / 2) : null;
+  const amount = Number((!wholeField && values.estimatedQuantity.trim()) || (service?.billingUnit === "acre" ? acres : usualHours) || 0);
   const goodAmount = amount > 0 && amount <= 500;
 
   // Free times show from the start, like any booking page. Each detail that is filled in makes them exact.
@@ -150,7 +174,8 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
     enabled: Boolean(service) && !done, placeholderData: keepPreviousData,
   });
   const rate = service && !price.isPlaceholderData ? price.data?.rate : null;
-  const chosen = best.isError ? null : picked ? picks : times?.rough ? null : (times?.slots.find((slot) => slot.job)?.job ?? null);
+  // Staff always choose the time themselves. The earliest one is only marked.
+  const chosen = best.isError ? null : picks;
 
   function goTo(next: string, how: "asked" | "looking") {
     if (how === "asked") {
@@ -174,6 +199,19 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
       setValue("villageId", found ? String(found.villageId) : "");
       form.clearErrors();
     }
+  }
+  function typePhone(value: string) {
+    form.clearErrors("phone");
+    const isName = /[^\d\s+()-]/.test(value);
+    setFinding(isName ? value : "");
+    if (!isName) return void changePhone(value);
+    if (form.getValues("phone")) void changePhone("");
+  }
+  function pickFarmer(phone: string) {
+    setFinding("");
+    setValue("fullName", "");
+    form.clearErrors();
+    void changePhone(phone);
   }
   function chooseService(next: string) {
     if (services.find((each) => String(each.id) === next)?.billingUnit !== service?.billingUnit) setValue("estimatedQuantity", "");
@@ -199,7 +237,6 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
       setUnit(found.quantity.unit);
     }
     setHeard(found.heard);
-    if (!request) setValue("note", found.heard);
     form.clearErrors();
   }
   const problemText = (problem: ApiError) => (problem.status === 0 ? t("errors.noConnection") : t(`api.${problem.code}`, problem.message));
@@ -229,7 +266,8 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
       values.estimatedQuantity.trim() && service && `${values.estimatedQuantity.trim()} ${t(`khata.unit.${service.billingUnit}`)}`].filter(Boolean).join(", ");
     setBusy("later");
     try {
-      await call("/api/requests", { body: { channel, callerPhone: values.phone, ...(service && { rentalServiceId: service.id }), ...((values.note.trim() || facts) && { note: [values.note.trim(), facts].filter(Boolean).join("\n").slice(0, 500) }) } });
+      await call("/api/requests", { body: { channel, callerPhone: values.phone, ...(service && { rentalServiceId: service.id }), ...((heard || values.note.trim() || facts) && { note: [heard, values.note.trim(), facts].filter(Boolean).join("\n").slice(0, 500) }) } });
+      keepDraft(draft, null);
       router.push(`/office/requests?find=${values.phone}`);
     } catch (problem) {
       setBusy("");
@@ -248,11 +286,15 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
       !service && "serviceId",
       isTool && !values.toolKind && "toolKind",
       ...(isTool ? [] : [!values.crop && "crop", !savedField && !values.label.trim() && "label", !savedField && !(Number(values.enteredArea) > 0) && "enteredArea"]),
-      service && !goodAmount && (wholeField ? amount > 500 && "enteredArea" : !(service.billingUnit === "acre" && !values.estimatedQuantity.trim()) && "estimatedQuantity"),
+      service && !goodAmount && (wholeField ? amount > 500 && "enteredArea" : !((service.billingUnit === "acre" || service.hoursPerAcre) && !values.estimatedQuantity.trim()) && "estimatedQuantity"),
     ].filter((each): each is keyof Values => Boolean(each));
     for (const each of missing) form.setError(each, { message: t(`desk.need.${each}`) });
     if (missing.length > 0) return setError(t("desk.needAll"));
-    if (how === "approve" && (!chosen || times?.rough)) return setError(t(lost ? "desk.lost" : "desk.pickTime"));
+    if (how === "approve" && (!chosen || times?.rough)) {
+      // On a phone the times are above, out of sight.
+      when.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      return setError(t(lost ? "desk.lost" : "desk.pickTime"));
+    }
     const slot = how === "approve" ? chosen : null;
     setBusy(how);
     try {
@@ -261,11 +303,11 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
           ...(farmer ? { farmerId: farmer.id } : { newFarmer: { fullName: values.fullName, phone: values.phone, villageId } }),
           ...(isTool ? { toolKind: values.toolKind } : { crop: values.crop, ...(savedField ? { fieldId: savedField.id } : { newField: { villageId, label: values.label, enteredArea: values.enteredArea, enteredUnit: unit } }) }),
           serviceId: service!.id, preferredDate: wanted || (slot ? dayOf(slot.startsAt) : day), estimatedQuantity: amount,
-          ...(request ? { requestId: request.id } : { channel, startedAgo: secondsSince(openedAt), note: values.note.trim() || undefined }),
+          ...(request ? { requestId: request.id } : { channel, startedAgo: secondsSince(openedAt) }), note: values.note.trim() || undefined, said: heard || undefined,
           ...(slot ? { slot: { startsAt: slot.startsAt, hours: times!.hours, machineIds: slot.machineIds, ...(slot.operatorId === null ? {} : { operatorId: slot.operatorId }) } } : {}),
         },
       });
-      setDone({ ...saved, slot, name: farmer?.fullName ?? values.fullName });
+      setDone({ ...saved, slot, name: farmer?.fullName ?? values.fullName, phone: values.phone, price: total, about: summary.slice(1, 3).map(([, value, detail]) => [value, detail].filter(Boolean).join(", ")).join(" · ") });
     } catch (problem) {
       if (!(problem instanceof ApiError)) throw problem;
       setError(problemText(problem));
@@ -315,8 +357,9 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
     ), more);
 
   const acreWork = service?.billingUnit === "acre";
-  const amountBox = service && !wholeField && input("estimatedQuantity", t(`desk.amount.${service.billingUnit}`), { inputMode: "decimal", placeholder: acreWork && acres ? formatAcres(acres) : "" },
-    acreWork && acres ? { help: t("desk.wholeField", { acres: formatAcres(acres) }) } : {});
+  const amountBox = service && !wholeField && input("estimatedQuantity", t(`desk.amount.${service.billingUnit}`), { inputMode: "decimal", placeholder: acreWork && acres ? formatAcres(acres) : usualHours ? String(usualHours) : "" },
+    acreWork && acres ? { help: t("desk.wholeField", { acres: formatAcres(acres) }) } : usualHours && acres ? { help: t("desk.usualHours", { hours: usualHours, acres: formatAcres(acres) }) } : {});
+  const total = rate && goodAmount ? formatMoney((Number(rate) * amount).toFixed(2)) : null;
   const askField = !isTool || !farmer;
   const start = chosen ?? null;
   const place = savedField ? villages.find((each) => each.id === savedField.villageId) : villages.find((each) => each.id === workVillage);
@@ -331,14 +374,21 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
     ] satisfies [string, ReactNode, ReactNode?][]),
   ];
 
+  const mainButton = isTool
+    ? <Button type="submit" size="lg" disabled={busy !== ""}>{t(busy === "wait" ? "auth.wait" : "desk.saveTool")}</Button>
+    : <Button type="submit" size="lg" disabled={busy !== "" || best.isPlaceholderData}><CalendarCheck aria-hidden /> {t(busy === "approve" ? "auth.wait" : "desk.approve")}</Button>;
+  const problem = error && <Notice tone="bad" role="alert">{error}</Notice>;
+
   return (
-    <div className="grid gap-8">
+    <div className="grid gap-6 xl:-mb-12">
       <PageHeader title={t(request ? "desk.checkTitle" : "desk.title")} note={t(request ? "desk.checkNote" : "desk.note")}
         {...(request ? { back: { href: "/office/requests", label: t("menu.requests") } } : {})} />
       <FormProvider {...form}>
-      <form noValidate className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_33rem] min-[90rem]:grid-cols-[minmax(0,1fr)_39rem]" onSubmit={(event) => { event.preventDefault(); void save(isTool ? "wait" : "approve"); }}>
+      <form noValidate onSubmit={(event) => { event.preventDefault(); void save(isTool ? "wait" : "approve"); }}>
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_33rem] min-[90rem]:grid-cols-[minmax(0,1fr)_39rem]">
         <Card className="gap-0 self-start overflow-hidden border-border py-0 shadow-none">
-          <CardContent className="grid gap-3 bg-canvas px-5 py-4">
+          <CardContent className="grid gap-3 bg-canvas px-5 py-3.5">
+            {kept && <Notice tone="info" role="status"><span>{t("desk.kept")} <button type="button" className="min-h-8 font-semibold underline underline-offset-2 pointer-coarse:min-h-11" onClick={onClear}>{t("desk.startAgain")}</button></span></Notice>}
             {request ? (
               <>
                 <h2 className="text-sm font-semibold">{t("desk.said")}</h2>
@@ -373,10 +423,13 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
           </CardContent>
 
           <Step number={1} title={t("desk.who")}>
-            {input("phone", t("auth.phone"), { type: "tel", inputMode: "numeric", placeholder: "9876543210", readOnly: request !== null }, { onValue: (value) => { form.clearErrors("phone"); void changePhone(value); } })}
+            {request ? input("phone", t("auth.phone"), { type: "tel", readOnly: true })
+              : row("phone", t("auth.phone"), ({ value }) => <FormControl><FarmerBox name="phone" label={t("auth.phone")} inputMode="tel" placeholder="9876543210" className={TALL} value={finding || value} onValue={typePhone} onFound={pickFarmer} /></FormControl>)}
             {farmer
               ? input("fullName", t("desk.farmerName"), { value: farmer.fullName, readOnly: true }, { help: <>{t("requests.knownFarmer")}. <Link href={`/office/farmers/${farmer.id}`} className="font-semibold text-brand-700 underline">{t("desk.openFarmer")}</Link></> })
-              : input("fullName", t("desk.farmerName"), {}, known ? { help: t("desk.isNew") } : {})}
+              : known ? input("fullName", t("desk.farmerName"), {}, { help: t("desk.isNew") })
+              : row("fullName", t("desk.farmerName"), ({ value, onChange }) => <FormControl><FarmerBox name="fullName" label={t("desk.farmerName")} placeholder={t("desk.searchName")} className={TALL} value={value} onValue={onChange} onFound={pickFarmer} /></FormControl>)}
+            {farmer && <FarmerNews key={farmer.id} farmer={farmer} requestId={request?.id} />}
           </Step>
 
           <Step number={2} title={t("desk.what")}>
@@ -384,7 +437,7 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
             {isTool
               ? list("toolKind", t("requests.toolKind"), (["battery_sprayer", "water_pump"] as const).map((each) => ({ value: each, label: t(`requests.tools.${each}`) })))
               : list("crop", t("requests.crop"), (["soybean", "wheat", "other"] as const).map((each) => ({ value: each, label: t(`requests.crops.${each}`) })))}
-            {!acreWork && amountBox}
+            {isTool && amountBox}
           </Step>
 
           {askField && (
@@ -392,7 +445,7 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
               {!isTool && farmer && farmer.fields.length > 0 && list("fieldId", t("requests.field"), [
                 ...farmer.fields.map((each) => ({ value: String(each.id), label: `${each.label} (${formatAcres(each.areaAcres)} ${t("farmers.units.acre")})` })),
                 { value: NEW, label: t("desk.newField") },
-              ], { wide: true })}
+              ])}
               {(isTool || !savedField) && list("villageId", t("farmers.village"), villages.map((each) => ({ value: String(each.id), label: `${label(each)}, ${each.districtName}` })))}
               {!isTool && !savedField && (
                 <>
@@ -408,19 +461,16 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
                   </div>
                 </>
               )}
-              {acreWork && amountBox}
+              {!isTool && amountBox}
             </Step>
           )}
 
-          {!request && (
-            <div className="border-t border-border px-5 py-4">
-              {row("note", t("desk.noteFor"), ({ value, onChange }) => <FormControl><Textarea name="note" maxLength={500} className="min-h-11 bg-surface" value={value} onChange={(event) => onChange(event.target.value)} /></FormControl>)}
-              <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">{t("desk.cutShort")} <Button type="button" variant="outline" size="sm" className="border-input pointer-coarse:h-11" disabled={busy !== ""} onClick={() => void saveForLater()}>{t(busy === "later" ? "auth.wait" : "desk.saveLater")}</Button></p>
-            </div>
-          )}
+          <div className="grid gap-3 border-t border-border px-5 py-3.5">
+            {row("note", t(isTool ? "desk.noteFor" : "desk.noteForOperator"), ({ value, onChange }) => <FormControl><Textarea name="note" rows={1} maxLength={500} className="min-h-10 bg-surface pointer-coarse:min-h-11" value={value} onChange={(event) => onChange(event.target.value)} /></FormControl>)}
+          </div>
         </Card>
 
-        <aside aria-label={t("desk.when")}>
+        <aside ref={when} aria-label={t("desk.when")} className="scroll-mt-20">
           <div className="grid gap-4 xl:sticky xl:top-4">
             {isTool && <Notice tone="info">{t("desk.toolNote")}</Notice>}
             {best.isError && <Notice tone="bad" role="alert">{best.error instanceof ApiError ? problemText(best.error) : t("api.SERVER_ERROR")}</Notice>}
@@ -428,7 +478,7 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
               onDay={(next) => goTo(next, "asked")} onMonth={setMonth} onPick={(startsAt) => { setPicked(startsAt); setError(""); }}
               onNext={(startsAt) => { goTo(dayOf(startsAt), "looking"); setPicked(startsAt); }} />
             {looking && wanted && <Notice tone="warn">{t("desk.laterDay")} <button type="button" className={ui.quiet} onClick={() => goTo(wanted, "asked")}>{t("desk.backToDay")}</button></Notice>}
-            {error && <Notice tone="bad" role="alert">{error}</Notice>}
+            {problem && <div className="max-xl:hidden">{problem}</div>}
             <Card role="group" aria-label={t("desk.summary")} className="gap-0 overflow-hidden border-border py-0 shadow-none">
               <CardContent className="px-5 py-4">
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3" aria-live="polite">
@@ -441,20 +491,33 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
                   ))}
                 </dl>
               </CardContent>
-              <CardFooter className="flex-wrap justify-between gap-3 border-t border-border bg-canvas px-5 py-3 pt-3!">
-                <div>
+              <CardFooter className={`flex-wrap justify-between gap-3 border-t border-border bg-canvas px-5 py-3 pt-3! ${isTool ? "max-xl:hidden" : ""}`}>
+                <div className="max-xl:hidden">
                   <p className="text-xs text-muted-foreground">{t("desk.price")}</p>
-                  <p className="text-lg leading-tight font-semibold tabular-nums">{rate && goodAmount ? formatMoney((Number(rate) * amount).toFixed(2)) : "–"}</p>
+                  <p className="text-lg leading-tight font-semibold tabular-nums">{total ?? "–"}</p>
                   {service && price.data && <p className="text-xs text-muted-foreground">{rate ? t(`desk.rate.${service.billingUnit}`, { rate: formatMoney(rate) }) : t("desk.noPrice")}</p>}
                 </div>
                 <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:*:w-full">
-                  <Button type="button" variant={isTool ? "default" : "outline"} size="lg" className="border-input" disabled={busy !== ""} onClick={() => void save("wait")}>{t(busy === "wait" ? "auth.wait" : isTool ? "desk.saveTool" : "desk.wait")}</Button>
-                  {!isTool && <Button type="submit" size="lg" disabled={busy !== "" || best.isPlaceholderData}><CalendarCheck aria-hidden /> {t(busy === "approve" ? "auth.wait" : "desk.approve")}</Button>}
+                  {!isTool && <Button type="button" variant="outline" size="lg" className="border-input" disabled={busy !== ""} onClick={() => void save("wait")}>{t(busy === "wait" ? "auth.wait" : "desk.wait")}</Button>}
+                  <div className="contents max-xl:hidden">{mainButton}</div>
                 </div>
               </CardFooter>
             </Card>
+            {!request && <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">{t("desk.cutShort")} <Button type="button" variant="outline" size="sm" className="border-input pointer-coarse:h-11" disabled={busy !== ""} onClick={() => void saveForLater()}>{t(busy === "later" ? "auth.wait" : "desk.saveLater")}</Button></p>}
           </div>
         </aside>
+        </div>
+        {/* On a phone the price and the button stay in view, above the menu bar. Its lower edge runs under that bar, which is taller in Hindi. */}
+        <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-20 mt-6 -mx-4 grid gap-2 border-t border-border bg-surface px-4 pt-3 pb-7 lg:bottom-0 lg:mx-0 lg:pb-3 xl:hidden">
+          {problem}
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-lg leading-tight font-semibold tabular-nums">{total ?? "–"}</p>
+              <p className="truncate text-xs text-muted-foreground">{start && !isTool ? `${dateText(new Date(start.startsAt), i18n.language)}, ${timeText(new Date(start.startsAt), i18n.language, clock)}` : t("desk.price")}</p>
+            </div>
+            {mainButton}
+          </div>
+        </div>
       </form>
       </FormProvider>
     </div>
@@ -464,7 +527,7 @@ function Form({ request, work: startWork, phone: startPhone, farmer: startFarmer
 /** One numbered part of the form. */
 function Step({ number, title, children }: { number: number; title: string; children: ReactNode }) {
   return (
-    <section className="grid gap-4 border-t border-border px-5 py-5">
+    <section className="grid gap-3 border-t border-border px-5 py-4">
       <CardTitle className="flex items-center gap-2.5">
         <Badge variant="secondary" className="size-6 rounded-full p-0 font-semibold">{number}</Badge>
         <h2 className="font-sans text-base font-semibold">{title}</h2>
@@ -477,27 +540,28 @@ function Step({ number, title, children }: { number: number; title: string; chil
 /** The height of our other boxes, and easy to hit with a finger. */
 const TALL = "h-10! bg-surface pointer-coarse:h-11!";
 
-function Done({ result, onAgain }: { result: DeskResult & { slot: Suggestion["job"]; name: string }; onAgain: () => void }) {
+function Done({ result, onAgain }: { result: Booked; onAgain: () => void }) {
   const { t } = useTranslation();
-  const { slot } = result;
+  const { slot, phone } = result;
   return (
     <div className="grid gap-8">
-      <PageHeader title={t(slot ? "desk.doneTitle" : "desk.waitTitle", { name: result.name })} note={t("desk.number", { id: result.id })} />
-      <div className="grid max-w-3xl gap-6" role="status">
-        {slot ? (
-          <dl className="stats">
-            <div><dt>{t("desk.time")}</dt><dd className="value mt-1 text-2xl!"><When at={slot.startsAt} /></dd></div>
-            <div><dt>{t("desk.machine")}</dt><dd className="value mt-1 text-2xl!">{slot.machines.join(" + ")}</dd>{slot.operator && <dd className="mt-0.5 text-sm">{slot.operator}</dd>}</div>
-            <div><dt>{t("desk.took")}</dt><dd className="value mt-1 text-2xl!">{waitText(t, result.waitedSeconds)}</dd><dd className="mt-0.5 text-sm">{t("desk.tookNote")}</dd></div>
-          </dl>
-        ) : (
-          <p>{result.queuePosition ? t("desk.place", { place: result.queuePosition }) : t("desk.saved")}</p>
-        )}
+      <PageHeader title={t(slot ? "desk.doneTitle" : "desk.waitTitle", { name: result.name })} note={`${t("desk.number", { id: result.id })} · ${result.about}`} />
+      <div className="grid max-w-4xl gap-6" role="status">
+        <dl className="stats">
+          {slot ? (
+            <>
+              <div><dt>{t("desk.time")}</dt><dd className="value mt-1 text-2xl!"><When at={slot.startsAt} /></dd></div>
+              <div><dt>{t("desk.machine")}</dt><dd className="value mt-1 text-2xl!">{slot.machines.join(" + ")}</dd>{slot.operator && <dd className="mt-0.5 text-sm">{slot.operator}</dd>}</div>
+            </>
+          ) : result.queuePosition !== null && <div><dt>{t("desk.placeName")}</dt><dd className="value mt-1 text-2xl!">{result.queuePosition}</dd></div>}
+          <div><dt>{t("desk.price")}</dt><dd className="value mt-1 text-2xl!">{result.price ?? "–"}</dd></div>
+        </dl>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={ui.primary} onClick={onAgain}>{t("desk.another")}</button>
-          <Link href="/office/messages" className={ui.secondary}><MessageSquare aria-hidden size={17} /> {t("desk.send")}</Link>
+          <a href={`tel:+91${phone}`} className={ui.secondary}><Phone aria-hidden size={17} /> {t("board.callFarmer")}</a>
+          <Link href={`/office/messages?find=${phone}`} className={ui.secondary}><MessageSquare aria-hidden size={17} /> {t("desk.send")}</Link>
           <a href={result.farmerPage} target="_blank" rel="noreferrer" className={ui.secondary}><Smartphone aria-hidden size={17} /> {t("desk.farmerSees")}</a>
-          <Link href={slot ? "/office/board" : "/office/board?view=queue"} className={ui.secondary}>{t("menu.board")}</Link>
+          <Link href={boardLink(result.id, slot?.startsAt ?? null)} className={ui.secondary}>{t(slot ? "desk.seeOnBoard" : "desk.seeInList")}</Link>
         </div>
       </div>
     </div>

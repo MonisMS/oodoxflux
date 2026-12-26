@@ -68,7 +68,10 @@ export const deskBookingSchema = bookingFields
     channel: z.enum(DESK_CHANNELS).default("call"),
     /** Seconds since the call began, so the farmer keeps that place and the wait is measured from it. A wrong clock does no harm. */
     startedAgo: z.coerce.number().int().min(0).default(0).transform((seconds) => Math.min(seconds, 4 * 3_600)),
+    /** For whoever does the job. */
     note: requestCreateSchema.shape.note,
+    /** What the farmer said, as heard. It is kept with the request. */
+    said: z.string().trim().transform((words) => words.slice(0, 500)).optional(),
   })
   .refine((input) => (input.farmerId === undefined) !== (input.newFarmer === undefined), { error: "Choose the farmer", path: ["farmerId"] })
   .refine((input) => input.fieldId === undefined || input.newField === undefined, { error: "Choose one field", path: ["fieldId"] })

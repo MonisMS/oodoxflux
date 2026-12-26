@@ -138,6 +138,8 @@ export interface ServiceOption {
   nameHi: string;
   billingUnit: "hour" | "acre" | "day";
   isTakeHome: boolean;
+  /** For work billed by the hour: how long an acre took in finished jobs. Null until there are enough of them. */
+  hoursPerAcre: number | null;
 }
 
 export interface RequestFieldSummary {

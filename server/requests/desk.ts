@@ -26,21 +26,25 @@ async function openRequest(tx: Tx, phone: string, input: DeskBooking): Promise<n
 
 /** One step for staff: the farmer, the field, the request and the booking are saved together, or nothing is. */
 export async function bookAtDesk(tx: Tx, input: DeskBooking, actor: Actor): Promise<DeskResult> {
-  const { newFarmer, newField, channel, startedAgo, note, ...booking } = input;
+  const { newFarmer, newField, channel, startedAgo, note, said, ...booking } = input;
   const farmerId = input.farmerId ?? (await createFarmer(tx, { ...newFarmer!, farmerGroupId: null, preferredLanguage: "hi" }, actor)).id;
   const [farmer] = await rows<{ phone: string; version: number }>(tx, sql`SELECT phone, link_version AS version FROM farmer WHERE id = ${farmerId}`);
   if (!farmer) throw new AppError(404, "NOT_FOUND", "That farmer does not exist.", { farmerId: "Choose a farmer" });
   const fieldId = newField ? (await addField(tx, farmerId, newField, actor)).id : input.fieldId;
+  const words = [said, note].filter(Boolean).join("\n") || undefined;
+  const asked = input.requestId ?? (await openRequest(tx, farmer.phone, input));
+  // The farmer's own words stay, and what staff heard or wrote now goes under them.
+  if (asked && words) await tx.execute(sql`UPDATE booking_request SET note = concat_ws(E'\\n', note, ${words}::text) WHERE id = ${asked}`);
   const requestId =
-    input.requestId ??
-    (await openRequest(tx, farmer.phone, input)) ??
-    (await logRequest(tx, { channel, callerPhone: farmer.phone, rentalServiceId: input.serviceId, calledAt: new Date(Date.now() - startedAgo * 1000).toISOString(), note }, actor)).id;
+    asked ??
+    (await logRequest(tx, { channel, callerPhone: farmer.phone, rentalServiceId: input.serviceId, calledAt: new Date(Date.now() - startedAgo * 1000).toISOString(), note: words }, actor)).id;
   const saved = await createBooking(tx, { ...booking, farmerId, fieldId, requestId }, actor);
-  const [asked] = await rows<{ seconds: number }>(
+  if (note) await audit(tx, actor, "booking.note", "booking", saved.id, { note });
+  const [waited] = await rows<{ seconds: number }>(
     tx,
     sql`SELECT greatest(extract(epoch FROM now() - received_at), 0)::int AS seconds FROM booking_request WHERE id = ${requestId}`,
   );
-  const waitedSeconds = asked!.seconds;
+  const waitedSeconds = waited!.seconds;
   if (saved.status === "scheduled") await audit(tx, actor, "booking.approved", "booking", saved.id, { requestId, waitedSeconds });
   return { id: saved.id, status: saved.status, queuePosition: saved.queuePosition, farmerPage: farmerPath(farmerId, farmer.version), waitedSeconds };
 }

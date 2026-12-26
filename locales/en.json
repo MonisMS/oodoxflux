@@ -829,7 +829,8 @@
       "meterNotMoved": "This is the same as the start meter.",
       "confirmRequired": "Ask the farmer to sign or tick the confirmation box"
     },
-    "stepAgree": "Farmer's yes"
+    "stepAgree": "Farmer's yes",
+    "note": "From the office:"
   },
   "khata": {
     "title": "Bills and payments",
@@ -1150,7 +1151,8 @@
       "kind": "wrong kind of machine for this work"
     },
     "callOperator": "Call operator",
-    "callFarmer": "Call farmer"
+    "callFarmer": "Call farmer",
+    "note": "Note for the operator"
   },
   "plan": {
     "long": "This work needs about {{need}} hours. Only {{hours}} are booked here, so book the rest for another day.",
@@ -2213,10 +2215,6 @@
     "number": "Booking #{{id}}",
     "time": "Work starts",
     "machine": "Machine",
-    "took": "Request to time given",
-    "tookNote": "Measured from the call or message",
-    "place": "Place {{place}} in the waiting list.",
-    "saved": "Saved.",
     "another": "New booking",
     "send": "Send the message",
     "farmerSees": "See the farmer's page",
@@ -2282,7 +2280,24 @@
       "amount": "{{amount}} {{unit}}"
     },
     "cutShort": "Can't finish now?",
-    "saveLater": "Save for later"
+    "saveLater": "Save for later",
+    "noteForOperator": "Note for the operator (optional)",
+    "owes": "Owes {{amount}}.",
+    "owesLate": "Owes {{amount}}, late since {{date}}.",
+    "alreadyBooked": "Already booked: {{work}}, {{when}}.",
+    "alreadyWaiting": "Already in the waiting list: {{work}}.",
+    "asked": "Asked for a booking",
+    "askedFor": "Asked for {{work}}",
+    "see": "See it",
+    "fillFromThis": "Book this one",
+    "searchName": "Type a name to search",
+    "usualHours": "Empty means {{hours}} hours for {{acres}} acres, as in past jobs.",
+    "earliest": "Earliest: {{time}}",
+    "kept": "What you filled in earlier is still here.",
+    "startAgain": "Start again",
+    "placeName": "Place in the waiting list",
+    "seeOnBoard": "See it on the board",
+    "seeInList": "See it in the waiting list"
   },
   "machineType": {
     "tractor": "Tractor",

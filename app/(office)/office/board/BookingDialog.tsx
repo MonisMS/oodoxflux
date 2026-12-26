@@ -50,6 +50,7 @@ export function BookingDialog({ id, onClose, onMoved }: { id: number; onClose: (
               {b.startsAt && <Fact label={t("board.starts")}><When at={b.startsAt} /></Fact>}
               {b.machines.length > 0 && <Fact label={t("board.with")}>{b.machines.map((m) => m.code).join(" + ")}</Fact>}
               {b.operator && <Fact label={t("board.operators")}>{b.operator.name}, <a className="underline underline-offset-2" href={`tel:${b.operator.phone}`}>{b.operator.phone}</a></Fact>}
+              {b.note && <div className="sm:col-span-2"><Fact label={t("board.note")}><span className="whitespace-pre-line break-words">{b.note}</span></Fact></div>}
             </dl>
             {(b.status === "scheduled" || b.status === "in_progress") && (
               <div className="grid gap-2 sm:grid-cols-2">

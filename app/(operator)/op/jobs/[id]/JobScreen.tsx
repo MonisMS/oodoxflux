@@ -4,6 +4,7 @@ import { ArrowLeft, Camera, Check, Images, Phone } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { Notice } from "@/components/kit";
 import { JobPhotos } from "@/components/JobPhotos";
 import { project } from "@/lib/offline/project";
 import { loadJob, photoUrl, useOutbox } from "@/lib/offline/store";
@@ -62,6 +63,7 @@ export function JobScreen({ id }: { id: number }) {
           <div className="grid gap-6 xl:sticky xl:top-8 xl:rounded-xl xl:border xl:border-line xl:bg-surface xl:p-5">
             <section className="grid gap-4">
               <JobFacts job={job} as="h1" />
+              {job.note && <Notice tone="warn"><span className="text-[1.0625rem]"><strong className="font-semibold">{t("jobs.note")}</strong> <span className="whitespace-pre-line break-words">{job.note}</span></span></Notice>}
               <a href={`tel:${job.farmerPhone}`} className={other}>
                 <Phone aria-hidden className="size-5" /> {t("jobs.call")}
               </a>

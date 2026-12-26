@@ -29,6 +29,7 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { call } from "@/lib/api-client";
+import { forgetDrafts } from "@/lib/draft";
 import { forgetFarmerPages } from "@/lib/offline/pages";
 import { forgetJobs, waitingCount } from "@/lib/offline/store";
 import { MENU, type Role } from "@/shared/roles";
@@ -76,6 +77,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
   const forget = async () => {
     await forgetJobs();
     await forgetFarmerPages();
+    forgetDrafts();
   };
   async function signOut() {
     const count = waitingCount();

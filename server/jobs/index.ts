@@ -4,6 +4,7 @@ import { AppError, pgError } from "../errors";
 import { createStrawReaperRequest } from "../requests/straw-reaper";
 import { audit } from "../scheduling/bookings";
 import { lockSchedule } from "../scheduling/calendar";
+import { BOOKING_NOTE } from "../scheduling/note";
 import { JOB_ACRES } from "../scheduling/stop-job";
 import type { User } from "../auth/session";
 import { FUEL_METER_SLIP, type Job, type JobDispute, type JobFinish, type JobFuel, type JobStage, type JobSummary } from "@/shared/schemas/jobs";
@@ -64,7 +65,7 @@ export async function getJob(db: Db, id: number, user: Who): Promise<Job> {
   const mine = "farmerId" in user ? sql`b.farmer_id = ${user.farmerId}` : user.role === "operator" ? sql`${worker} = ${user.id}` : sql`true`;
   const [job] = await rows<Omit<Job, "fuel" | "photos">>(
     db,
-    sql`SELECT ${summary}, jc.id AS "cardId", jc.hour_meter_start::text AS "hourMeterStart", jc.hour_meter_end::text AS "hourMeterEnd",
+    sql`SELECT ${summary}, ${"farmerId" in user ? sql`NULL` : BOOKING_NOTE} AS note, jc.id AS "cardId", jc.hour_meter_start::text AS "hourMeterStart", jc.hour_meter_end::text AS "hourMeterEnd",
                trim_scale(jc.area_covered_acres)::text AS acres, jc.downtime_minutes AS "stuckMinutes", jc.downtime_reason AS "stuckReason",
                jc.stuck_engine_on AS "stuckEngineOn",
                CASE WHEN fi.id IS NOT NULL THEN json_build_object('acres', ${JOB_ACRES}, 'machines',

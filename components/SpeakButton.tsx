@@ -191,7 +191,7 @@ export function SpeakButton({ help, name, villages, listenAt, big = false, onHea
   const line = state === "ready" ? help : state === "thinking" ? t("speak.wait") : words || t("speak.listening");
   const Icon = state === "ready" ? Mic : state === "listening" ? Square : LoaderCircle;
   return (
-    <div className={`grid gap-1.5 ${big ? "justify-items-center gap-3 text-center" : "justify-items-start"}`}>
+    <div className={`grid gap-1.5 ${big ? "justify-items-center gap-3 text-center" : "justify-items-start sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-x-3"}`}>
       {big ? (
         <>
           <button type="button" onClick={press} disabled={state === "thinking"} aria-label={label}
@@ -206,7 +206,7 @@ export function SpeakButton({ help, name, villages, listenAt, big = false, onHea
         </button>
       )}
       <p aria-live="polite" className={big ? (words && state === "listening" ? "text-lg" : "text-muted") : `text-sm ${words && state === "listening" ? "" : "text-muted"}`}>{line}</p>
-      {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
+      {problem && <p role="alert" className={`text-sm text-danger ${big ? "" : "sm:col-span-2"}`}>{problem}</p>}
     </div>
   );
 }
