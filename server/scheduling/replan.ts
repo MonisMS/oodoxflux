@@ -222,7 +222,7 @@ export async function bookFirstFree(
     const slot = { startsAt: start.toISOString(), hours: job.hours, machineIds, ...(pick.operatorId === null ? {} : { operatorId: pick.operatorId }) };
     // Really book it, so the database's own rules agree. A step of its own, so a refusal undoes only this try.
     const booked = await tx
-      .transaction((step) => placeInSlot(step, { bookingId: job.id, serviceId: job.service_id, serviceCode: job.service_code, villageId: job.village_id, crop: job.crop }, slot))
+      .transaction((step) => placeInSlot(step, { bookingId: job.id, serviceId: job.service_id, serviceCode: job.service_code, villageId: job.village_id, crop: job.crop }, slot, pick))
       .catch((error: unknown) => {
         if (toAppError(error)) return null;
         throw error;

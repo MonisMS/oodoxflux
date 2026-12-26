@@ -15,7 +15,8 @@ function sign(farmerId: number, version: number): string {
 /** The app's own address, for links inside messages. */
 export function appUrl(): string {
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
-  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  // A preview has its own database and secret, so its links must open the preview.
+  const vercel = process.env.VERCEL_ENV === "preview" ? process.env.VERCEL_BRANCH_URL : process.env.VERCEL_PROJECT_PRODUCTION_URL;
   return vercel ? `https://${vercel}` : "http://localhost:3000";
 }
 

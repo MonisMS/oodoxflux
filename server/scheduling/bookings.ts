@@ -5,7 +5,7 @@ import { queueMessage } from "../messages";
 import { rainTotal, SOWING_RAIN_MM } from "../rain";
 import { dateText, indiaDay, indiaHour, timeText } from "@/shared/dates";
 import type { BookingCreate, BookingUpdate, Slot } from "@/shared/schemas/bookings";
-import { checkSlot, loadCalendar, loadServiceNeeds, lockSchedule, villagePlace } from "./calendar";
+import { checkSlot, loadCalendar, loadServiceNeeds, lockSchedule, villagePlace, type SlotCheck } from "./calendar";
 
 // Every function here takes `tx`: call it inside withTransaction, so a half-saved booking can never exist.
 
@@ -34,6 +34,8 @@ export async function placeInSlot(
   tx: Tx,
   job: { bookingId: number; serviceId: number; serviceCode: string; villageId: number; crop: string | null },
   slot: Slot,
+  /** What a search under the same lock already found free, so the calendar is not read again for every job. */
+  found?: SlotCheck["pick"],
 ): Promise<Placed> {
   const start = new Date(slot.startsAt);
   const end = new Date(start.getTime() + slot.hours * 3_600_000);
@@ -52,14 +54,16 @@ export async function placeInSlot(
     if (mm < SOWING_RAIN_MM)
       throw new AppError(409, "WAITING_FOR_RAIN", `Soybean waits for ${SOWING_RAIN_MM} mm of rain. This village has ${mm} mm so far. Keep the booking in the queue.`);
   }
-  const { pick, problems } = checkSlot(
-    await loadCalendar(tx, start, end),
-    await loadServiceNeeds(tx, job.serviceId),
-    await villagePlace(tx, job.villageId),
-    start,
-    slot.hours,
-    slot,
-  );
+  const { pick, problems } = found
+    ? { pick: found, problems: [] }
+    : checkSlot(
+        await loadCalendar(tx, start, end),
+        await loadServiceNeeds(tx, job.serviceId),
+        await villagePlace(tx, job.villageId),
+        start,
+        slot.hours,
+        slot,
+      );
   if (!pick) throw new AppError(409, "SLOT_NOT_FREE", `${problems.join(". ")}.`, { startsAt: problems.join(". ") });
   for (const machine of pick.machines) {
     await tx.execute(sql`INSERT INTO machine_schedule (machine_id, kind, booking_id, starts_at, ends_at, travel_minutes)
