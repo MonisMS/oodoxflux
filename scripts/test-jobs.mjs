@@ -1,0 +1,249 @@
+// Checks an operator's job from start to the farmer's answer, through the real API.
+//   npm run test:jobs        with the app running on a LOCAL database. It adds rows: run npm run db:reset after it.
+// Lines in "quotes" come from the problem statement, scene "Stuck in the black soil".
+import pg from "pg";
+
+const base = process.argv[2] ?? "http://localhost:3000";
+const url = new URL(process.env.DATABASE_URL);
+if (!["localhost", "127.0.0.1"].includes(url.hostname)) throw new Error("This test changes data: use a local database");
+const db = new pg.Client({ connectionString: url.href });
+await db.connect();
+const q = async (text, values) => (await db.query(text, values)).rows;
+const one = async (text, values) => (await q(text, values))[0];
+let failed = 0;
+const check = (name, ok, detail) => {
+  if (!ok) failed += 1;
+  console.log(ok ? "PASS" : "FAIL", name, ok ? "" : (JSON.stringify(detail) ?? ""));
+};
+const send = async (as, method, path, body) => {
+  const raw = body instanceof Uint8Array;
+  const response = await fetch(base + path, {
+    method,
+    redirect: "manual",
+    headers: { cookie: as, ...(body ? { "Content-Type": raw ? "image/jpeg" : "application/json" } : {}) },
+    body: raw ? body : body && JSON.stringify(body),
+  });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  let data = null;
+  try {
+    data = JSON.parse(bytes.toString());
+  } catch {}
+  return { status: response.status, headers: response.headers, bytes, data };
+};
+const login = async (phone) =>
+  (await send("", "POST", "/api/auth/login", { phone, pin: process.env.DEMO_PIN || "1234" })).headers.getSetCookie()[0].split(";")[0];
+const code = (r) => r.data?.error?.code;
+const fields = (r) => Object.keys(r.data?.error?.fields ?? {});
+const is = (r, status, wanted) => r.status === status && code(r) === wanted;
+const same = (a, b) => Number(a) === Number(b);
+
+const [staff, operator, other] = [await login("9000000021"), await login("9000000031"), await login("9000000032")];
+const operatorId = Number((await one("SELECT id FROM app_user WHERE phone = '9000000031'")).id);
+const services = Object.fromEntries((await q("SELECT id, code FROM rental_service")).map((r) => [r.code, r.id]));
+
+// Each job gets its own far-away day, so jobs do not get in each other's way.
+let days = 45;
+const nextDay = () => new Date(Date.now() + 5.5 * 3_600_000 + days++ * 86_400_000).toISOString().slice(0, 10);
+const used = [];
+/** Staff book a job for our operator. */
+async function newJob({ service = "tractor_rotavator", machine = "TR-02", hours = 5, more = {} } = {}) {
+  const day = nextDay();
+  const farmer = await one(
+    `SELECT f.id AS "farmerId", fi.id AS "fieldId" FROM farmer f JOIN field fi ON fi.farmer_id = f.id JOIN village v ON v.id = fi.village_id
+     WHERE v.name = 'Rau' AND NOT f.id = ANY($1::bigint[]) AND f.farmer_group_id IS NULL
+     AND NOT EXISTS (SELECT 1 FROM booking b WHERE b.farmer_id = f.id AND b.status IN ('queued', 'scheduled')) LIMIT 1`,
+    [used],
+  );
+  used.push(farmer.farmerId);
+  const m = await one("SELECT id, engine_hours::float8 AS meter FROM machine WHERE code = $1", [machine]);
+  const made = await send(staff, "POST", "/api/bookings", {
+    farmerId: Number(farmer.farmerId), fieldId: Number(farmer.fieldId), serviceId: services[service], crop: "wheat", preferredDate: day, estimatedQuantity: hours,
+    slot: { startsAt: `${day}T09:00:00+05:30`, hours, machineIds: [m.id], operatorId }, ...more,
+  });
+  if (made.status !== 200) throw new Error(`Could not book a job: ${JSON.stringify(made.data)}`);
+  return { id: made.data.id, day, machineId: m.id, machine, meter: m.meter };
+}
+const act = (job, what, body = {}, as = operator) => send(as, "POST", `/api/jobs/${job.id}/${what}`, body);
+const get = (job, as = operator) => send(as, "GET", `/api/jobs/${job.id}`);
+const card = (job) => one("SELECT * FROM job_card WHERE booking_id = $1", [job.id]);
+const billable = (job) => one("SELECT * FROM job_card_billable WHERE booking_id = $1", [job.id]);
+const engine = async (job) => (await one("SELECT engine_hours::float8 AS h FROM machine WHERE id = $1", [job.machineId])).h;
+/** A small file that starts like a real JPEG. `n` makes each one different. */
+const photo = (n = 1) => Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, n, n, n, n, 0xff, 0xd9]);
+const started = async (options) => {
+  const job = await newJob(options);
+  job.start = await act(job, "start", { hourMeterStart: job.meter });
+  return job;
+};
+const ready = async (options) => {
+  const job = await started(options);
+  job.photo = await act(job, "photos", photo());
+  return job;
+};
+const work = (job, hours, more = {}) => ({ hourMeterEnd: job.meter + hours, acres: 3, ...more });
+const finished = async (hours, more, options) => {
+  const job = await ready(options);
+  job.finish = await act(job, "finish", work(job, hours, more));
+  return job;
+};
+
+// ---------- An operator sees only their own jobs ----------
+{
+  const job = await newJob();
+  const list = (as, day) => send(as, "GET", `/api/jobs?date=${day}`);
+  const mine = await list(operator, job.day);
+  const row = mine.data?.jobs?.find((j) => j.id === job.id);
+  check("the operator sees the job on its day", row !== undefined, mine.data);
+  check("with the farmer, village, field, machine and its meter", Boolean(row?.farmerName && row.farmerPhone && row.villageName && row.fieldLabel && row.machineCode === "TR-02" && same(row.machineMeter, job.meter)), row);
+  check("a job not started yet says so", row?.stage === "scheduled", row);
+  const theirs = await list(other, job.day);
+  check("another operator does not see it", theirs.status === 200 && !theirs.data.jobs.some((j) => j.id === job.id), theirs.data);
+  check("another operator cannot open it", is(await get(job, other), 404, "NOT_FOUND"));
+  check("another operator cannot start it", is(await act(job, "start", { hourMeterStart: job.meter }, other), 404, "NOT_FOUND"));
+  check("the office cannot start a job for the operator", is(await act(job, "start", { hourMeterStart: job.meter }, staff), 403, "NOT_ALLOWED"));
+  check("nobody can start it without signing in", is(await act(job, "start", { hourMeterStart: job.meter }, ""), 401, "SIGN_IN"));
+  check("a job number that does not exist is not found", is(await get({ id: 99999999 }), 404, "NOT_FOUND"));
+  await act(job, "start", { hourMeterStart: job.meter });
+  const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+  const open = await list(operator, today);
+  check("a job left open stays on the list on other days", Boolean(open.data?.jobs?.some((j) => j.id === job.id)), open.data);
+}
+// ---------- "the start ... hour meter readings" ----------
+{
+  const job = await newJob();
+  check("no photo, diesel or finish before the start", (await Promise.all([
+    act(job, "photos", photo()), act(job, "fuel", { litres: 20, amount: 1900, hourMeter: job.meter }), act(job, "finish", work(job, 5)),
+  ])).every((r) => is(r, 409, "JOB_NOT_STARTED")));
+  const empty = await act(job, "start", {});
+  check("the start meter is needed", is(empty, 400, "CHECK_FORM") && fields(empty).includes("hourMeterStart"), empty.data);
+  const slip = await act(job, "start", { hourMeterStart: job.meter + 5000 });
+  check("a start reading far from the machine's meter is refused", is(slip, 400, "METER_START") && fields(slip).includes("hourMeterStart"), slip.data);
+  const taps = await Promise.all([1, 2, 3].map(() => act(job, "start", { hourMeterStart: job.meter })));
+  check("tapping Start three times starts it once", taps.every((r) => r.status === 200 && r.data.stage === "started"), taps.map((r) => r.data));
+  const saved = await card(job);
+  check("the start meter is saved with the machine and operator", saved && same(saved.hour_meter_start, job.meter) && saved.machine_id === job.machineId && same(saved.operator_id, operatorId), saved);
+  check("the booking is now in progress", (await one("SELECT status FROM booking WHERE id = $1", [job.id])).status === "in_progress");
+  check("staff can no longer cancel it", is(await send(staff, "POST", `/api/bookings/${job.id}/cancel`, { reason: "Farmer changed mind" }), 409, "JOB_STARTED"));
+}
+{
+  const job = await newJob();
+  await send(staff, "POST", `/api/bookings/${job.id}/cancel`, { reason: "Farmer changed mind" });
+  check("a cancelled job cannot be started", is(await act(job, "start", { hourMeterStart: job.meter }), 404, "NOT_FOUND"));
+}
+// ---------- "every diesel fill should be noted against the machine and the job" ----------
+{
+  const job = await started();
+  const fill = { litres: 25.5, amount: "2409.75", hourMeter: job.meter + 1 };
+  const taps = await Promise.all([act(job, "fuel", fill), act(job, "fuel", fill)]);
+  const saved = () => q("SELECT * FROM fuel_log WHERE job_card_id = (SELECT id FROM job_card WHERE booking_id = $1) ORDER BY id", [job.id]);
+  const [first, ...rest] = await saved();
+  check("a diesel fill is saved against the machine and the job", taps[0].status === 200 && first?.machine_id === job.machineId && same(first.litres, 25.5) && first.amount === "2409.75" && same(first.filled_by, operatorId), [taps[0].data, first]);
+  check("tapping Save twice saves one fill", first && rest.length === 0, rest);
+  await act(job, "fuel", { ...fill, hourMeter: job.meter + 3 });
+  check("filling the tank twice is two fills", (await saved()).length === 2);
+  check("the job shows its fills", (await get(job)).data?.fuel?.length === 2);
+  const wrong = await act(job, "fuel", { litres: 0, amount: 0, hourMeter: job.meter });
+  check("diesel needs litres and cost", is(wrong, 400, "CHECK_FORM") && fields(wrong).includes("litres") && fields(wrong).includes("amount"), wrong.data);
+  const low = await act(job, "fuel", { ...fill, hourMeter: job.meter - 1 });
+  check("a fill cannot be at a lower meter than the start", is(low, 400, "METER_ORDER") && fields(low).includes("hourMeter"), low.data);
+  check("another operator cannot add diesel to it", is(await act(job, "fuel", fill, other), 404, "NOT_FOUND"));
+}
+// ---------- "a photo of the finished field" ----------
+{
+  const job = await started();
+  check("a job cannot be finished without a photo", is(await act(job, "finish", work(job, 5)), 409, "PHOTO_NEEDED"));
+  check("a file that is not a photo is refused", is(await act(job, "photos", new TextEncoder().encode("<script>hello</script>")), 400, "BAD_PHOTO"));
+  const big = new Uint8Array(4_600_000);
+  big.set(photo());
+  check("a photo that is too large is refused", is(await act(job, "photos", big), 400, "PHOTO_TOO_LARGE"));
+  check("another operator cannot add a photo", is(await act(job, "photos", photo(), other), 404, "NOT_FOUND"));
+  const added = await act(job, "photos", photo(7));
+  await act(job, "photos", photo(7));
+  await act(job, "photos", photo(8));
+  const photos = (await get(job)).data?.photos ?? [];
+  check("photos are saved, and sending one again does not double it", added.status === 200 && photos.length === 2, [added.data, photos]);
+  const view = (as) => send(as, "GET", photos[0]?.url ?? "/api/jobs/0/photos/0");
+  const seen = await view(operator);
+  check("the operator sees the same photo back", seen.status === 200 && seen.headers.get("content-type") === "image/jpeg" && seen.bytes.equals(Buffer.from(photo(7))), seen.status);
+  check("it is not kept in shared caches", /private|no-store/.test(seen.headers.get("cache-control") ?? "") && seen.headers.get("x-content-type-options") === "nosniff", [...seen.headers]);
+  check("the office sees it", (await view(staff)).status === 200);
+  check("another operator does not", is(await view(other), 404, "NOT_FOUND"));
+  check("nor does anyone who is not signed in", (await view("")).status === 401);
+}
+// ---------- "the start and end hour meter readings, the area covered" ----------
+{
+  const job = await ready();
+  const low = await act(job, "finish", work(job, -1));
+  check("the end meter cannot be lower than the start", is(low, 400, "METER_ORDER") && fields(low).includes("hourMeterEnd"), low.data);
+  const slip = await act(job, "finish", work(job, 900));
+  check("an end reading that cannot be right is refused", is(slip, 400, "METER_TOO_HIGH") && fields(slip).includes("hourMeterEnd"), slip.data);
+  const empty = await act(job, "finish", {});
+  check("the end meter and acres are needed", is(empty, 400, "CHECK_FORM") && fields(empty).includes("hourMeterEnd") && fields(empty).includes("acres"), empty.data);
+  const noReason = await act(job, "finish", work(job, 5, { stuckMinutes: 60, stuckEngineOn: true }));
+  check("stuck time needs a reason", is(noReason, 400, "CHECK_FORM") && fields(noReason).includes("stuckReason"), noReason.data);
+  const noEngine = await act(job, "finish", work(job, 5, { stuckMinutes: 60, stuckReason: "Wet black soil" }));
+  check("stuck time needs engine on or off", is(noEngine, 400, "CHECK_FORM") && fields(noEngine).includes("stuckEngineOn"), noEngine.data);
+  const long = await act(job, "finish", work(job, 1, { stuckMinutes: 90, stuckReason: "Wet black soil", stuckEngineOn: true }));
+  check("with the engine on, it cannot be stuck longer than the meter ran", is(long, 400, "STUCK_TOO_LONG") && fields(long).includes("stuckMinutes"), long.data);
+  check("nothing was saved by the refused tries", (await card(job))?.ended_at === null);
+  check("another operator cannot finish it", is(await act(job, "finish", work(job, 5), other), 404, "NOT_FOUND"));
+}
+// ---------- Tests 7 and 9: finish twice; "stuck ... for an hour that nobody wants to pay for" ----------
+{
+  const job = await ready();
+  const meter = await engine(job);
+  const input = work(job, 5, { acres: 3.25, stuckMinutes: 60, stuckReason: "Wet black soil", stuckEngineOn: true });
+  check("the farmer cannot agree before the job is finished", is(await act(job, "agree"), 409, "JOB_NOT_FINISHED"));
+  const taps = await Promise.all([act(job, "finish", input), act(job, "finish", input)]);
+  check("test 7: tapping Finish twice gives the same finished job", taps.every((r) => r.status === 200 && r.data.stage === "finished"), taps.map((r) => r.data));
+  const again = await act(job, "finish", work(job, 7, { acres: 9 }));
+  const saved = await card(job);
+  check("test 7: sending it again later changes nothing", again.status === 200 && same(again.data.acres, 3.25) && same(saved?.area_covered_acres, 3.25) && same(saved.hour_meter_end, job.meter + 5), again.data);
+  check("the booking is completed", (await one("SELECT status FROM booking WHERE id = $1", [job.id])).status === "completed");
+  check("test 9: the machine's meter goes up by 5", same(await engine(job), meter + 5), [meter, await engine(job)]);
+  check("it cannot be billed before the farmer agrees", saved?.ended_at && (await billable(job)) === undefined);
+  check("another operator cannot agree for the farmer", is(await act(job, "agree", {}, other), 404, "NOT_FOUND"));
+  const agreed = await Promise.all([act(job, "agree"), act(job, "agree")]);
+  check("the farmer agrees once, even with two taps", agreed.every((r) => r.status === 200 && r.data.stage === "agreed") && agreed[0].data.agreedAt === agreed[1].data.agreedAt, agreed.map((r) => r.data));
+  const bill = await billable(job);
+  check("test 9: 5 meter hours, 1 stuck with the engine on: 4 hours are billed", same(bill?.billable_quantity, 4) && same(bill.billable_amount, 4000), bill);
+  check("after agreeing, it cannot be disputed", is(await act(job, "dispute", { about: "acres" }), 409, "ALREADY_AGREED"));
+  check("nor can photos be added", is(await act(job, "photos", photo(9)), 409, "ALREADY_AGREED"));
+}
+{
+  const job = await finished(4, { stuckMinutes: 60, stuckReason: "Wet black soil", stuckEngineOn: false });
+  await act(job, "agree");
+  check("stuck with the engine off: the meter never counted it, so all 4 hours are billed", same((await billable(job))?.billable_quantity, 4), [job.finish.data, await billable(job)]);
+}
+{
+  const job = await finished(1, { stuckMinutes: 180, stuckReason: "Wet black soil", stuckEngineOn: false });
+  check("with the engine off, it can be stuck longer than the meter ran", job.finish.status === 200, job.finish.data);
+}
+{
+  const job = await finished(3, { acres: 4 }, { service: "combine_harvester", machine: "CH-02", hours: 3, more: { estimatedQuantity: 4 } });
+  await act(job, "agree");
+  const bill = await billable(job);
+  check("a combine is billed by acres done: 4 acres is 8,000 rupees", same(bill?.billable_quantity, 4) && same(bill.billable_amount, 8000), [job.finish.data, bill]);
+}
+// ---------- Test 8: the farmer disputes ----------
+{
+  const job = await finished(5, {}, { machine: "TR-03" }); // TR-02 is due for service by now
+  check("a dispute needs a subject", is(await act(job, "dispute", {}), 400, "CHECK_FORM"));
+  const noNote = await act(job, "dispute", { about: "other" });
+  check("\"something else\" needs a note", is(noNote, 400, "CHECK_FORM") && fields(noNote).includes("note"), noNote.data);
+  const input = { about: "acres", note: "It was only 2 acres" };
+  const taps = await Promise.all([act(job, "dispute", input), act(job, "dispute", input)]);
+  check("the farmer disputes the acres, once even with two taps", taps.every((r) => r.status === 200 && r.data.stage === "disputed" && r.data.dispute.about === "acres" && r.data.dispute.note === input.note), taps.map((r) => r.data));
+  check("what the operator recorded is kept", same((await card(job))?.area_covered_acres, 3));
+  check("test 8: a disputed job cannot be agreed on the operator's phone", is(await act(job, "agree"), 409, "JOB_DISPUTED"));
+  check("test 8: a disputed job cannot be billed", taps[0].status === 200 && (await billable(job)) === undefined);
+}
+{
+  const job = await finished(5, {}, { machine: "TR-03" }); // TR-02 is due for service by now
+  const quick = await act(job, "dispute", { about: "stuck_time" });
+  check("acres or stuck time can be disputed without typing", quick.status === 200 && quick.data.dispute.about === "stuck_time" && quick.data.dispute.note === null, quick.data);
+}
+
+await db.end();
+console.log(failed ? `\n${failed} failed` : "\nAll passed");
+process.exit(failed ? 1 : 0);
