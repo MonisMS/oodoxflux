@@ -2,7 +2,8 @@
 import { Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
 import { Badge, Empty, Notice, PageHeader, Section, Segments, Sheet, Stats, Tabs, Paged } from "@/components/kit";
@@ -13,6 +14,7 @@ import { fromPaise, rupees, toPaise } from "@/shared/money";
 import { PAYMENT_METHODS } from "@/shared/schemas/billing";
 import { smsLink } from "@/shared/sms";
 import { TOOL_CHECK_ITEMS, TOOL_KINDS, type Settlement, type StoreTool, type ToolBoard, type ToolCheckItem, type ToolInspectionEntry, type ToolKind, type ToolOut, type ToolWaiting } from "@/shared/schemas/tools";
+import { OnlyOne } from "../board/parts";
 import { Day, Problem, useErrorText } from "../khata/parts";
 
 type Checks = Record<ToolCheckItem, { ok: boolean; note: string }>;
@@ -334,14 +336,20 @@ function Receipt({ result, close }: { result: Settlement; close: () => void }) {
 function WaitingList({ board }: { board: ToolBoard }) {
   const { t } = useTranslation();
   const village = useVillage();
-  const [kind, setKind] = useState<ToolKind>(TOOL_KINDS[0]);
+  // A link can open the list at one farmer: ?booking=12.
+  const linked = Number(useSearchParams().get("booking"));
+  const one = board.waiting.find((row) => row.bookingId === linked);
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (linked) top.current?.scrollIntoView(); }, [linked]);
+  const [chosen, setKind] = useState<ToolKind>(TOOL_KINDS[0]);
+  const kind = one?.kind ?? chosen;
   const [open, setOpen] = useState<number | null>(null);
   const of = (which: ToolKind) => board.waiting.filter((row) => row.kind === which);
-  const list = of(kind);
+  const list = one ? [one] : of(kind);
   const handing = board.waiting.find((row) => row.bookingId === open && row.ready);
   return (
-    <Section title={t("tools.waitingTitle")} note={t("tools.waitingHelp")}>
-      <Tabs label={t("tools.waitingTitle")} value={kind} items={TOOL_KINDS.map((each) => ({ value: each, label: t(`tools.kind.${each}`), count: of(each).length }))} onSelect={setKind} />
+    <div ref={top} className="scroll-mt-4"><Section title={t("tools.waitingTitle")} note={t("tools.waitingHelp")}>
+      {one ? <OnlyOne name={one.farmerName} /> : <Tabs label={t("tools.waitingTitle")} value={kind} items={TOOL_KINDS.map((each) => ({ value: each, label: t(`tools.kind.${each}`), count: of(each).length }))} onSelect={setKind} />}
       {list.length === 0 ? <p className="py-8 text-center text-muted">{t("tools.nobodyWaits")}</p> : (
         <Paged key={kind} rows={list}>{(page) => (
           <table className="data md:mt-2">
@@ -379,7 +387,7 @@ function WaitingList({ board }: { board: ToolBoard }) {
           <HandOutForm row={handing} store={board.store} deposit={board.deposit} done={() => setOpen(null)} />
         </Sheet>
       )}
-    </Section>
+    </Section></div>
   );
 }
 

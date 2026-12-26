@@ -3,7 +3,7 @@ import { range } from "../business";
 import { WORK_DAY } from "../scheduling/bookings";
 import { rows, sql, type Db } from "../db";
 import { indiaDay } from "@/shared/dates";
-import type { Flow, FlowFilter, FlowItem, FlowLink, FlowList, FlowNode, FlowTab } from "@/shared/schemas/flow";
+import { isWaiting, type Flow, type FlowFilter, type FlowItem, type FlowLink, type FlowList, type FlowNode, type FlowTab } from "@/shared/schemas/flow";
 
 // Every chart is made from the same kind of row: one thing, the boxes it goes through, and how much of it there is.
 // The chart adds these rows up and the list behind a part shows them, so the two can never disagree.
@@ -17,18 +17,18 @@ type Fact = FlowItem & {
 };
 type Names = Map<string, { name: string; nameHi: string | null }>;
 type Span = { from: string; to: string };
-type Made = { facts: Fact[]; names?: Names };
+type Made = { facts: Fact[]; names?: Names; older?: Flow["older"] };
 
-const TOP = 5;
-const MOST = 100;
+const TOP = 3;
+const MOST = 5000;
 const DAY = 86_400_000;
 const MOST_DAYS = 1100;
 
 /** The order of the boxes in a column, top to bottom. Services and machine types stay in the order of their ids. */
 const ORDER = [
   "call", "missed_call", "whatsapp_voice", "walk_in", "group", "system_followup", "direct", "short",
-  "booked", "open", "declined", "paid", "owed", "worked", "driving", "in_service", "broken", "idle",
-  "billed", "to_bill", "check", "disputed", "working", "scheduled", "queued", "cancelled", "called_back", "new",
+  "booked", "queued", "open", "declined", "paid", "owed", "worked", "driving", "in_service", "broken", "idle",
+  "billed", "to_bill", "check", "disputed", "working", "scheduled", "cancelled", "called_back", "new",
   "diesel", "pay", "repairs", "other", "left", "cash", "upi", "bank_transfer", "not_due", "late",
 ];
 
@@ -51,6 +51,7 @@ async function requests(db: Db, { from, to }: Span, filter: FlowFilter): Promise
   type Row = {
     key: string; channel: string; status: string; stage: string | null; bookingId: number | null; farmerId: number | null; title: string;
     village: string | null; villageHi: string | null; service: string | null; serviceHi: string | null; day: string;
+    phone: string | null; isTool: boolean; workDay: string | null;
   };
   const found = await rows<Row>(
     db,
@@ -81,36 +82,43 @@ async function requests(db: Db, { from, to }: Span, filter: FlowFilter): Promise
           SELECT 'b' || s.root, 'direct', 'booked', s.stage, s.id, s.farmer_id, NULL, s.field_id, s.rental_service_id, s.queued_at FROM slowest s WHERE s.request IS NULL
         )
         SELECT a.key, a.channel, a.status, a.stage, a.booking_id AS "bookingId", a.farmer_id AS "farmerId", coalesce(f.full_name, a.phone) AS title,
-               v.name AS village, v.name_hi AS "villageHi", rs.name AS service, rs.name_hi AS "serviceHi", ${onDay(sql`a.at`)}::text AS day
+               v.name AS village, v.name_hi AS "villageHi", rs.name AS service, rs.name_hi AS "serviceHi", ${onDay(sql`a.at`)}::text AS day,
+               coalesce(f.phone, a.phone) AS phone, coalesce(rs.is_take_home, false) AS "isTool",
+               (SELECT ${onDay(sql`min(ms.starts_at)`)}::text FROM machine_schedule ms WHERE ms.booking_id = a.booking_id AND NOT ms.is_cancelled) AS "workDay"
         FROM asked a LEFT JOIN farmer f ON f.id = a.farmer_id LEFT JOIN field fi ON fi.id = a.field_id
         LEFT JOIN village v ON v.id = coalesce(fi.village_id, f.village_id) LEFT JOIN rental_service rs ON rs.id = a.service_id
         WHERE ${onDay(sql`a.at`)} BETWEEN ${from}::date AND ${to}::date AND ${only(sql`v.id`, filter.village)} AND ${only(sql`rs.id`, filter.service)}
         ORDER BY a.at DESC, a.key`,
   );
   const pathOf = ({ channel, status, stage }: Row) => {
+    // Someone in the queue has no time yet, so they do not count as booked.
+    if (stage === "queued") return [channel, "queued"];
     if (stage) return [channel, "booked", stage];
     if (status === "declined") return [channel, "declined"];
     return status === "booked" ? [channel, "booked"] : [channel, "open", status];
   };
-  const hrefOf = ({ status, stage, bookingId, farmerId }: Row) => {
+  /** The page where this one is dealt with, open at this one. */
+  const hrefOf = ({ status, stage, bookingId, farmerId, phone, isTool, workDay }: Row) => {
     if (stage === "billed" || stage === "to_bill") return `/office/khata/${farmerId}`;
     if (stage === "check" || stage === "disputed") return `/office/review/${bookingId}`;
-    if (stage === "queued") return "/office/board?view=queue";
-    if (stage === "scheduled" || stage === "working") return "/office/board";
+    if (isTool && (stage === "queued" || stage === "scheduled")) return `/office/tools?booking=${bookingId}`;
+    if (isTool && stage === "working") return "/office/tools";
+    if (stage === "queued") return `/office/board?view=queue&booking=${bookingId}`;
+    if (stage === "scheduled" || stage === "working") return `/office/board?booking=${bookingId}${workDay ? `&day=${workDay}` : ""}`;
     if (stage) return `/office/farmers/${farmerId}`;
-    return status === "new" ? "/office/requests" : `/office/requests?show=${status}`;
+    return `/office/requests?show=${status}&find=${phone}`;
   };
   return {
     facts: found.map((row) => ({
       key: row.key, at: 0, path: pathOf(row), value: 1, title: row.title, village: row.village, villageHi: row.villageHi, service: row.service, serviceHi: row.serviceHi,
-      note: null, day: row.day, href: hrefOf(row),
+      note: null, day: row.day, href: hrefOf(row), phone: row.phone,
     })),
   };
 }
 
 /** What was billed for the work of these days, and what the same days cost. The same rules as the Business page. */
 async function money(db: Db, { from, to }: Span, filter: FlowFilter): Promise<Made> {
-  type Row = { key: string; box: string; amount: string; title: string; village: string | null; villageHi: string | null; service: string | null; serviceHi: string | null; note: string | null; day: string; farmerId: number | null };
+  type Row = { key: string; box: string; amount: string; title: string; village: string | null; villageHi: string | null; service: string | null; serviceHi: string | null; note: string | null; day: string; farmerId: number | null; phone: string | null };
   const within = (day: ReturnType<typeof sql>) => sql`${day} BETWEEN ${from}::date AND ${to}::date`;
   const type = only(sql`m.machine_type_id`, filter.type);
   // Pay and shared costs belong to no machine, so they are left out when one kind of machine is chosen.
@@ -121,7 +129,7 @@ async function money(db: Db, { from, to }: Span, filter: FlowFilter): Promise<Ma
     rows<Row>(
       db,
       sql`SELECT 'i' || i.id AS key, coalesce('s' || coalesce(b.rental_service_id, tool.rental_service_id), 'other_bills') AS box, il.amount::text AS amount, f.full_name AS title,
-                 v.name AS village, v.name_hi AS "villageHi", rs.name AS service, rs.name_hi AS "serviceHi", i.invoice_no AS note, ${lineDay}::text AS day, f.id AS "farmerId"
+                 v.name AS village, v.name_hi AS "villageHi", rs.name AS service, rs.name_hi AS "serviceHi", i.invoice_no AS note, ${lineDay}::text AS day, f.id AS "farmerId", f.phone
           FROM invoice_line il JOIN invoice i ON i.id = il.invoice_id AND NOT i.is_void JOIN farmer f ON f.id = i.farmer_id JOIN village v ON v.id = f.village_id
           LEFT JOIN job_card jc ON jc.id = il.job_card_id LEFT JOIN booking b ON b.id = jc.booking_id LEFT JOIN machine m ON m.id = jc.machine_id
           LEFT JOIN tool_checkout tc ON tc.id = il.tool_checkout_id LEFT JOIN tool ON tool.id = tc.tool_id
@@ -130,23 +138,23 @@ async function money(db: Db, { from, to }: Span, filter: FlowFilter): Promise<Ma
     ),
     rows<Row>(
       db,
-      sql`SELECT 'f' || fl.id AS key, 'diesel' AS box, fl.amount::text AS amount, m.code AS title, ${none}, trim_scale(fl.litres)::text || ' L' AS note, ${onDay(sql`fl.filled_at`)}::text AS day, NULL::bigint AS "farmerId"
+      sql`SELECT 'f' || fl.id AS key, 'diesel' AS box, fl.amount::text AS amount, m.code AS title, ${none}, trim_scale(fl.litres)::text || ' L' AS note, ${onDay(sql`fl.filled_at`)}::text AS day, NULL::bigint AS "farmerId", NULL::text AS phone
           FROM fuel_log fl JOIN machine m ON m.id = fl.machine_id WHERE ${within(onDay(sql`fl.filled_at`))} AND ${type}
           UNION ALL
-          SELECT 'e' || e.id, CASE e.category WHEN 'repair' THEN 'repairs' ELSE 'other' END, e.amount::text, coalesce(m.code, ''), ${none}, e.note, e.spent_on::text, NULL
+          SELECT 'e' || e.id, CASE e.category WHEN 'repair' THEN 'repairs' ELSE 'other' END, e.amount::text, coalesce(m.code, ''), ${none}, e.note, e.spent_on::text, NULL, NULL
           FROM expense e LEFT JOIN machine m ON m.id = e.machine_id WHERE e.category <> 'loan_emi' AND ${within(sql`e.spent_on`)} AND ${type}
           UNION ALL
-          SELECT 'r' || me.id, 'repairs', cost.amount::text, m.code, ${none}, me.description, ${onDay(sql`me.reported_at`)}::text, NULL
+          SELECT 'r' || me.id, 'repairs', cost.amount::text, m.code, ${none}, me.description, ${onDay(sql`me.reported_at`)}::text, NULL, NULL
           FROM maintenance_event me JOIN machine m ON m.id = me.machine_id
           CROSS JOIN LATERAL (SELECT me.labour_cost + coalesce(sum(-p.quantity * p.unit_cost), 0) AS amount FROM spare_part_movement p WHERE p.maintenance_event_id = me.id AND p.kind = 'used') cost
           WHERE cost.amount <> 0 AND ${within(onDay(sql`me.reported_at`))} AND ${type}
           UNION ALL
-          SELECT 'p' || op.id, 'pay', op.amount::text, u.full_name, ${none}, trim_scale(op.hours)::text || ' h', ${onDay(sql`op.paid_at`)}::text, NULL
+          SELECT 'p' || op.id, 'pay', op.amount::text, u.full_name, ${none}, trim_scale(op.hours)::text || ' h', ${onDay(sql`op.paid_at`)}::text, NULL, NULL
           FROM operator_payout op JOIN app_user u ON u.id = op.operator_id WHERE ${shared} AND op.amount > 0 AND ${within(onDay(sql`op.paid_at`))}`,
     ),
   ]);
   const fact = (row: Row, at: number, path: string[], href: string): Fact => ({
-    key: row.key, at, path, value: paise(row.amount), title: row.title, village: row.village, villageHi: row.villageHi, service: row.service, serviceHi: row.serviceHi, note: row.note, day: row.day, href,
+    key: row.key, at, path, value: paise(row.amount), title: row.title, village: row.village, villageHi: row.villageHi, service: row.service, serviceHi: row.serviceHi, note: row.note, day: row.day, href, phone: row.phone,
   });
   const facts = [
     ...income.map((row) => fact(row, 0, [row.box, "billed"], `/office/khata/${row.farmerId}`)),
@@ -154,7 +162,7 @@ async function money(db: Db, { from, to }: Span, filter: FlowFilter): Promise<Ma
   ];
   // Both sides must match: what is left goes out on the right, and a loss comes in on the left.
   const left = facts.reduce((sum, { at, value }) => sum + (at === 0 ? value : -value), 0);
-  const rest = { key: "rest", title: "", village: null, villageHi: null, service: null, serviceHi: null, note: null, day: null, href: null, value: Math.abs(left) };
+  const rest = { key: "rest", title: "", village: null, villageHi: null, service: null, serviceHi: null, note: null, day: null, href: null, phone: null, value: Math.abs(left) };
   if (left > 0) facts.push({ ...rest, at: 1, path: ["billed", "left"] });
   if (left < 0) facts.push({ ...rest, at: 0, path: ["short", "billed"] });
   return { facts, names: await serviceNames(db) };
@@ -165,7 +173,7 @@ async function money(db: Db, { from, to }: Span, filter: FlowFilter): Promise<Ma
  * oldest bill first, as in the khata. So bills and payments are laid end to end, and where they overlap, one paid the other.
  */
 async function payments(db: Db, { from, to }: Span, filter: FlowFilter): Promise<Made> {
-  type Row = { invoiceId: number; invoiceNo: string; box: string; day: string; late: boolean; farmerId: number; title: string; village: string; villageHi: string | null; service: string | null; serviceHi: string | null; amount: string; method: string | null };
+  type Row = { phone: string; invoiceId: number; invoiceNo: string; box: string; day: string; late: boolean; farmerId: number; title: string; village: string; villageHi: string | null; service: string | null; serviceHi: string | null; amount: string; method: string | null };
   const found = await rows<Row>(
     db,
     sql`WITH line AS (
@@ -186,15 +194,18 @@ async function payments(db: Db, { from, to }: Span, filter: FlowFilter): Promise
         )
         SELECT line.invoice_id AS "invoiceId", line.invoice_no AS "invoiceNo", coalesce('s' || line.service_id, 'other_bills') AS box, line.issued_on::text AS day,
                line.due_on < (now() AT TIME ZONE 'Asia/Kolkata')::date AS late, f.id AS "farmerId", f.full_name AS title, v.name AS village, v.name_hi AS "villageHi",
-               rs.name AS service, rs.name_hi AS "serviceHi", part.amount::text AS amount, part.method
+               rs.name AS service, rs.name_hi AS "serviceHi", part.amount::text AS amount, part.method, f.phone
         FROM part JOIN line ON line.id = part.id JOIN farmer f ON f.id = line.farmer_id JOIN village v ON v.id = f.village_id LEFT JOIN rental_service rs ON rs.id = line.service_id
-        WHERE part.amount > 0 AND line.issued_on BETWEEN ${from}::date AND ${to}::date AND ${only(sql`v.id`, filter.village)} AND ${only(sql`rs.id`, filter.service)}`,
+        WHERE part.amount > 0 AND line.issued_on <= ${to}::date AND (line.issued_on >= ${from}::date OR part.method IS NULL) AND ${only(sql`v.id`, filter.village)} AND ${only(sql`rs.id`, filter.service)}`,
   );
+  // Late money on bills made before these days is not in the chart, but nobody may think it is not there.
+  const before = found.filter((row) => row.day < from && row.late);
   return {
     names: await serviceNames(db),
-    facts: found.map((row) => ({
+    older: before.length === 0 ? null : { value: before.reduce((sum, row) => sum + paise(row.amount), 0), farmers: new Set(before.map((row) => row.farmerId)).size },
+    facts: found.filter((row) => row.day >= from).map((row) => ({
       key: String(row.invoiceId), at: 0, path: row.method ? [row.box, "paid", row.method] : [row.box, "owed", row.late ? "late" : "not_due"], value: paise(row.amount),
-      title: row.title, village: row.village, villageHi: row.villageHi, service: row.service, serviceHi: row.serviceHi, note: row.invoiceNo, day: row.day, href: `/office/khata/${row.farmerId}`,
+      title: row.title, village: row.village, villageHi: row.villageHi, service: row.service, serviceHi: row.serviceHi, note: row.invoiceNo, day: row.day, href: `/office/khata/${row.farmerId}`, phone: row.phone,
     })),
   };
 }
@@ -242,7 +253,7 @@ async function machines(db: Db, { from, to }: Span, filter: FlowFilter): Promise
     names,
     facts: found.map((row) => ({
       key: String(row.id), at: 0, path: [`type_${row.type}`, row.state, ...(row.service === null ? [] : [`s${row.service}`])], value: row.minutes,
-      title: row.code, village: null, villageHi: null, service: null, serviceHi: null, note: row.model, day: null, href: row.state === "worked" || row.state === "driving" ? "/office/board" : "/office/machines",
+      title: row.code, village: null, villageHi: null, service: null, serviceHi: null, note: row.model, day: null, href: row.state === "worked" || row.state === "driving" ? "/office/board" : row.state === "broken" ? "/office/machines#broken" : "/office/machines#service", phone: null,
     })),
   };
 }
@@ -254,23 +265,23 @@ async function serviceNames(db: Db): Promise<Names> {
 
 const MAKE: Record<FlowTab, (db: Db, span: Span, filter: FlowFilter) => Promise<Made>> = { requests, money, payments, machines };
 
-/** One line for each thing, the largest first, then the newest. */
-function itemsOf(facts: Fact[]): FlowItem[] {
+/** One line for each thing, the largest first, then the newest. For work that waits, the oldest first. */
+function itemsOf(facts: Fact[], oldest: boolean): FlowItem[] {
   const found = new Map<string, Fact>();
   for (const fact of facts) {
     const same = found.get(fact.key);
     found.set(fact.key, same ? { ...same, value: same.value + fact.value } : fact);
   }
   return [...found.values()]
-    .sort((a, b) => b.value - a.value || (b.day ?? "").localeCompare(a.day ?? "") || a.title.localeCompare(b.title))
-    .map(({ title, village, villageHi, service, serviceHi, note, day, value, href }) => ({ title, village, villageHi, service, serviceHi, note, day, value, href }));
+    .sort((a, b) => b.value - a.value || (b.day ?? "").localeCompare(a.day ?? "") * (oldest ? -1 : 1) || a.title.localeCompare(b.title))
+    .map(({ title, village, villageHi, service, serviceHi, note, day, value, href, phone }) => ({ title, village, villageHi, service, serviceHi, note, day, value, href, phone }));
 }
 const pairs = ({ path }: Fact) => path.slice(1).map((to, i) => `${path[i]}>${to}`);
 const add = (facts: Fact[]) => facts.reduce((sum, { value }) => sum + value, 0);
 
 export async function readFlow(db: Db, tab: FlowTab, filter: FlowFilter): Promise<Flow> {
   const span = await spanOf(db, filter);
-  const { facts, names } = await MAKE[tab](db, span, filter);
+  const { facts, names, older = null } = await MAKE[tab](db, span, filter);
   const boxes = new Map<string, { column: number; facts: Fact[] }>();
   const bands = new Map<string, Fact[]>();
   for (const fact of facts) {
@@ -281,26 +292,28 @@ export async function readFlow(db: Db, tab: FlowTab, filter: FlowFilter): Promis
     });
     for (const pair of pairs(fact)) bands.set(pair, [...(bands.get(pair) ?? []), fact]);
   }
-  const part = (list: Fact[]) => {
-    const items = itemsOf(list);
+  const part = (id: string, list: Fact[]) => {
+    const items = itemsOf(list, isWaiting(tab, id));
     return { value: add(list), count: items.length, top: items.slice(0, TOP) };
   };
   const place = (id: string) => (ORDER.includes(id) ? ORDER.indexOf(id) : -1);
   const nodes: FlowNode[] = [...boxes].map(([id, box]) => {
     // Money goes into "billed" and out again: it is counted once.
     const own = tab === "money" && id === "billed" ? box.facts.filter(({ at }) => at === 0) : box.facts;
-    return { id, column: box.column, name: names?.get(id)?.name ?? null, nameHi: names?.get(id)?.nameHi ?? null, ...part(own) };
+    return { id, column: box.column, name: names?.get(id)?.name ?? null, nameHi: names?.get(id)?.nameHi ?? null, ...part(id, own) };
   });
   nodes.sort((a, b) => a.column - b.column || place(a.id) - place(b.id) || a.id.localeCompare(b.id));
-  const links: FlowLink[] = [...bands].map(([pair, list]) => ({ from: pair.split(">")[0]!, to: pair.split(">")[1]!, ...part(list) }));
-  return { from: span.from, to: span.to, total: nodes.filter(({ column }) => column === 0).reduce((sum, { value }) => sum + value, 0), nodes, links };
+  const links: FlowLink[] = [...bands].map(([pair, list]) => ({ from: pair.split(">")[0]!, to: pair.split(">")[1]!, ...part(pair, list) }));
+  const worked = new Set(facts.filter(({ path }) => path.includes("worked")).map(({ title }) => title));
+  const unused = tab === "machines" ? [...new Set(facts.map(({ title }) => title))].filter((code) => !worked.has(code)).sort() : [];
+  return { from: span.from, to: span.to, older, unused, total: nodes.filter(({ column }) => column === 0).reduce((sum, { value }) => sum + value, 0), nodes, links };
 }
 
 /** What is behind one part of the chart. */
 export async function readFlowList(db: Db, tab: FlowTab, filter: FlowFilter, wanted: string): Promise<FlowList> {
   const { facts } = await MAKE[tab](db, await spanOf(db, filter), filter);
   const hub = tab === "money" && wanted === "billed";
-  const items = itemsOf(facts.filter((fact) => (wanted.includes(">") ? pairs(fact).includes(wanted) : fact.path.includes(wanted) && !(hub && fact.at !== 0))));
+  const items = itemsOf(facts.filter((fact) => (wanted.includes(">") ? pairs(fact).includes(wanted) : fact.path.includes(wanted) && !(hub && fact.at !== 0))), isWaiting(tab, wanted));
   return { count: items.length, items: items.slice(0, MOST) };
 }
 

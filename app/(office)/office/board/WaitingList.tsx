@@ -6,20 +6,21 @@ import { ui } from "@/lib/ui";
 import type { QueueRow } from "@/shared/schemas/board";
 import { Day } from "../khata/parts";
 import { QueuePlan } from "./QueuePlan";
-import { ReasonForm, useName } from "./parts";
+import { OnlyOne, ReasonForm, useName } from "./parts";
 import { SlotForm } from "./SlotForm";
 
 const ACTION = "px-3! md:min-h-9!";
 
 /** Farmers waiting for a machine, first asked first, for each service. */
-export function WaitingList({ rows, onBooked, onPlanned }: { rows: QueueRow[]; onBooked: (day: string, farmer: string) => void; onPlanned: (day: string) => void }) {
+export function WaitingList({ rows, linked = null, onBooked, onPlanned }: { rows: QueueRow[]; /** Show only this booking, while it still waits. */ linked?: number | null; onBooked: (day: string, farmer: string) => void; onPlanned: (day: string) => void }) {
   const { t } = useTranslation();
   const name = useName();
   const [only, setOnly] = useState("");
   const [open, setOpen] = useState<{ id: number; what: "time" | "up" | "cancel" } | null>(null);
   const [notice, setNotice] = useState("");
+  const one = rows.find((row) => row.bookingId === linked);
   const groups = new Map<string, QueueRow[]>();
-  for (const row of rows) {
+  for (const row of one ? [one] : rows) {
     const key = `${row.serviceId}-${row.toolKind ?? ""}`;
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
@@ -30,6 +31,7 @@ export function WaitingList({ rows, onBooked, onPlanned }: { rows: QueueRow[]; o
   return (
     <QueuePlan onSaved={onPlanned}>
       {notice && <Notice role="status" tone="warn">{notice}</Notice>}
+      {one && <OnlyOne name={one.farmerName} />}
       {rows.length === 0 && <Empty>{t("board.queue.empty")}</Empty>}
       {groups.size > 1 && (
         <div>

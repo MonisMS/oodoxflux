@@ -26,7 +26,7 @@ export function Sankey({ nodes, links, label, name, amount, color, active, onPoi
   const last = Math.max(0, ...nodes.map(({ column }) => column));
   const side = wide ? 160 : 0;
   const boxWidth = wide ? 16 : 10;
-  const { boxes, bands, height } = layout(nodes, links, { width, boxWidth, left: side, right: side, label: wide ? 42 : 46, gap: wide ? 10 : 6 });
+  const { boxes, bands, height } = layout(nodes, links, { width, boxWidth, left: side, right: side, label: wide ? 34 : 46, gap: wide ? 5 : 6 });
   const step = (width - 2 * side - boxWidth) / Math.max(1, last);
   const touches = (from: string, to: string) => !active || active === `${from}>${to}` || active === from || active === to;
   const strong = new Set(active ? [active, ...bands.filter(({ from, to }) => touches(from, to)).flatMap(({ from, to }) => [from, to])] : []);
@@ -46,7 +46,7 @@ export function Sankey({ nodes, links, label, name, amount, color, active, onPoi
           {boxes.map((box) => {
             // On a computer the outer names stand beside the chart. Elsewhere they stand on the bands.
             const before = wide ? box.column === 0 : box.column === last && last > 0;
-            const room = wide ? (box.column > 0 && box.column < last ? step - 24 : side - 12) : step / (box.column === 0 || last < 2 ? 1.6 : 2) - 8;
+            const room = wide ? (box.column > 0 && box.column < last ? step - 24 : side - 8) : step / (box.column === 0 || last < 2 ? 1.6 : 2) - 8;
             return (
               <button
                 key={box.id} type="button" data-dim={active !== null && !strong.has(box.id)}
@@ -55,7 +55,7 @@ export function Sankey({ nodes, links, label, name, amount, color, active, onPoi
                 onPointerEnter={(event) => event.pointerType === "mouse" && onPoint(box.id)} onFocus={(event) => event.currentTarget.matches(":focus-visible") && onPoint(box.id)}
                 onClick={() => onOpen(box.id)}
               >
-                <span style={before ? { marginRight: boxWidth + 8 } : { marginLeft: boxWidth + 8 }}>
+                <span style={before ? { marginRight: boxWidth + 4 } : { marginLeft: boxWidth + 4 }}>
                   <b>{amount(box.value)}</b>
                   <span>{name(box.id)}</span>
                 </span>

@@ -2,6 +2,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { Notice } from "@/components/kit";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { Problem, useErrorText } from "../khata/parts";
@@ -9,6 +10,21 @@ import { Problem, useErrorText } from "../khata/parts";
 /** Two staff can look at the board together: it reads itself again this often. */
 export const REFRESH = 5_000;
 export const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** Takes the one booking that a link opened out of the address, so a refresh does not open it again. */
+export function forgetBooking() {
+  const query = new URLSearchParams(window.location.search);
+  if (!query.has("booking")) return;
+  query.delete("booking");
+  query.delete("day");
+  window.history.replaceState(null, "", query.size ? `?${query}` : window.location.pathname);
+}
+
+/** A link opened the list at one farmer: says so, and brings the others back. */
+export function OnlyOne({ name }: { name: string }) {
+  const { t } = useTranslation();
+  return <Notice tone="info" role="status">{t("board.queue.onlyOne", { name })} <button type="button" className="min-h-8 font-semibold underline underline-offset-2 pointer-coarse:min-h-11" onClick={forgetBooking}>{t("board.queue.showAll")}</button></Notice>;
+}
 
 /** The Hindi name when the reader uses Hindi and there is one. */
 export function useName() {

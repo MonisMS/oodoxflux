@@ -97,7 +97,7 @@
     "farmers": "Farmers",
     "machines": "Service and parts",
     "messages": "Messages",
-    "flow": "Flow",
+    "flow": "Where things stand",
     "newBooking": "New booking"
   },
   "auth": {
@@ -1131,7 +1131,9 @@
       "see": "See on the board",
       "cancel": "Cancel",
       "wantsShort": "wants",
-      "maxPriority": "This farmer is already as high as they can go: number {{position}}."
+      "maxPriority": "This farmer is already as high as they can go: number {{position}}.",
+      "onlyOne": "Only {{name}} is shown.",
+      "showAll": "Show everyone"
     },
     "serviceDue": "Service due, not bookable",
     "allDay": "All day",
@@ -2021,8 +2023,8 @@
     "empty": "Nothing was recorded. Try again."
   },
   "flow": {
-    "title": "Flow",
-    "note": "See where requests, money and machine time go, and what is behind each part.",
+    "title": "Where things stand",
+    "note": "Tap any part of the chart to see who is behind it.",
     "tabs": {
       "requests": "Requests",
       "money": "Money",
@@ -2041,9 +2043,19 @@
       "requests_zero": "Every request has been answered.",
       "money": "{{amount}} is left out of {{billed}} billed.",
       "short": "Costs were {{amount}} more than the bills.",
-      "payments": "{{owed}} is still to come. {{late}} of it is late.",
+      "payments": "{{owed}} on these bills is still to come. {{late}} of it is late.",
       "machines": "Machines worked {{worked}}% of the time and stood idle {{idle}}%.",
-      "paymentsOnTime": "{{owed}} is still to come. None of it is late."
+      "paymentsOnTime": "{{owed}} on these bills is still to come. None of it is late.",
+      "lost_zero": "No request was lost.",
+      "lost_one": "{{count}} request was lost: {{declined}} declined, {{cancelled}} cancelled.",
+      "lost_other": "{{count}} requests were lost: {{declined}} declined, {{cancelled}} cancelled.",
+      "older_one": "{{amount}} more is late on older bills, from {{count}} farmer.",
+      "older_other": "{{amount}} more is late on older bills, from {{count}} farmers.",
+      "seeLate": "See who is late",
+      "unused_zero": "Every machine has done some work.",
+      "unused_one": "{{count}} machine has done no work: {{names}}.",
+      "unused_other": "{{count}} machines have done no work: {{names}}.",
+      "andMore": "and {{count}} more"
     },
     "help": {
       "requests": "Each request is counted once, where it is now. The wider the band, the more requests.",
@@ -2061,9 +2073,8 @@
     "none": "Nothing to show for these filters.",
     "table": "Show as a list",
     "details": "Details",
-    "empty": "Point at any part of the chart to see its details here. Click it to keep them open for one minute.",
+    "empty": "Point at any part of the chart to see its details here. Click it to keep them open.",
     "press": "Click to keep this open with the full list",
-    "closes": "Closes in {{seconds}} s",
     "comes": "Comes from",
     "goes": "Goes to",
     "newest": "Newest",
@@ -2134,7 +2145,11 @@
       "type_combine_harvester": "Combine harvesters",
       "type_straw_reaper": "Straw reapers",
       "costs": "All costs"
-    }
+    },
+    "filters": "Filters",
+    "longest": "Waiting longest",
+    "longestFirst": "longest wait first",
+    "listTab": "List"
   },
   "progress": {
     "asked": "Asked",

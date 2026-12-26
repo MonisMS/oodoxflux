@@ -19,11 +19,22 @@ export type FlowFilter = z.infer<typeof flowFilterSchema>;
 export type FlowItem = {
   title: string; village: string | null; villageHi: string | null; service: string | null; serviceHi: string | null;
   note: string | null; day: string | null; value: number; href: string | null;
+  /** To call the farmer. Null for machines and costs. */
+  phone: string | null;
 };
+/** Requests that someone still has to do something about. Their lists start with the one that has waited longest. */
+export const WAITING = ["open", "new", "called_back", "queued", "scheduled", "working", "check", "disputed", "to_bill"];
+export const isWaiting = (tab: FlowTab, part: string) => tab === "requests" && WAITING.includes(part.split(">").at(-1)!);
 type Part = { value: number; count: number; top: FlowItem[] };
 /** Names come from the database for services and machines. The others are words in locales, under flow.nodes. */
 export type FlowNode = Part & { id: string; column: number; name: string | null; nameHi: string | null };
 export type FlowLink = Part & { from: string; to: string };
 /** Amounts are in paise, machine time in minutes, and requests are counted. */
-export type Flow = { from: string; to: string; total: number; nodes: FlowNode[]; links: FlowLink[] };
+export type Flow = {
+  from: string; to: string; total: number; nodes: FlowNode[]; links: FlowLink[];
+  /** Payments: money that is late on bills made before these days, so not in the chart. */
+  older: { value: number; farmers: number } | null;
+  /** Machines: the codes of those that did no work in these days. */
+  unused: string[];
+};
 export type FlowList = { count: number; items: FlowItem[] };

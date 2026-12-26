@@ -5,7 +5,7 @@ type LinkIn = { from: string; to: string; value: number };
 export type Box<N> = N & { x: number; y: number; h: number; slot: number };
 export type Band<L> = L & { path: string; width: number };
 
-const MOST_TALL = 420;
+const MOST_TALL = 280;
 /** Even the smallest part can be seen and pointed at. */
 const LEAST = 3;
 

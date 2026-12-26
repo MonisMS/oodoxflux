@@ -1,11 +1,13 @@
 "use client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowRight, X } from "lucide-react";
+import { ArrowRight, ChevronDown, X } from "lucide-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Empty, Notice, PageHeader, Section, Segments, Tabs, Paged } from "@/components/kit";
 import { Sankey } from "@/components/Sankey";
+import { Button } from "@/components/ui/button";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { rupees } from "@/shared/money";
@@ -29,8 +31,8 @@ const colorOf = (from: string, to?: string) => (to === undefined ? (COLORS[from]
 
 /** Shown before anyone points at the chart: the part that answers the question, or needs work. */
 const FIRST: Record<FlowTab, string[]> = { requests: ["open", "queued", "billed"], money: ["short", "left", "billed"], payments: ["late", "owed", "paid"], machines: ["idle", "worked"] };
-
-const MINUTE = 60_000;
+/** So many machines are named in the answer. The rest are in the list. */
+const NAMED = 6;
 
 export function FlowScreen({ owner, villages, services, types }: { owner: boolean; villages: Choice[]; services: Choice[]; types: { id: number; code: string; name: string }[] }) {
   const { t, i18n } = useTranslation();
@@ -40,7 +42,9 @@ export function FlowScreen({ owner, villages, services, types }: { owner: boolea
   const tab = tabs.find((each) => each === params.get("tab")) ?? "requests";
 
   const [pointed, setPointed] = useState<string | null>(null);
-  const [pinned, setPinned] = useState<{ part: string; until: number } | null>(null);
+  const [pinned, setPinned] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const [listed, setListed] = useState(false);
   const clear = () => { setPointed(null); setPinned(null); };
   // Leaving a box for the gap beside it does not empty the panel at once.
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -50,12 +54,6 @@ export function FlowScreen({ owner, villages, services, types }: { owner: boolea
     else leaving.current = setTimeout(() => setPointed(null), 150);
   };
   useEffect(() => () => clearTimeout(leaving.current), []);
-  // What was opened stays for one minute, then closes by itself.
-  useEffect(() => {
-    if (!pinned) return;
-    const timer = setTimeout(() => setPinned(null), pinned.until - Date.now());
-    return () => clearTimeout(timer);
-  }, [pinned]);
 
   const set = (next: Record<string, string | null>) => {
     const query = new URLSearchParams(params);
@@ -88,14 +86,19 @@ export function FlowScreen({ owner, villages, services, types }: { owner: boolea
   /** The question this chart answers, answered. */
   const answer = () => {
     const share = (id: string) => Math.round((valueOf(id) / Math.max(1, flow!.total)) * 100);
-    if (tab === "requests") return t("flow.answer.requests", { count: valueOf("open") });
+    if (tab === "requests") {
+      const [declined, cancelled] = [valueOf("declined"), valueOf("cancelled")];
+      return `${t("flow.answer.lost", { count: declined + cancelled, declined, cancelled })} ${t("flow.answer.requests", { count: valueOf("open") })}`;
+    }
     if (tab === "money") return valueOf("short") > 0 ? t("flow.answer.short", { amount: amount(valueOf("short")) }) : t("flow.answer.money", { amount: amount(valueOf("left")), billed: amount(valueOf("billed")) });
     if (tab === "payments") return t(valueOf("late") > 0 ? "flow.answer.payments" : "flow.answer.paymentsOnTime", { owed: amount(valueOf("owed")), late: amount(valueOf("late")) });
-    return t("flow.answer.machines", { worked: share("worked"), idle: share("idle") });
+    const { unused } = flow!;
+    const names = unused.slice(0, NAMED).join(", ") + (unused.length > NAMED ? ` ${t("flow.answer.andMore", { count: unused.length - NAMED })}` : "");
+    return `${t("flow.answer.unused", { count: unused.length, names })} ${t("flow.answer.machines", { worked: share("worked"), idle: share("idle") })}`;
   };
 
   const known = (part: string | null | undefined) => (part && flow && (part.includes(">") ? flow.links.some(({ from, to }) => `${from}>${to}` === part) : flow.nodes.some(({ id }) => id === part)) ? part : null);
-  const open = known(pinned?.part);
+  const open = known(pinned);
   const active = open ?? known(pointed);
   const dates = Boolean(params.get("from") && params.get("to"));
   const period = FLOW_PERIODS.find((each) => each === params.get("period")) ?? "season";
@@ -105,23 +108,28 @@ export function FlowScreen({ owner, villages, services, types }: { owner: boolea
     service: services.map((each) => ({ id: each.id, text: (hindi && each.nameHi) || each.name })),
     type: types.map((each) => ({ id: each.id, text: typeName(each.code, each.name) })),
   };
-  const openPart = (part: string) => setPinned({ part, until: Date.now() + MINUTE });
+  const chosen = (dates ? 1 : 0) + FILTERS[tab].filter((key) => params.get(key)).length;
+  // On a phone these boxes would push the chart off the screen, so a button opens them.
+  const folded = more ? "" : "max-sm:hidden";
 
   return (
     <div className="grid grid-cols-1 gap-6">
       <PageHeader title={t("flow.title")} note={t("flow.note")} />
-      <Tabs label={t("flow.title")} value={tab} items={tabs.map((value) => ({ value, label: t(`flow.tabs.${value}`) }))} onSelect={(value) => set({ tab: value === "requests" ? null : value })} />
-
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-        <div className="max-sm:w-full"><Segments label={t("business.period")} value={dates ? null : period} items={FLOW_PERIODS.map((value) => ({ value, label: t(`business.${value}`) }))} onSelect={(value) => set({ period: value === "season" ? null : value, from: null, to: null })} /></div>
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
+        <div className="min-w-0 flex-1 basis-80"><Tabs label={t("flow.title")} value={tab} items={tabs.map((value) => ({ value, label: t(`flow.tabs.${value}`) }))} onSelect={(value) => set({ tab: value === "requests" ? null : value })} /></div>
+        <div className="flex items-center justify-between gap-2 max-sm:w-full"><Segments label={t("business.period")} value={dates ? null : period} items={FLOW_PERIODS.map((value) => ({ value, label: t(`business.${value}`) }))} onSelect={(value) => set({ period: value === "season" ? null : value, from: null, to: null })} />
+          <Button type="button" variant="outline" aria-expanded={more} onClick={() => setMore(!more)} className="h-11 border-input px-2.5 sm:hidden">{t("flow.filters")}{chosen > 0 && ` (${chosen})`}</Button>
+        </div>
+      </div>
+      <div className={`flex flex-wrap items-end gap-x-5 gap-y-3 sm:items-center ${folded}`}>
         {(["from", "to"] as const).map((side) => (
-          <label key={side} className="grid min-w-0 gap-1 text-sm font-medium max-sm:flex-1">{t(`flow.${side}`)}
+          <label key={side} className="grid min-w-0 gap-1 text-sm font-medium max-sm:flex-1 sm:flex sm:items-center sm:gap-2">{t(`flow.${side}`)}
             <DateBox name={side} value={(dates && params.get(side)) || flow?.[side] || ""} onChange={(day) => flow && set({ from: flow.from, to: flow.to, [side]: day, period: null })} />
           </label>
         ))}
         {FILTERS[tab].map((key) => (
-          <label key={key} className="grid gap-1 text-sm font-medium max-sm:w-full sm:min-w-44">{t(`flow.${key}`)}
-            <select name={key} className={ui.input} value={params.get(key) ?? ""} onChange={(event) => set({ [key]: event.target.value || null })}>
+          <label key={key} className="grid gap-1 text-sm font-medium whitespace-nowrap max-sm:w-full sm:flex sm:items-center sm:gap-2">{t(`flow.${key}`)}
+            <select name={key} className={`${ui.input} sm:w-44`} value={params.get(key) ?? ""} onChange={(event) => set({ [key]: event.target.value || null })}>
               <option value="">{t("flow.all")}</option>
               {choices[key].map(({ id, text }) => <option key={id} value={id}>{text}</option>)}
             </select>
@@ -135,19 +143,26 @@ export function FlowScreen({ owner, villages, services, types }: { owner: boolea
       ) : !flow ? (
         <div className="h-[28rem] animate-pulse rounded-lg bg-canvas motion-reduce:animate-none" role="status"><span className="sr-only">{t("auth.wait")}</span></div>
       ) : (
-        <Section title={t(`flow.question.${tab}`)} note={flow.nodes.length > 0 && <span className="text-base font-medium text-ink">{answer()}</span>}>
+        <Section title={t(`flow.question.${tab}`)} note={(
+          <span className="grid gap-0.5 text-base font-medium text-ink">
+            {flow.nodes.length > 0 && <span>{answer()}</span>}
+            {flow.older && <span className="text-danger">{t("flow.answer.older", { amount: amount(flow.older.value), count: flow.older.farmers })} <Link href="/office/khata?show=late" className="underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-2">{t("flow.answer.seeLate")}</Link></span>}
+          </span>
+        )}>
           {flow.nodes.length === 0 ? <Empty>{t("flow.none")}</Empty> : (
             <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
               <div className="min-w-0" aria-busy={isFetching}>
-                <Sankey nodes={flow.nodes} links={flow.links} label={t(`flow.question.${tab}`)} name={name} amount={amount} color={colorOf} active={active} onPoint={point} onOpen={openPart} />
-                <p className="mt-4 text-sm text-muted">{t(`flow.help.${tab}`)}</p>
-                <details className="mt-2">
-                  <summary className="min-h-11 py-2.5 font-medium text-brand-700">{t("flow.table")}</summary>
+                <Sankey nodes={flow.nodes} links={flow.links} label={t(`flow.question.${tab}`)} name={name} amount={amount} color={colorOf} active={active} onPoint={point} onOpen={setPinned} />
+                <div className="mt-2 flex items-center justify-between gap-x-4 max-sm:flex-wrap">
+                  <p className="text-sm text-muted">{t(`flow.help.${tab}`)}</p>
+                  <button type="button" aria-expanded={listed} className={`${ui.ghost} shrink-0 max-sm:mt-2`} onClick={() => setListed(!listed)}>{t("flow.table")} <ChevronDown size={16} aria-hidden className={listed ? "rotate-180" : ""} /></button>
+                </div>
+                {listed && (
                   <Paged rows={flow.links}>{(page) => (
                     <ul className="divide-y divide-line border-y border-line">
                       {page.map((link) => (
                         <li key={`${link.from}>${link.to}`}>
-                          <button type="button" className="flex min-h-11 w-full items-center justify-between gap-4 text-left hover:bg-canvas" onClick={() => openPart(`${link.from}>${link.to}`)}>
+                          <button type="button" className="flex min-h-11 w-full items-center justify-between gap-4 text-left hover:bg-canvas" onClick={() => setPinned(`${link.from}>${link.to}`)}>
                             <span className="flex min-w-0 flex-wrap items-center gap-x-2">{name(link.from)} <ArrowRight size={15} aria-hidden className="text-muted" /> {name(link.to)}</span>
                             <b className="font-semibold">{amount(link.value)}</b>
                           </button>
@@ -155,9 +170,9 @@ export function FlowScreen({ owner, villages, services, types }: { owner: boolea
                       ))}
                     </ul>
                   )}</Paged>
-                </details>
+                )}
               </div>
-              <FlowDetails tab={tab} flow={flow} part={active ?? FIRST[tab].find((part) => known(part)) ?? null} pinned={open ? pinned : null} address={address} name={name} amount={amount} color={colorOf} onClose={clear} onOpen={openPart} />
+              <FlowDetails tab={tab} flow={flow} part={active ?? FIRST[tab].find((part) => known(part)) ?? null} pinned={open !== null} address={address} name={name} amount={amount} color={colorOf} onClose={clear} onOpen={setPinned} />
             </div>
           )}
         </Section>
@@ -173,7 +188,7 @@ function DateBox({ name, value, onChange }: { name: string; value: string; onCha
   useEffect(() => () => clearTimeout(timer.current), []);
   return (
     <input
-      type="date" name={name} min="2020-01-01" max="2099-12-31" className={ui.input} value={draft ?? value}
+      type="date" name={name} min="2020-01-01" max="2099-12-31" className={`${ui.input} sm:w-38`} value={draft ?? value}
       onChange={(event) => {
         const day = event.target.value;
         setDraft(day);

@@ -34,7 +34,7 @@ for (const tab of TABS) {
   const lists = await Promise.all([...chart.nodes.map(({ id }) => id), ...chart.links.map(({ from, to }) => `${from}>${to}`)].map(async (part) => ({ part, list: await list(tab, part, DAYS) })));
   const same = lists.filter(({ part, list }) => {
     const box = part.includes(">") ? chart.links.find(({ from, to }) => `${from}>${to}` === part) : chart.nodes.find(({ id }) => id === part);
-    return list.count !== box.count || (list.count <= 100 ? sum(list.items) !== box.value : list.items.length !== 100);
+    return list.count !== box.count || list.items.length !== list.count || sum(list.items) !== box.value;
   });
   check(`${tab}: the list behind every box and band agrees with the chart`, same.length === 0, same);
 }
@@ -46,6 +46,13 @@ const open = await one("SELECT count(*)::int AS n FROM booking_request WHERE sta
 check("Requests: the ones without a booking are the ones on the Requests screen", node(all, "open") === open.n, { chart: node(all, "open"), open });
 const queue = await one("SELECT count(*)::int AS n FROM booking WHERE status = 'queued'");
 check("Requests: the queue matches the board", node(all, "queued") === queue.n, { chart: node(all, "queued"), queue });
+
+const waits = await list("requests", "queued", "from=2024-01-01&to=2026-12-31");
+check("Requests: the list of those who wait starts with the longest wait, and each can be called", waits.items.every(({ day, phone }, i) => phone && (i === 0 || day >= waits.items[i - 1].day)), waits.items.slice(0, 5));
+check("Requests: someone in the queue does not count as booked", !all.links.some(({ from, to }) => from === "booked" && to === "queued"));
+const given = (await list("requests", "scheduled", "from=2024-01-01&to=2026-12-31")).items.find(({ href }) => href.includes("&day="));
+const [, bookingId, workDay] = given?.href.match(/booking=(\d+)&day=([\d-]+)/) ?? [];
+check("Requests: a job's link opens the board on its own day", (await one("SELECT count(*)::int AS n FROM machine_schedule WHERE booking_id = $1 AND NOT is_cancelled AND (starts_at AT TIME ZONE 'Asia/Kolkata')::date = $2", [bookingId, workDay])).n > 0, given);
 
 const services = await q("SELECT id FROM rental_service");
 const villages = await q("SELECT id FROM village");
@@ -73,7 +80,12 @@ const late = await one(`SELECT coalesce(sum(greatest(0, least(so_far - paid, tot
   FROM invoice i JOIN invoice_line il ON il.invoice_id = i.id WHERE NOT i.is_void GROUP BY i.id) b WHERE due_on < (now() AT TIME ZONE 'Asia/Kolkata')::date`);
 check("Payments: late money is the bills past their date", node(ever, "late") === paise(late.late), { chart: node(ever, "late"), late });
 
+const thisSeason = await read("payments");
+check("Payments: late money on older bills is told, not hidden", node(thisSeason, "late") + (thisSeason.older?.value ?? 0) === paise(late.late), { late, inChart: node(thisSeason, "late"), older: thisSeason.older });
+
 const machines = await read("machines", "period=week");
+const busy = new Set((await list("machines", "worked", "period=week")).items.map(({ title }) => title));
+check("Machines: the ones named as unused did no work", machines.unused.length + busy.size === (await one("SELECT count(*)::int AS n FROM machine WHERE status <> 'retired'")).n && machines.unused.every((code) => !busy.has(code)), machines.unused);
 const inUse = await one("SELECT count(*)::int AS n FROM machine WHERE status <> 'retired'");
 check("Machines: every machine's time is counted", (await Promise.all(machines.nodes.filter(({ column }) => column === 0).map(({ count }) => count))).reduce((a, b) => a + b, 0) === inUse.n, machines.nodes);
 const oneType = await Promise.all(types.map(({ id }) => read("machines", `period=week&type=${id}`)));

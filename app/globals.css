@@ -811,8 +811,10 @@ html:not([data-saved]) .saved-only {
 }
 .sankey button > span {
   font-size: 0.8125rem;
-  /* Names can stand on a band, so they carry their own light edge. */
-  text-shadow: 0 0 3px #fcf9f4, 0 0 3px #fcf9f4, 0 0 6px #fcf9f4;
+  /* Names can stand on a band, so they carry their own light ground. */
+  padding: 0 0.25rem;
+  border-radius: 0.25rem;
+  background: #fcf9f4d9;
 }
 .sankey button :is(b, span span) {
   display: block;

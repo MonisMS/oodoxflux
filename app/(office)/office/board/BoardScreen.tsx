@@ -7,12 +7,13 @@ import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import type { DaySchedule, QueueRow } from "@/shared/schemas/board";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
 import { Notice, PageHeader, Tabs } from "@/components/kit";
 import { Problem, useErrorText } from "../khata/parts";
 import { BookingDialog } from "./BookingDialog";
 import { DayBoard } from "./DayBoard";
-import { addDays, REFRESH } from "./parts";
+import { addDays, forgetBooking, REFRESH } from "./parts";
 import { WaitingList } from "./WaitingList";
 
 const ARROW = "grid size-9 place-items-center rounded-lg text-muted hover:bg-canvas hover:text-ink pointer-coarse:size-11";
@@ -21,9 +22,12 @@ export function BoardScreen({ today }: { today: string }) {
   const { t, i18n } = useTranslation();
   const errorText = useErrorText();
   const [tab, setTab] = useUrlTab("view", ["board", "queue"], "board");
-  const [day, setDay] = useState(today);
+  // A link can open one booking: ?booking=12&day=2026-12-28 on the board, ?view=queue&booking=12 in the queue.
+  const params = useSearchParams();
+  const linked = Number(params.get("booking")) || null;
+  const [day, setDay] = useState(() => (/^20\d\d-\d\d-\d\d$/.test(params.get("day") ?? "") && !Number.isNaN(Date.parse(params.get("day")!)) ? params.get("day")! : today));
   const [busyOnly, setBusyOnly] = useState(false);
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState(tab === "board" ? linked : null);
   const [saved, setSaved] = useState<{ day: string; farmer: string } | null>(null);
   const board = useQuery({
     queryKey: ["board", "day", day],
@@ -128,17 +132,18 @@ export function BoardScreen({ today }: { today: string }) {
             </Notice>
           )}
           {queue.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
-          {queue.data && <WaitingList rows={queue.data} onBooked={(on, farmer) => setSaved({ day: on, farmer })} onPlanned={show} />}
+          {queue.data && <WaitingList rows={queue.data} linked={linked} onBooked={(on, farmer) => setSaved({ day: on, farmer })} onPlanned={show} />}
         </>
       )}
       {open !== null && (
         <BookingDialog
           key={open}
           id={open}
-          onClose={() => setOpen(null)}
+          onClose={() => { setOpen(null); forgetBooking(); }}
           onMoved={(on) => {
             setOpen(null);
             show(on);
+            forgetBooking();
           }}
         />
       )}
