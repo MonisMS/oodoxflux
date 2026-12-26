@@ -1,44 +1,16 @@
 import "server-only";
 import { rows, sql, type Db } from "../db";
 import { SOWING_RAIN_MM } from "../rain";
+import { seasonStart } from "../rain/queries";
 import { indiaDay } from "@/shared/dates";
+import type {
+  PublicQueueData,
+  PublicQueueEntry,
+  PublicQueueFilterOption,
+  PublicQueueReason,
+} from "@/shared/schemas/public-queue";
 
-export type PublicQueueReason =
-  | "waiting_for_machine"
-  | "waiting_for_rain"
-  | "booked_for_date"
-  | "moved_by_rain"
-  | "moved_by_breakdown"
-  | "moved_by_leave";
-
-export interface PublicQueueFilterOption {
-  key: string; // e.g. "service:1", "tool:battery_sprayer", "tool:water_pump"
-  serviceId: number;
-  toolKind: "battery_sprayer" | "water_pump" | null;
-  label: string;
-  labelHi: string;
-}
-
-export interface PublicQueueEntry {
-  position: number;
-  bookingCode: string;
-  villageName: string;
-  villageNameHi: string | null;
-  preferredDate: string;
-  scheduledAt: string | null;
-  status: "queued" | "scheduled";
-  reason: PublicQueueReason;
-  rainMm: number | null;
-  movedUp: boolean;
-  movedUpReason: string | null;
-}
-
-export interface PublicQueueData {
-  filters: PublicQueueFilterOption[];
-  activeFilter: string;
-  entries: PublicQueueEntry[];
-  updatedAt: string;
-}
+export type { PublicQueueData, PublicQueueEntry, PublicQueueFilterOption, PublicQueueReason };
 
 type RowOf<T> = T & Record<string, unknown>;
 const typedRows = <T>(db: Db, query: ReturnType<typeof sql>) => rows<RowOf<T>>(db, query);
@@ -82,6 +54,40 @@ export async function listPublicQueueFilters(db: Db): Promise<PublicQueueFilterO
 }
 
 /**
+ * Strips phone numbers and long digit runs from staff override notes before public display.
+ * Preserves ISO calendar dates (YYYY-MM-DD).
+ */
+export function sanitizePublicOverrideReason(reason: string | null): string | null {
+  if (!reason) return null;
+  const preservedDates: string[] = [];
+  const withPlaceholders = reason.replace(
+    /\b(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b/g,
+    (match) => {
+      const idx = preservedDates.length;
+      preservedDates.push(match);
+      return `__ISO_DATE_${idx}__`;
+    },
+  );
+  const stripped = withPlaceholders
+    .replace(/\(\s*\+\d{1,4}\s*\)[\s.-]*(?:\d[\s().-]*){6,}\d/g, " ")
+    .replace(/(?:\+?\d[\s().-]*){9,}\d/g, " ")
+    .replace(/\b\d{3,5}[\s.-]\d{3,5}(?:[\s.-]\d{2,5})?\b/g, " ")
+    .replace(/\d{6,}/g, " ")
+    .replace(/\(\s*\)/g, " ")
+    .replace(/\s+([,;:])/g, "$1")
+    .replace(/([,;:])(?:\s*[,;:])+/g, "$1")
+    .replace(/\s*[,;:/|•·-]+\s*(?=[,;:/|•·-]|$)/g, " ")
+    .replace(/^\s*[,;:/|•·-]+\s*/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const restored = stripped.replace(/__ISO_DATE_(\d+)__/g, (full, rawIdx: string) => {
+    const idx = Number(rawIdx);
+    return idx >= 0 && idx < preservedDates.length ? preservedDates[idx]! : full;
+  });
+  return restored.length > 0 ? restored : null;
+}
+
+/**
  * Privacy-safe public queue.
  * IMPORTANT: Never select farmer names, phone numbers, field labels, area, or money here.
  */
@@ -93,8 +99,7 @@ export async function listPublicQueue(db: Db, requestedFilter?: string): Promise
   }
 
   const today = indiaDay(new Date());
-  const year = Number(today.slice(0, 4)) - (today.slice(5, 7) < "06" ? 1 : 0);
-  const seasonStart = `${year}-06-01`;
+  const start = seasonStart(today);
 
   const rawRows = await typedRows<{
     id: number;
@@ -106,6 +111,7 @@ export async function listPublicQueue(db: Db, requestedFilter?: string): Promise
     crop: string | null;
     queuePriority: number;
     queueOverrideReason: string | null;
+    queuePosition: number | null;
     scheduledAt: string | null;
     replanCause: "rain" | "breakdown" | "leave" | null;
     rainMm: number;
@@ -120,23 +126,26 @@ export async function listPublicQueue(db: Db, requestedFilter?: string): Promise
                b.crop,
                b.queue_priority AS "queuePriority",
                b.queue_override_reason AS "queueOverrideReason",
-               (SELECT min(ms.starts_at + make_interval(mins => ms.travel_minutes::int))::text
+               bq.queue_position::int AS "queuePosition",
+               (SELECT to_char(min(ms.starts_at + make_interval(mins => coalesce(ms.travel_minutes, 0)::int)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                 FROM machine_schedule ms
                 WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled) AS "scheduledAt",
+               -- replan has no draft/status column (verified against migrations 0019 & 0020 and applyReplan): every row is already applied.
                (SELECT rp.cause
                 FROM replan_item ri
                 JOIN replan rp ON rp.id = ri.replan_id
                 WHERE ri.booking_id = b.id AND ri.result IN ('moved', 'queued')
-                ORDER BY ri.id DESC LIMIT 1) AS "replanCause",
+                ORDER BY rp.created_at DESC, ri.id DESC LIMIT 1) AS "replanCause",
                (SELECT coalesce(sum(rf.mm), 0)::float8
                 FROM rainfall rf
                 WHERE rf.village_id = v.id
-                  AND rf.rained_on BETWEEN ${seasonStart}::date AND ${today}::date) AS "rainMm"
+                  AND rf.rained_on BETWEEN ${start}::date AND ${today}::date) AS "rainMm"
         FROM booking b
         JOIN rental_service rs ON rs.id = b.rental_service_id
         JOIN farmer f ON f.id = b.farmer_id
         LEFT JOIN field fl ON fl.id = b.field_id
         JOIN village v ON v.id = coalesce(fl.village_id, f.village_id)
+        LEFT JOIN booking_queue bq ON bq.booking_id = b.id
         WHERE b.status IN ('queued', 'scheduled')
           AND b.rental_service_id = ${selected.serviceId}
           ${
@@ -152,7 +161,7 @@ export async function listPublicQueue(db: Db, requestedFilter?: string): Promise
         LIMIT 100`,
   );
 
-  const entries: PublicQueueEntry[] = rawRows.map((row, idx) => {
+  const entries: PublicQueueEntry[] = rawRows.map((row) => {
     let reason: PublicQueueReason;
     let rainMm: number | null = null;
     if (row.replanCause === "rain") {
@@ -171,7 +180,7 @@ export async function listPublicQueue(db: Db, requestedFilter?: string): Promise
     }
 
     return {
-      position: idx + 1,
+      position: row.status === "queued" ? row.queuePosition : null,
       bookingCode: `DHR-${String(row.id).padStart(4, "0")}`,
       villageName: row.villageName,
       villageNameHi: row.villageNameHi,
@@ -181,7 +190,7 @@ export async function listPublicQueue(db: Db, requestedFilter?: string): Promise
       reason,
       rainMm,
       movedUp: row.queuePriority > 0,
-      movedUpReason: row.queuePriority > 0 ? row.queueOverrideReason : null,
+      movedUpReason: row.queuePriority > 0 ? sanitizePublicOverrideReason(row.queueOverrideReason) : null,
     };
   });
 

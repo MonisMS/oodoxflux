@@ -1,6 +1,7 @@
 import "server-only";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
+import { isUniqueViolation } from "../farmers/pg-errors";
 import { audit, createBooking, type Actor } from "../scheduling/bookings";
 import type {
   GroupBookingInput,
@@ -83,12 +84,22 @@ export async function createGroup(tx: Tx, input: GroupCreateInput, actor: Actor)
     throw new AppError(409, "GROUP_EXISTS", "A group with this name already exists in that village.", { name: "Already exists" });
   }
 
-  const [created] = await rows<{ id: number }>(
-    tx,
-    sql`INSERT INTO farmer_group (name, village_id, leader_farmer_id)
-        VALUES (${input.name}, ${input.villageId}, ${input.leaderFarmerId ?? null})
-        RETURNING id`,
-  );
+  let created: { id: number } | undefined;
+  try {
+    [created] = await rows<{ id: number }>(
+      tx,
+      sql`INSERT INTO farmer_group (name, village_id, leader_farmer_id)
+          VALUES (${input.name}, ${input.villageId}, ${input.leaderFarmerId ?? null})
+          RETURNING id`,
+    );
+  } catch (error) {
+    if (isUniqueViolation(error, "farmer_group_village_id_name_key")) {
+      throw new AppError(409, "GROUP_EXISTS", "A group with this name already exists in that village.", {
+        name: "Already exists",
+      });
+    }
+    throw error;
+  }
   const id = created!.id;
   if (input.leaderFarmerId) {
     await tx.execute(sql`UPDATE farmer SET farmer_group_id = ${id} WHERE id = ${input.leaderFarmerId} AND farmer_group_id IS NULL`);
@@ -123,11 +134,38 @@ export async function bookGroup(
     seen.add(key);
   }
 
+  // Lock distinct farmer rows in ascending ID order to avoid deadlocks under concurrent bookings.
+  const distinctFarmerIds = [...new Set(input.rows.map((r) => r.farmerId))].sort((a, b) => a - b);
+  const farmerGroupById = new Map<number, number | null>();
+  for (const farmerId of distinctFarmerIds) {
+    const [farmer] = await rows<{ id: number; farmerGroupId: number | null }>(
+      tx,
+      sql`SELECT id, farmer_group_id AS "farmerGroupId" FROM farmer WHERE id = ${farmerId} FOR UPDATE`,
+    );
+    if (farmer) {
+      farmerGroupById.set(farmer.id, farmer.farmerGroupId);
+    }
+  }
+
   const bookings: GroupBookingResult["bookings"] = [];
   for (let i = 0; i < input.rows.length; i++) {
     const row = input.rows[i]!;
-    // If a member has no group yet, attach them to this group so the agreed group rate applies automatically.
-    await tx.execute(sql`UPDATE farmer SET farmer_group_id = ${groupId} WHERE id = ${row.farmerId} AND farmer_group_id IS NULL`);
+    if (!farmerGroupById.has(row.farmerId)) {
+      throw new AppError(400, "NOT_FOUND", `Row ${i + 1}: Choose a saved farmer.`, {
+        [`rows.${i}.farmerId`]: "Farmer not found",
+      });
+    }
+    const farmerGroupId = farmerGroupById.get(row.farmerId)!;
+    if (farmerGroupId !== null && farmerGroupId !== groupId) {
+      throw new AppError(409, "OTHER_GROUP", `Row ${i + 1}: This farmer already belongs to another group.`, {
+        [`rows.${i}.farmerId`]: "Belongs to another group",
+      });
+    }
+    if (farmerGroupId === null) {
+      // If a member has no group yet, attach them to this group so the agreed group rate applies automatically.
+      await tx.execute(sql`UPDATE farmer SET farmer_group_id = ${groupId} WHERE id = ${row.farmerId}`);
+      farmerGroupById.set(row.farmerId, groupId);
+    }
     try {
       const result = await createBooking(
         tx,

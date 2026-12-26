@@ -7,7 +7,7 @@ import { Logo } from "@/components/Logo";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
-import type { PublicQueueData } from "@/server/requests/public-queue";
+import type { PublicQueueData } from "@/shared/schemas/public-queue";
 
 export function PublicQueueScreen({ initialData }: { initialData: PublicQueueData }) {
   const { t, i18n } = useTranslation();
@@ -78,8 +78,14 @@ export function PublicQueueScreen({ initialData }: { initialData: PublicQueueDat
           {data.entries.map((entry) => (
             <li key={entry.bookingCode} className={`${ui.card} flex flex-wrap items-center justify-between gap-3 p-4`}>
               <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-base font-bold text-brand-800">
-                  {entry.position}
+                <span
+                  className={
+                    entry.position === null
+                      ? "flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-canvas text-base font-bold text-brand-800"
+                      : "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-base font-bold text-brand-800"
+                  }
+                >
+                  {entry.position === null ? <span aria-hidden="true">✓</span> : entry.position}
                 </span>
                 <div>
                   <p className="font-semibold">

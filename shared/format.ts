@@ -4,7 +4,6 @@
 export type AreaUnit = "acre" | "bigha";
 
 const AREA_DECIMALS = 2;
-const FACTOR_DECIMALS = 4;
 
 /** Parses a non-negative decimal into an integer scaled by 10^decimals ("12.5", 2 -> 1250n). */
 function toScaledInteger(value: string | number, decimals: number): bigint {
@@ -21,9 +20,24 @@ function toScaledInteger(value: string | number, decimals: number): bigint {
 }
 
 const ZERO = BigInt(0);
+const TEN = BigInt(10);
+const TWO = BigInt(2);
 const HUNDRED = BigInt(100);
-const HALF_SCALE = BigInt(5000);
-const FULL_SCALE = BigInt(10000);
+
+/** Parses a non-negative decimal with arbitrary precision, stripping trailing fractional zeros. */
+function parseDecimalScaled(value: string | number): { scaled: bigint; decimals: number } {
+  const text = String(value).trim();
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!match) {
+    throw new RangeError(`"${text}" is not a positive decimal number`);
+  }
+  const [, whole = "0", fraction = ""] = match;
+  const trimmedFraction = fraction.replace(/0+$/, "");
+  return {
+    scaled: BigInt(whole + trimmedFraction),
+    decimals: trimmedFraction.length,
+  };
+}
 
 /** Formats an integer scaled by 10^2 as a decimal string (300 -> "3.00"). */
 function fromHundredths(hundredths: bigint): string {
@@ -48,9 +62,14 @@ export function toAcres(
   if (acresPerBigha === undefined) {
     throw new RangeError("acresPerBigha is required to convert bigha to acres");
   }
-  const factor = toScaledInteger(acresPerBigha, FACTOR_DECIMALS);
-  // area (x10^2) * factor (x10^4) gives acres x10^6; round half up back to x10^2.
-  const acresHundredths = (areaHundredths * factor + HALF_SCALE) / FULL_SCALE;
+  const { scaled: factor, decimals: factorDecimals } = parseDecimalScaled(acresPerBigha);
+  if (factor <= ZERO) {
+    throw new RangeError("acresPerBigha must be greater than zero");
+  }
+  // area (x10^2) * factor (x10^factorDecimals); round half up back to x10^2.
+  const fullScale = TEN ** BigInt(factorDecimals);
+  const halfScale = fullScale / TWO;
+  const acresHundredths = (areaHundredths * factor + halfScale) / fullScale;
   if (areaHundredths > ZERO && acresHundredths === ZERO) {
     throw new RangeError("The area is smaller than 0.01 acre");
   }
@@ -89,8 +108,10 @@ function groupIndian(digits: string): string {
 export function formatMoney(amount: string): string {
   const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(amount.trim());
   if (!match) return amount;
-  const [, sign = "", whole = "0", fraction = ""] = match;
+  const [, rawSign = "", whole = "0", fraction = ""] = match;
   const paise = fraction.padEnd(2, "0").slice(0, 2);
-  const grouped = groupIndian(whole.replace(/^0+(?=\d)/, ""));
+  const normalizedWhole = whole.replace(/^0+(?=\d)/, "");
+  const sign = normalizedWhole === "0" && paise === "00" ? "" : rawSign;
+  const grouped = groupIndian(normalizedWhole);
   return `${sign}₹${grouped}${paise === "00" ? "" : `.${paise}`}`;
 }

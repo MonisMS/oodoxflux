@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { When } from "@/components/When";
 import { ApiError, call } from "@/lib/api-client";
@@ -57,32 +57,50 @@ export function RequestsScreen({
   const [declineId, setDeclineId] = useState<number | null>(null);
   const [declineReason, setDeclineReason] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
+  const [actionFields, setActionFields] = useState<Record<string, string>>({});
+  const audioInputRef = useRef<HTMLInputElement>(null);
+  const lookupSeqRef = useRef(0);
+  const listSeqRef = useRef(0);
+
+  function formatApiError(err: ApiError): string {
+    return err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message);
+  }
+
+  function resetRowActionState() {
+    setCbName("");
+    setCbVillageId(villages[0]?.id ?? "");
+    setDeclineReason("");
+    setActionFields({});
+  }
 
   async function loadList(nextStatus: RequestStatus) {
+    const seq = ++listSeqRef.current;
     setLoading(true);
     setStatus(nextStatus);
     setCallBackId(null);
     setBookingId(null);
     setDeclineId(null);
+    resetRowActionState();
     try {
       const data = await call<{ items: RequestItem[] }>(`/api/requests?status=${nextStatus}`);
-      setItems(data.items);
+      if (seq === listSeqRef.current) setItems(data.items);
     } catch (err) {
-      if (err instanceof ApiError) setError(err.message);
+      if (seq === listSeqRef.current && err instanceof ApiError) setError(formatApiError(err));
     } finally {
-      setLoading(false);
+      if (seq === listSeqRef.current) setLoading(false);
     }
   }
 
   async function handlePhoneChange(value: string) {
+    const seq = ++lookupSeqRef.current;
     const cleaned = value.replace(/\D/g, "").slice(0, 10);
     setCallerPhone(cleaned);
     if (PHONE_PATTERN.test(cleaned)) {
       try {
         const res = await call<FarmerLookupResult>(`/api/farmers/lookup?phone=${cleaned}`);
-        setLookup(res.farmer);
+        if (seq === lookupSeqRef.current) setLookup(res.farmer);
       } catch {
-        setLookup(null);
+        if (seq === lookupSeqRef.current) setLookup(null);
       }
     } else {
       setLookup(null);
@@ -92,10 +110,20 @@ export function RequestsScreen({
   async function uploadVoiceNote(reqId: number, file: File) {
     const fd = new FormData();
     fd.append("audio", file);
-    const response = await fetch(`/api/requests/${reqId}/voice-note`, { method: "POST", body: fd });
+    let response: Response;
+    try {
+      response = await fetch(`/api/requests/${reqId}/voice-note`, { method: "POST", body: fd });
+    } catch {
+      throw new ApiError(0, "NO_CONNECTION", "No connection.");
+    }
     if (!response.ok) {
       const data = await response.json().catch(() => null);
-      throw new ApiError(response.status, data?.error?.code ?? "UPLOAD_FAILED", data?.error?.message ?? "Upload failed.");
+      throw new ApiError(
+        response.status,
+        data?.error?.code ?? "UPLOAD_FAILED",
+        data?.error?.message ?? "Upload failed.",
+        data?.error?.fields,
+      );
     }
   }
 
@@ -104,7 +132,8 @@ export function RequestsScreen({
     setError("");
     setBanner("");
     setFormFields({});
-    if (audioFile && audioFile.size > MAX_VOICE_NOTE_BYTES) {
+    const pendingAudio = channel !== "missed_call" ? audioFile : null;
+    if (pendingAudio && pendingAudio.size > MAX_VOICE_NOTE_BYTES) {
       setError(t("requests.audioTooLarge"));
       return;
     }
@@ -117,20 +146,28 @@ export function RequestsScreen({
         if (note.trim()) body.note = note.trim();
       }
       const res = await call<{ request: RequestItem; merged: boolean }>("/api/requests", { body });
-      if (audioFile) {
-        await uploadVoiceNote(res.request.id, audioFile);
+      let audioFailed = false;
+      if (pendingAudio) {
+        try {
+          await uploadVoiceNote(res.request.id, pendingAudio);
+        } catch {
+          audioFailed = true;
+        }
       }
+      lookupSeqRef.current += 1;
       setCallerPhone("");
       setNote("");
       setRentalServiceId("");
       setFarmerGroupId("");
       setAudioFile(null);
+      if (audioInputRef.current) audioInputRef.current.value = "";
       setLookup(null);
       setBanner(res.merged ? t("requests.merged") : t("requests.logged"));
+      if (audioFailed) setError(t("requests.audioFailedAfterSave"));
       await loadList("new");
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
-      setError(err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message));
+      setError(formatApiError(err));
       setFormFields(err.fields);
     } finally {
       setSaving(false);
@@ -143,6 +180,7 @@ export function RequestsScreen({
     setError("");
     if (file.size > MAX_VOICE_NOTE_BYTES) {
       setError(t("requests.audioTooLarge"));
+      e.target.value = "";
       return;
     }
     setActionBusy(true);
@@ -151,7 +189,7 @@ export function RequestsScreen({
       setBanner(t("requests.audioSaved"));
       await loadList(status);
     } catch (err) {
-      if (err instanceof ApiError) setError(err.message);
+      if (err instanceof ApiError) setError(formatApiError(err));
     } finally {
       setActionBusy(false);
       e.target.value = "";
@@ -160,16 +198,20 @@ export function RequestsScreen({
 
   async function handleCallBack(item: RequestItem, createNewFarmer: boolean) {
     setError("");
+    setActionFields({});
     setActionBusy(true);
     try {
       const body = createNewFarmer ? { fullName: cbName, villageId: cbVillageId || undefined } : {};
       await call(`/api/requests/${item.id}/call-back`, { body });
       setCallBackId(null);
-      setCbName("");
+      resetRowActionState();
       setBanner(t("requests.calledBackDone"));
       await loadList("called_back");
     } catch (err) {
-      if (err instanceof ApiError) setError(err.message);
+      if (err instanceof ApiError) {
+        setError(formatApiError(err));
+        setActionFields(err.fields);
+      }
     } finally {
       setActionBusy(false);
     }
@@ -177,14 +219,18 @@ export function RequestsScreen({
 
   async function handleDecline(itemId: number) {
     setError("");
+    setActionFields({});
     setActionBusy(true);
     try {
       await call(`/api/requests/${itemId}/decline`, { body: { note: declineReason } });
       setDeclineId(null);
-      setDeclineReason("");
+      resetRowActionState();
       await loadList(status);
     } catch (err) {
-      if (err instanceof ApiError) setError(err.message);
+      if (err instanceof ApiError) {
+        setError(formatApiError(err));
+        setActionFields(err.fields);
+      }
     } finally {
       setActionBusy(false);
     }
@@ -216,7 +262,13 @@ export function RequestsScreen({
               key={ch}
               type="button"
               aria-pressed={channel === ch}
-              onClick={() => setChannel(ch)}
+              onClick={() => {
+                if (ch === "missed_call") {
+                  setAudioFile(null);
+                  if (audioInputRef.current) audioInputRef.current.value = "";
+                }
+                setChannel(ch);
+              }}
               className={channel === ch ? ui.primary : ui.secondary}
             >
               {t(`requests.channels.${ch}`)}
@@ -298,7 +350,7 @@ export function RequestsScreen({
         {channel !== "missed_call" && (
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-sm font-medium">
-              <span className="mb-1 block">{t("replan.note")}</span>
+              <span className="mb-1 block">{t("requests.note")}</span>
               <textarea
                 rows={2}
                 value={note}
@@ -309,6 +361,7 @@ export function RequestsScreen({
             <label className="block text-sm font-medium">
               <span className="mb-1 block">{t("requests.voiceNote")}</span>
               <input
+                ref={audioInputRef}
                 type="file"
                 accept="audio/*"
                 onChange={(e) => setAudioFile(e.target.files?.[0] ?? null)}
@@ -330,7 +383,10 @@ export function RequestsScreen({
             key={st}
             type="button"
             aria-pressed={status === st}
-            onClick={() => void loadList(st)}
+            onClick={() => {
+              setError("");
+              void loadList(st);
+            }}
             className={status === st ? ui.primary : ui.secondary}
           >
             {t(`requests.statuses.${st}`)}
@@ -400,6 +456,7 @@ export function RequestsScreen({
                         if (item.farmerId) {
                           void handleCallBack(item, false);
                         } else {
+                          resetRowActionState();
                           setCallBackId(callBackId === item.id ? null : item.id);
                           setDeclineId(null);
                           setBookingId(null);
@@ -416,6 +473,7 @@ export function RequestsScreen({
                       disabled={actionBusy}
                       className={ui.primary}
                       onClick={() => {
+                        resetRowActionState();
                         setBookingId(bookingId === item.id ? null : item.id);
                         setCallBackId(null);
                         setDeclineId(null);
@@ -440,6 +498,7 @@ export function RequestsScreen({
                     disabled={actionBusy}
                     className={ui.secondary}
                     onClick={() => {
+                      resetRowActionState();
                       setDeclineId(declineId === item.id ? null : item.id);
                       setCallBackId(null);
                       setBookingId(null);
@@ -454,14 +513,30 @@ export function RequestsScreen({
                 <div className="mt-4 space-y-3 rounded-xl border border-line bg-canvas p-4">
                   <p className="text-sm font-medium">{t("requests.newCallerPrompt")}</p>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <input
-                      type="text"
-                      value={cbName}
-                      onChange={(e) => setCbName(e.target.value)}
-                      placeholder={t("farmers.name")}
-                      className={ui.input}
-                    />
-                    <VillagePicker villages={villages} value={cbVillageId} onChange={setCbVillageId} />
+                    <div>
+                      <input
+                        type="text"
+                        value={cbName}
+                        aria-invalid={Boolean(actionFields.fullName)}
+                        onChange={(e) => setCbName(e.target.value)}
+                        placeholder={t("farmers.name")}
+                        className={ui.input}
+                      />
+                      {actionFields.fullName && (
+                        <span className="mt-1 block text-xs text-danger">{actionFields.fullName}</span>
+                      )}
+                    </div>
+                    <div>
+                      <VillagePicker
+                        villages={villages}
+                        value={cbVillageId}
+                        onChange={setCbVillageId}
+                        invalid={Boolean(actionFields.villageId)}
+                      />
+                      {actionFields.villageId && (
+                        <span className="mt-1 block text-xs text-danger">{actionFields.villageId}</span>
+                      )}
+                    </div>
                   </div>
                   <div className="flex gap-2">
                     <button
@@ -472,7 +547,14 @@ export function RequestsScreen({
                     >
                       {t("requests.saveAndCallBack")}
                     </button>
-                    <button type="button" className={ui.secondary} onClick={() => setCallBackId(null)}>
+                    <button
+                      type="button"
+                      className={ui.secondary}
+                      onClick={() => {
+                        setCallBackId(null);
+                        resetRowActionState();
+                      }}
+                    >
                       {t("farmers.cancel")}
                     </button>
                   </div>
@@ -481,13 +563,19 @@ export function RequestsScreen({
 
               {declineId === item.id && (
                 <div className="mt-4 space-y-3 rounded-xl border border-danger/30 bg-danger-50/40 p-4">
-                  <input
-                    type="text"
-                    value={declineReason}
-                    onChange={(e) => setDeclineReason(e.target.value)}
-                    placeholder={t("requests.declineReason")}
-                    className={ui.input}
-                  />
+                  <div>
+                    <input
+                      type="text"
+                      value={declineReason}
+                      aria-invalid={Boolean(actionFields.note)}
+                      onChange={(e) => setDeclineReason(e.target.value)}
+                      placeholder={t("requests.declineReason")}
+                      className={ui.input}
+                    />
+                    {actionFields.note && (
+                      <span className="mt-1 block text-xs text-danger">{actionFields.note}</span>
+                    )}
+                  </div>
                   <div className="flex gap-2">
                     <button
                       type="button"
@@ -497,7 +585,14 @@ export function RequestsScreen({
                     >
                       {t("requests.confirmDecline")}
                     </button>
-                    <button type="button" className={ui.secondary} onClick={() => setDeclineId(null)}>
+                    <button
+                      type="button"
+                      className={ui.secondary}
+                      onClick={() => {
+                        setDeclineId(null);
+                        resetRowActionState();
+                      }}
+                    >
                       {t("farmers.cancel")}
                     </button>
                   </div>

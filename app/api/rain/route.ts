@@ -1,13 +1,14 @@
-import { api, readBody } from "@/server/api";
+import { api, readBody, readQuery } from "@/server/api";
 import { getDb, withTransaction } from "@/server/db";
 import { rainTotal } from "@/server/rain";
 import { listRecentRainfall, listVillageRain, recordRainfall } from "@/server/rain/queries";
 import { indiaDay } from "@/shared/dates";
 import { OFFICE } from "@/shared/roles";
-import { rainEntrySchema } from "@/shared/schemas/rain";
+import { rainDayQuerySchema, rainEntrySchema } from "@/shared/schemas/rain";
 
 export const GET = api(OFFICE, async ({ request }) => {
-  const day = new URL(request.url).searchParams.get("day") || indiaDay(new Date());
+  const query = readQuery(request, rainDayQuerySchema);
+  const day = query.day ?? indiaDay(new Date());
   const db = getDb();
   const [villages, recent] = await Promise.all([listVillageRain(db, day), listRecentRainfall(db)]);
   return { day, villages, recent };

@@ -195,6 +195,9 @@ export function RainScreen({
                     type="button"
                     className={ui.secondary}
                     onClick={() => {
+                      setError("");
+                      setBanner("");
+                      setFields({});
                       setVillageId(log.villageId);
                       setRainedOn(log.rainedOn);
                       setMm(String(log.mm));

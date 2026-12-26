@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
@@ -13,6 +13,8 @@ import type {
   VillageItem,
 } from "@/shared/schemas/farmers";
 import { VillagePicker, villageLabel } from "./VillagePicker";
+
+const PAGE_SIZE = 25;
 
 export function FarmersScreen({
   initialItems,
@@ -32,7 +34,9 @@ export function FarmersScreen({
   const [q, setQ] = useState("");
   const [villageFilter, setVillageFilter] = useState<number | "">("");
   const [sort, setSort] = useState<"name" | "newest">("name");
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
+  const refreshSeqRef = useRef(0);
   const [showAdd, setShowAdd] = useState(false);
 
   // Add farmer form state
@@ -45,27 +49,39 @@ export function FarmersScreen({
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
 
-  async function refresh(nextQ = q, nextVillage = villageFilter, nextSort = sort) {
+  async function refresh(nextQ = q, nextVillage = villageFilter, nextSort = sort, nextPage = page) {
+    const seq = ++refreshSeqRef.current;
+    setError("");
     setLoading(true);
     try {
-      const params = new URLSearchParams({ sort });
-      params.set("sort", nextSort);
+      const params = new URLSearchParams({
+        sort: nextSort,
+        page: String(nextPage),
+        pageSize: String(PAGE_SIZE),
+      });
       if (nextQ.trim()) params.set("q", nextQ.trim());
       if (nextVillage) params.set("villageId", String(nextVillage));
       const data = await call<{ items: FarmerListItem[]; total: number }>(`/api/farmers?${params}`);
+      if (seq !== refreshSeqRef.current) return;
       setItems(data.items);
       setTotal(data.total);
     } catch (err) {
-      if (err instanceof ApiError) setError(err.message);
+      if (seq !== refreshSeqRef.current) return;
+      if (err instanceof ApiError) {
+        setError(err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message));
+      }
     } finally {
-      setLoading(false);
+      if (seq === refreshSeqRef.current) setLoading(false);
     }
   }
 
   async function handleSearch(e: FormEvent) {
     e.preventDefault();
-    await refresh();
+    setPage(1);
+    await refresh(q, villageFilter, sort, 1);
   }
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
@@ -231,7 +247,8 @@ export function FarmersScreen({
             value={villageFilter}
             onChange={(next) => {
               setVillageFilter(next);
-              void refresh(q, next, sort);
+              setPage(1);
+              void refresh(q, next, sort, 1);
             }}
             allowAll
           />
@@ -243,7 +260,8 @@ export function FarmersScreen({
             onChange={(e) => {
               const next = e.target.value as "name" | "newest";
               setSort(next);
-              void refresh(q, villageFilter, next);
+              setPage(1);
+              void refresh(q, villageFilter, next, 1);
             }}
             className={ui.input}
           >
@@ -280,6 +298,38 @@ export function FarmersScreen({
             </li>
           ))}
         </ul>
+      )}
+
+      {total > PAGE_SIZE && (
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <button
+            type="button"
+            className={ui.secondary}
+            disabled={loading || page <= 1}
+            onClick={() => {
+              const next = Math.max(1, page - 1);
+              setPage(next);
+              void refresh(q, villageFilter, sort, next);
+            }}
+          >
+            {t("farmers.prevPage")}
+          </button>
+          <span className="text-sm font-medium text-muted">
+            {t("farmers.pageOf", { page, totalPages })}
+          </span>
+          <button
+            type="button"
+            className={ui.secondary}
+            disabled={loading || page >= totalPages}
+            onClick={() => {
+              const next = Math.min(totalPages, page + 1);
+              setPage(next);
+              void refresh(q, villageFilter, sort, next);
+            }}
+          >
+            {t("farmers.nextPage")}
+          </button>
+        </div>
       )}
     </div>
   );

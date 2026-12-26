@@ -109,9 +109,9 @@ const requestSelectSql = sql`
          rs.name AS "serviceName", rs.name_hi AS "serviceNameHi",
          br.note,
          (br.voice_note_path IS NOT NULL) AS "hasVoiceNote",
-         br.received_at::text AS "receivedAt",
+         to_char(br.received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "receivedAt",
          br.status,
-         br.handled_at::text AS "handledAt"
+         to_char(br.handled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "handledAt"
   FROM booking_request br
   LEFT JOIN farmer f ON f.id = br.farmer_id
   LEFT JOIN farmer known ON br.farmer_id IS NULL AND known.phone = br.caller_phone
@@ -124,11 +124,16 @@ export async function listRequests(db: Db, query: RequestListQuery): Promise<Req
   const filters = [sql`br.status = ${query.status}::request_status`];
   if (query.channel) filters.push(sql`br.channel = ${query.channel}::request_channel`);
 
+  const orderBy =
+    query.status === "booked" || query.status === "declined"
+      ? sql`ORDER BY br.handled_at DESC NULLS LAST, br.id DESC`
+      : sql`ORDER BY br.received_at ASC, br.id ASC`;
+
   const base = await typedRows<RequestBaseRow>(
     db,
     sql`${requestSelectSql}
         WHERE ${sql.join(filters, sql` AND `)}
-        ORDER BY br.received_at ASC, br.id ASC
+        ${orderBy}
         LIMIT 100`,
   );
   return attachFields(db, base);
@@ -161,6 +166,8 @@ export async function logRequest(
   // Serialise concurrent calls from the same phone number.
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`booking_request:${input.callerPhone}`}))`);
 
+  const [known] = await rows<{ id: number }>(tx, sql`SELECT id FROM farmer WHERE phone = ${input.callerPhone}`);
+
   if (MERGEABLE_CHANNELS.includes(input.channel)) {
     const [open] = await rows<{ id: number; note: string | null; rentalServiceId: number | null }>(
       tx,
@@ -183,14 +190,14 @@ export async function logRequest(
       await tx.execute(sql`UPDATE booking_request
         SET received_at = least(received_at, ${receivedAt.toISOString()}::timestamptz),
             note = ${mergedNote},
-            rental_service_id = coalesce(rental_service_id, ${input.rentalServiceId ?? null}::smallint)
+            rental_service_id = coalesce(rental_service_id, ${input.rentalServiceId ?? null}::smallint),
+            farmer_id = coalesce(farmer_id, ${known?.id ?? null}::bigint)
         WHERE id = ${open.id}`);
       await audit(tx, actor, "request.merged", "booking_request", open.id, { channel: input.channel });
       return { id: open.id, merged: true };
     }
   }
 
-  const [known] = await rows<{ id: number }>(tx, sql`SELECT id FROM farmer WHERE phone = ${input.callerPhone}`);
   const [created] = await rows<{ id: number }>(
     tx,
     sql`INSERT INTO booking_request (channel, caller_phone, farmer_id, farmer_group_id, rental_service_id, note, received_at)
