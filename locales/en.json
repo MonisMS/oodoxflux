@@ -163,6 +163,24 @@
     "bookedQueued": "Booking #{{id}} added to queue (#{{pos}} in line).",
     "bookedOk": "Booking #{{id}} saved."
   },
+  "rain": {
+    "intro": "Track rainfall since 1 June for each village. Soybean sowing waits until a village reaches 100 mm.",
+    "tooWetLink": "Field too wet today? Open Re-plan.",
+    "logTitle": "Enter rainfall",
+    "date": "Date",
+    "mm": "Rainfall (mm)",
+    "save": "Save rainfall",
+    "saved": "Rainfall saved.",
+    "updated": "Rainfall updated for that day.",
+    "progressTitle": "Progress toward soybean sowing (100 mm)",
+    "ready": "Ready to sow",
+    "waiting": "Waiting for rain",
+    "ofTarget": "{{total}} of {{target}} mm",
+    "lastEntry": "Last entry: {{mm}} mm on {{date}}",
+    "recentTitle": "Recent entries",
+    "noLogs": "No rainfall recorded yet.",
+    "edit": "Edit"
+  },
   "soon": "This screen is being built.",
   "link": {
     "title": "Your bookings and bills",
