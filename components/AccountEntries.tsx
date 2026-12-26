@@ -1,8 +1,9 @@
 "use client";
 import { useTranslation } from "react-i18next";
+import { ui } from "@/lib/ui";
 import { rupees } from "@/shared/money";
-import type { AccountEntry, OperatorAccount } from "@/shared/schemas/accounts";
-import { Empty, Paged } from "./kit";
+import type { AccountPage, OperatorAccount } from "@/shared/schemas/accounts";
+import { Empty, Paged, Stats } from "./kit";
 import { When } from "./When";
 
 /** How the pay adds up: the new hours, and older pay that was not handed over yet. */
@@ -17,24 +18,62 @@ export function PaySum({ account }: { account: OperatorAccount }) {
   );
 }
 
-/** What has happened on an operator's account, newest first. `mine`: the operator is the one reading. */
-export function AccountEntries({ entries, mine = false }: { entries: AccountEntry[]; mine?: boolean }) {
+/** The whole account as one sum, so anyone can see who gives money to whom. `mine`: the operator is the one reading. */
+export function BalanceSum({ account, mine = false }: { account: OperatorAccount; mine?: boolean }) {
+  const { t } = useTranslation();
+  const balance = Number(account.balance);
+  const who = mine ? "accounts.mine" : "accounts";
+  const result = balance === 0 ? "accounts.even" : balance < 0 ? `${who}.resultGive` : `${who}.resultGet`;
+  return (
+    <dl className={`${ui.card} grid gap-3 p-4`}>
+      <div className="flex items-start justify-between gap-3">
+        <dt className="font-medium">{t(`${who}.pay`)}<span className="block text-sm font-normal text-muted"><PaySum account={account} /></span></dt>
+        <dd className="font-semibold whitespace-nowrap">{rupees(account.pay)}</dd>
+      </div>
+      <div className="flex items-start justify-between gap-3">
+        <dt className="font-medium">{t(`${who}.cash`)}</dt>
+        <dd className="font-semibold whitespace-nowrap">− {rupees(account.cash)}</dd>
+      </div>
+      <div className={`-mx-4 -mb-4 flex items-center justify-between gap-3 rounded-b-xl px-4 py-3 font-semibold ${balance < 0 ? "bg-gold-50 text-gold-700" : "bg-brand-50 text-brand-800"}`}>
+        <dt>{t(result)}</dt>
+        <dd className="text-xl whitespace-nowrap">{rupees(account.balance.replace("-", ""))}</dd>
+      </div>
+    </dl>
+  );
+}
+
+const signed = (amount: string) => `${Number(amount) < 0 ? "−" : "+"} ${rupees(amount.replace("-", ""))}`;
+
+/** The ledger, newest first: a plus or a minus on every line, and the balance after it. `mine`: the operator is the one reading. */
+export function AccountEntries({ page, mine = false }: { page: AccountPage; mine?: boolean }) {
   const { t } = useTranslation();
   const who = mine ? "mine" : "theirs";
-  if (entries.length === 0) return <Empty>{t("accounts.none")}</Empty>;
   return (
-    <Paged rows={entries} size={8}>{(page) => (
-      <ul className="divide-y divide-line border-y border-line">
-        {page.map((entry) => (
-          <li key={entry.key} className="flex items-start justify-between gap-3 py-3">
-            <div>
-              <p className="font-medium">{t(`accounts.${who}.${entry.kind}`)}</p>
-              <p className="text-sm text-muted">{entry.farmer && `${entry.farmer}, `}{entry.hours !== null && `${t("rates.hours", { hours: entry.hours })}, `}<When at={entry.at} /></p>
-            </div>
-            <span className="font-semibold whitespace-nowrap">{rupees(entry.amount)}</span>
-          </li>
-        ))}
-      </ul>
-    )}</Paged>
+    <div className="grid gap-4">
+      <Stats items={[
+        { label: t(`accounts.${who}.taken`), value: rupees(page.totals.taken) },
+        { label: t(`accounts.${who}.given`), value: rupees(page.totals.given) },
+        { label: t(`accounts.${who}.paid`), value: rupees(page.totals.paid) },
+      ]} />
+      <p className="text-sm text-muted">{t(`accounts.${who}.signs`)}</p>
+      {page.entries.length === 0 ? <Empty>{t("accounts.none")}</Empty> : (
+        <Paged rows={page.entries} size={8}>{(entries) => (
+          <ul className="divide-y divide-line border-y border-line">
+            {entries.map((entry) => (
+              <li key={entry.key} className="flex items-start justify-between gap-3 py-3">
+                <div>
+                  <p className="font-medium">{t(`accounts.${who}.${entry.kind}`)}</p>
+                  <p className="text-sm text-muted">{entry.farmer && `${entry.farmer}, `}{entry.hours !== null && `${t("rates.hours", { hours: entry.hours })}, `}<When at={entry.at} /></p>
+                </div>
+                <p className="text-right whitespace-nowrap">
+                  <span className={`font-semibold ${Number(entry.amount) < 0 ? "text-gold-700" : "text-brand-700"}`}>{signed(entry.amount)}</span>
+                  <span className="block text-sm text-muted">{t("accounts.after", { amount: Number(entry.after) === 0 ? rupees(0) : signed(entry.after) })}</span>
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}</Paged>
+      )}
+    </div>
   );
 }

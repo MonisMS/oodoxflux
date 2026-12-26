@@ -1,12 +1,13 @@
 import "server-only";
 import { countedCash } from "../billing";
+import { upiAccount } from "../billing/upi";
 import { handOverCash } from "../billing/field-cash";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { audit } from "../scheduling/bookings";
 import type { User } from "../auth/session";
 import { indiaDay } from "@/shared/dates";
-import type { AccountEntry, AccountPage, OperatorAccount, SettleInput } from "@/shared/schemas/accounts";
+import type { AccountEntry, AccountNews, AccountPage, OperatorAccount, SettleInput } from "@/shared/schemas/accounts";
 import { markPaid, payOperator } from "./pay";
 
 // One account for each operator: the pay Dharti owes, less the farmers' cash the operator still holds.
@@ -16,10 +17,16 @@ const yesterday = () => indiaDay(Date.now() - 86_400_000);
 
 /** Hours are rounded once and then multiplied, exactly as when they are paid. Today's work is not counted yet. */
 const accounts = (only?: number) => sql`
-  SELECT a.id, a.name, a.phone, a.wage::text, a.hours::float8 AS hours, a.pay::text, a.cash::text, (a.pay - a.cash)::text AS balance, a.working, a.first::text
+  SELECT a.id, a.name, a.phone, a.wage::text, a.hours::float8 AS hours, a.pay::text, a.cash::text, (a.pay - a.cash)::text AS balance, a.working, a.first::text,
+         CASE WHEN (a.news ->> 'kind' = 'operatorAsks') = (a.pay > a.cash) AND a.pay <> a.cash THEN a.news END AS news
   FROM (
     SELECT u.id, u.full_name AS name, u.phone, u.is_active, u.hourly_wage AS wage, coalesce(work.hours, 0) AS hours, coalesce(work.working, false) AS working, work.first,
-           round(coalesce(work.hours, 0) * u.hourly_wage, 2) + coalesce(waiting.amount, 0) AS pay, coalesce(held.amount, 0)::numeric(12,2) AS cash
+           round(coalesce(work.hours, 0) * u.hourly_wage, 2) + coalesce(waiting.amount, 0) AS pay, coalesce(held.amount, 0)::numeric(12,2) AS cash,
+           -- The last thing said since money last changed hands.
+           (SELECT json_build_object('kind', al.details ->> 'kind', 'at', al.at, 'amount', al.details ->> 'amount') FROM audit_log al
+            WHERE al.entity = 'app_user' AND al.entity_id = u.id AND al.action = 'account.told'
+              AND al.at > ALL (SELECT paid_at FROM operator_payout WHERE operator_id = u.id AND paid_at IS NOT NULL UNION ALL SELECT handed_over_at FROM field_cash WHERE collected_by = u.id AND handed_over_at IS NOT NULL)
+            ORDER BY al.at DESC, al.id DESC LIMIT 1) AS news
     FROM app_user u
     LEFT JOIN (
       SELECT operator_id, round((coalesce(sum(extract(epoch FROM ended_at - started_at)), 0) / 3600)::numeric, 1) AS hours, bool_or(ended_at IS NULL) AS working,
@@ -35,8 +42,8 @@ const accounts = (only?: number) => sql`
 
 type Row = OperatorAccount & { first: string | null };
 const shown = (row: Row): OperatorAccount => {
-  const { id, name, phone, wage, hours, pay, cash, balance, working } = row;
-  return { id, name, phone, wage, hours, pay, cash, balance, working };
+  const { id, name, phone, wage, hours, pay, cash, balance, working, news } = row;
+  return { id, name, phone, wage, hours, pay, cash, balance, working, news };
 };
 
 /** The operators who owe Dharti the most come first. */
@@ -48,24 +55,46 @@ async function readAccount(db: Db | Tx, id: number): Promise<Row> {
   return account;
 }
 
+/** Every plus and minus, with the balance after each. The last balance is always the account's own. */
 export async function accountPage(db: Db, id: number): Promise<AccountPage> {
-  const [account, entries] = await Promise.all([
-    readAccount(db, id),
+  const account = await readAccount(db, id);
+  const midnight = (day: ReturnType<typeof sql>) => sql`((${day})::timestamp AT TIME ZONE 'Asia/Kolkata')`;
+  const ledger = sql`WITH cash AS (
+      SELECT fc.id, fc.amount, fc.collected_at, fc.handed_over_at, f.full_name AS farmer
+      FROM field_cash fc JOIN job_card jc ON jc.id = fc.job_card_id JOIN booking b ON b.id = jc.booking_id JOIN farmer f ON f.id = b.farmer_id
+      WHERE fc.collected_by = ${id} AND ${countedCash}
+    ), line AS (
+      SELECT 'taken-' || id AS key, collected_at AS at, 1 AS step, 'cashTaken' AS kind, -amount AS amount, farmer, NULL::numeric AS hours FROM cash
+      UNION ALL SELECT 'given-' || id, handed_over_at, 2, 'cashGiven', amount, farmer, NULL FROM cash WHERE handed_over_at IS NOT NULL
+      UNION ALL SELECT 'earned-' || id, least(${midnight(sql`period_end + 1`)}, paid_at), 0, 'payEarned', amount, NULL, hours FROM operator_payout WHERE operator_id = ${id}
+      UNION ALL SELECT 'paid-' || id, paid_at, 3, 'payGiven', -amount, NULL, NULL FROM operator_payout WHERE operator_id = ${id} AND paid_at IS NOT NULL
+      UNION ALL SELECT 'earned-now', ${midnight(sql`${yesterday()}::date + 1`)}, 0, 'payEarned', round(${account.hours}::numeric * ${account.wage}::numeric, 2), NULL, ${account.hours}::numeric WHERE ${account.hours}::numeric > 0
+    )`;
+  const [entries, [totals]] = await Promise.all([
     rows<AccountEntry>(
       db,
-      sql`WITH cash AS (
-            SELECT fc.id, fc.amount, fc.collected_at, fc.handed_over_at, f.full_name AS farmer
-            FROM field_cash fc JOIN job_card jc ON jc.id = fc.job_card_id JOIN booking b ON b.id = jc.booking_id JOIN farmer f ON f.id = b.farmer_id
-            WHERE fc.collected_by = ${id} AND ${countedCash}
-          )
-          SELECT e.key, to_json(e.at) #>> '{}' AS at, e.kind, e.amount::text, e.farmer, e.hours::float8 AS hours FROM (
-            SELECT 'taken-' || id AS key, collected_at AS at, 'cashTaken' AS kind, amount, farmer, NULL::numeric AS hours FROM cash
-            UNION ALL SELECT 'given-' || id, handed_over_at, 'cashGiven', amount, farmer, NULL FROM cash WHERE handed_over_at IS NOT NULL
-            UNION ALL SELECT 'pay-' || id, paid_at, 'payGiven', amount, NULL, hours FROM operator_payout WHERE operator_id = ${id} AND paid_at IS NOT NULL
-          ) e ORDER BY e.at DESC, e.key LIMIT 100`,
+      sql`${ledger} SELECT key, to_json(at) #>> '{}' AS at, kind, amount::text, sum(amount) OVER (ORDER BY at, step, key)::text AS after, farmer, hours::float8 AS hours
+          FROM line ORDER BY line.at DESC, step DESC, key DESC LIMIT 200`,
+    ),
+    rows<AccountPage["totals"]>(
+      db,
+      sql`${ledger} SELECT coalesce(-sum(amount) FILTER (WHERE kind = 'cashTaken'), 0)::text AS taken, coalesce(sum(amount) FILTER (WHERE kind = 'cashGiven'), 0)::text AS given,
+                           coalesce(-sum(amount) FILTER (WHERE kind = 'payGiven'), 0)::text AS paid FROM line`,
     ),
   ]);
-  return { account: shown(account), entries };
+  return { account: shown(account), totals: totals!, entries, upi: upiAccount() };
+}
+
+/** One side tells the other: pay is asked for, cash is asked for, or cash was given. Saying the same thing twice changes nothing. */
+export async function tellAccount(tx: Tx, id: number, kind: AccountNews["kind"], user: User): Promise<void> {
+  await tx.execute(sql`SELECT 1 FROM app_user WHERE id = ${id} FOR UPDATE`);
+  const account = await readAccount(tx, id);
+  const balance = Number(account.balance);
+  if (kind === "operatorAsks" ? balance <= 0 : balance >= 0) throw new AppError(409, "PAY_CHANGED", "The amounts have changed. Check them again.");
+  const amount = account.balance.replace("-", "");
+  // Asking again after the operator said they gave it would hide that from the owner.
+  if (account.news?.amount === amount && (account.news.kind === kind || account.news.kind === "operatorGave")) return;
+  await audit(tx, user, "account.told", "app_user", id, { kind, amount });
 }
 
 /** Both sides at once: the pay is given and the farmers' cash is received, so only the difference changes hands. */
