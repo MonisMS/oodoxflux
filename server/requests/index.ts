@@ -176,6 +176,8 @@ export async function logRequest(
           WHERE caller_phone = ${input.callerPhone}
             AND status = 'new'
             AND channel = ${input.channel}::request_channel
+            -- A request keeps one recording, so a second voice note is a request of its own.
+            AND (channel <> 'whatsapp_voice' OR voice_note_path IS NULL)
             ${
               input.rentalServiceId === undefined
                 ? sql``

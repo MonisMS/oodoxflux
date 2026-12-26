@@ -3,6 +3,7 @@ import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { isUniqueViolation } from "../farmers/pg-errors";
 import { audit, createBooking, type Actor } from "../scheduling/bookings";
+import { lockSchedule } from "../scheduling/calendar";
 import type {
   GroupBookingInput,
   GroupBookingResult,
@@ -134,6 +135,8 @@ export async function bookGroup(
     seen.add(key);
   }
 
+  // The schedule first, then the farmers, as every other booking does. The other way round, the two block each other.
+  await lockSchedule(tx);
   // Lock distinct farmer rows in ascending ID order to avoid deadlocks under concurrent bookings.
   const distinctFarmerIds = [...new Set(input.rows.map((r) => r.farmerId))].sort((a, b) => a - b);
   const farmerGroupById = new Map<number, number | null>();

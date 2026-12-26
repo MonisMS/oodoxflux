@@ -4,6 +4,7 @@ import { rows, sql, type Db, type Tx } from "../db";
 type RowOf<T> = T & Record<string, unknown>;
 const typedRows = <T>(db: Db, query: ReturnType<typeof sql>) => rows<RowOf<T>>(db, query);
 import { AppError } from "../errors";
+import { farmerLink } from "./link";
 import { isUniqueViolation } from "./pg-errors";
 import { audit, type Actor } from "../scheduling/bookings";
 import { toAcres } from "@/shared/format";
@@ -274,7 +275,10 @@ export async function createFarmer(tx: Tx, input: FarmerCreateInput, actor: Acto
 }
 
 export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput, actor: Actor): Promise<void> {
-  const [current] = await rows<{ id: number; phone: string }>(tx, sql`SELECT id, phone FROM farmer WHERE id = ${id} FOR UPDATE`);
+  const [current] = await rows<{ id: number; phone: string; linkVersion: number }>(
+    tx,
+    sql`SELECT id, phone, link_version AS "linkVersion" FROM farmer WHERE id = ${id} FOR UPDATE`,
+  );
   if (!current) throw new AppError(404, "NOT_FOUND", "Farmer not found.");
 
   if (input.villageId !== undefined) {
@@ -300,7 +304,6 @@ export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput,
   try {
     await tx.execute(sql`UPDATE farmer SET
         full_name = coalesce(${input.fullName ?? null}, full_name),
-        link_version = link_version + ${input.phone !== undefined && input.phone !== current.phone ? 1 : 0}::int,
         phone = coalesce(${input.phone ?? null}, phone),
         link_version = CASE WHEN ${phoneChanged} THEN link_version + 1 ELSE link_version END,
         village_id = coalesce(${input.villageId ?? null}::int, village_id),
@@ -314,6 +317,12 @@ export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput,
       });
     }
     throw error;
+  }
+  if (phoneChanged) {
+    // Messages not sent yet go to the new number, with the link that works now.
+    await tx.execute(sql`UPDATE notification_outbox
+      SET to_phone = ${input.phone}, body = replace(body, ${farmerLink(id, current.linkVersion)}, ${farmerLink(id, current.linkVersion + 1)})
+      WHERE to_phone = ${current.phone} AND status = 'queued' AND template_code NOT IN ('breakdown_alert', 'mechanic_alert')`);
   }
 
   const changed = Object.entries(input)
