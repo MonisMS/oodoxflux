@@ -12,7 +12,8 @@ export function LanguageToggle() {
     document.cookie = `lang=${next}; path=/; max-age=31536000; samesite=lax`;
     document.documentElement.lang = next;
     await i18n.changeLanguage(next);
-    router.refresh();
+    // Without signal this would load the saved page again, in the old language.
+    if (navigator.onLine) router.refresh();
   }
   return (
     <button type="button" className={ui.secondary} onClick={change}>

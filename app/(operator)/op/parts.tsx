@@ -95,6 +95,6 @@ export function useProblemText() {
   const { t } = useTranslation();
   return (error: unknown) => {
     if (!(error instanceof ApiError)) return t("api.SERVER_ERROR");
-    return error.status === 0 ? t("errors.noConnection") : t(`api.${error.code}`, error.message);
+    return error.status === 0 && error.code !== "NOT_KEPT" ? t("errors.noConnection") : t(`api.${error.code}`, error.message);
   };
 }

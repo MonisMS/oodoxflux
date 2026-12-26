@@ -5,13 +5,16 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { JobPhotos } from "@/components/JobPhotos";
-import { call } from "@/lib/api-client";
+import { project } from "@/lib/offline/project";
+import { loadJob, photoUrl, useOutbox } from "@/lib/offline/store";
 import { ui } from "@/lib/ui";
 import { jobDisputeSchema, jobFinishSchema, jobFuelSchema, jobStartSchema, type Job, type JobDispute } from "@/shared/schemas/jobs";
 import { Choice, Field, JobFacts, Panel, Problem, useProblemText } from "../../parts";
 import { CashPanel } from "./CashPanel";
-import { sendPhoto } from "./photo";
+import { StopJobForm, type StopTarget } from "./breakdown/StopJobForm";
+import { shrink } from "./photo";
 import { useJobAction } from "./useJobAction";
+import { Waiting } from "./Waiting";
 
 const big = `${ui.primary} min-h-16 w-full text-xl`;
 const values = (event: FormEvent<HTMLFormElement>) => {
@@ -23,13 +26,25 @@ const number = { inputMode: "decimal", type: "text" } as const;
 export function JobScreen({ id }: { id: number }) {
   const { t } = useTranslation();
   const problemText = useProblemText();
-  const query = useQuery({ queryKey: ["job", id], queryFn: () => call<Job>(`/api/jobs/${id}`) });
-  const job = query.data;
+  const query = useQuery({ queryKey: ["job", id], queryFn: () => loadJob(id), networkMode: "always", retry: false });
+  const entries = useOutbox().entries.filter((entry) => entry.jobId === id);
+  const job = query.data && project(query.data, entries, photoUrl);
+  const [stopping, setStopping] = useState<StopTarget | null>(null);
+  if (stopping)
+    return (
+      <div className="mx-auto grid max-w-xl gap-4">
+        <button type="button" onClick={() => setStopping(null)} className="inline-flex min-h-11 items-center gap-2 justify-self-start text-lg font-semibold text-brand-700">
+          <ArrowLeft aria-hidden className="size-5" /> {t("jobs.farmer.cancel")}
+        </button>
+        <StopJobForm job={stopping} />
+      </div>
+    );
   return (
     <div className="mx-auto grid max-w-xl gap-4">
       <Link href="/op" className="inline-flex min-h-11 items-center gap-2 justify-self-start text-lg font-semibold text-brand-700">
         <ArrowLeft aria-hidden className="size-5" /> {t("jobs.back")}
       </Link>
+      <Waiting entries={entries} />
       {query.isPending && <p className="text-lg">{t("jobs.loading")}</p>}
       {!job && query.isError && (
         <>
@@ -51,12 +66,12 @@ export function JobScreen({ id }: { id: number }) {
           {(job.stage === "started" || (job.stage === "finished" && job.photos.length === 0)) && <Photos job={job} />}
           {job.stage === "started" && <FinishForm job={job} />}
           {job.stage !== "scheduled" && job.stage !== "started" && <FarmerPanel job={job} />}
-          {job.stage !== "scheduled" && job.stage !== "started" && <CashPanel jobId={job.id} />}
+          {job.stage !== "scheduled" && job.stage !== "started" && <CashPanel job={job} />}
           {job.stage !== "scheduled" && <Fuel job={job} />}
-          {job.stage === "started" && (
-            <Link href={`/op/jobs/${job.cardId}/breakdown`} className={`${ui.secondary} min-h-14 border-red-200! bg-danger-50! text-lg text-danger!`}>
+          {job.stage === "started" && job.stop && (
+            <button type="button" onClick={() => setStopping({ ...job.stop!, bookingId: job.id, farmerName: job.farmerName, field: job.fieldLabel ?? "", meterStart: Number(job.hourMeterStart) })} className={`${ui.secondary} min-h-14 border-red-200! bg-danger-50! text-lg text-danger!`}>
               {t("stop.broke")}
-            </Link>
+            </button>
           )}
         </>
       )}
@@ -66,7 +81,7 @@ export function JobScreen({ id }: { id: number }) {
 
 function StartForm({ job }: { job: Job }) {
   const { t } = useTranslation();
-  const { busy, problem, errorOf, submit } = useJobAction(job.id);
+  const { busy, problem, errorOf, submit } = useJobAction(job);
   return (
     <Panel title={t("jobs.start.title")}>
       <form className="grid gap-4" noValidate onSubmit={(event) => void submit("start", jobStartSchema, values(event))}>
@@ -82,7 +97,7 @@ function StartForm({ job }: { job: Job }) {
 
 function Photos({ job }: { job: Job }) {
   const { t } = useTranslation();
-  const { busy, problem, run } = useJobAction(job.id);
+  const { busy, problem, run } = useJobAction(job);
   return (
     <Panel title={t("jobs.photo.title")}>
       {job.photos.length === 0 && <p className="text-lg">{t("jobs.photo.help")}</p>}
@@ -99,7 +114,7 @@ function Photos({ job }: { job: Job }) {
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
-            if (file) void run(() => sendPhoto(job.id, file));
+            if (file) void run("photos", undefined, () => shrink(file));
           }}
         />
       </label>
@@ -109,7 +124,7 @@ function Photos({ job }: { job: Job }) {
 
 function FinishForm({ job }: { job: Job }) {
   const { t } = useTranslation();
-  const { busy, problem, errorOf, submit } = useJobAction(job.id);
+  const { busy, problem, errorOf, submit } = useJobAction(job);
   const [stuck, setStuck] = useState<"yes" | "no">("no");
   const [engine, setEngine] = useState<"on" | "off" | null>(null);
   const [reason, setReason] = useState("");
@@ -158,7 +173,7 @@ function FinishForm({ job }: { job: Job }) {
 
 function FarmerPanel({ job }: { job: Job }) {
   const { t } = useTranslation();
-  const { busy, problem, errorOf, submit, run } = useJobAction(job.id);
+  const { busy, problem, errorOf, submit, run } = useJobAction(job);
   const [wrong, setWrong] = useState(false);
   const [about, setAbout] = useState<JobDispute["about"] | null>(null);
   // Meters have one decimal, so count in tenths.
@@ -187,7 +202,7 @@ function FarmerPanel({ job }: { job: Job }) {
         <>
           <p className="text-xl font-semibold">{t("jobs.farmer.question", { name: job.farmerName })}</p>
           <Problem text={problem} />
-          <button type="button" className={big} disabled={busy} onClick={() => void run(() => call<Job>(`/api/jobs/${job.id}/agree`, { method: "POST" }))}>
+          <button type="button" className={big} disabled={busy} onClick={() => void run("agree")}>
             {t(busy ? "auth.wait" : "jobs.farmer.agree")}
           </button>
           <button type="button" className={`${ui.secondary} min-h-16 text-xl text-danger`} disabled={busy} onClick={() => setWrong(true)}>
@@ -227,7 +242,7 @@ function FarmerPanel({ job }: { job: Job }) {
 
 function Fuel({ job }: { job: Job }) {
   const { t } = useTranslation();
-  const { busy, problem, errorOf, submit } = useJobAction(job.id);
+  const { busy, problem, errorOf, submit } = useJobAction(job);
   const [open, setOpen] = useState(false);
   return (
     <Panel title={t("jobs.fuel.title")}>

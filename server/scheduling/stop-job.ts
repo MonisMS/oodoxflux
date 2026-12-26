@@ -15,7 +15,7 @@ const MINUTE = 60_000;
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /** Acres this booking was meant to cover. An hour job has no acres of its own: the field, less what earlier machines did. */
-const JOB_ACRES = sql`CASE rs.billing_unit WHEN 'acre' THEN b.estimated_quantity ELSE fi.area_acres - (
+export const JOB_ACRES = sql`CASE rs.billing_unit WHEN 'acre' THEN b.estimated_quantity ELSE fi.area_acres - (
     WITH RECURSIVE earlier AS (
       SELECT b.continues_booking_id AS id
       UNION ALL SELECT e.continues_booking_id FROM booking e JOIN earlier ON e.id = earlier.id
@@ -46,15 +46,16 @@ export function runningJobs(db: Db, user: User, jobCardId?: number) {
  * A machine broke down in the middle of a field. In one step: closes this job with what was done, sends the machine
  * for repair, tells the mechanic, and books the rest on another machine at the same price and queue place.
  * The done part is then photographed, agreed by the farmer and billed like any other job.
+ * `ago`: seconds since the operator saved it, when the phone had no signal. The other machine is still found from now on.
  */
-export async function stopJob(tx: Tx, jobCardId: number, input: StopJob, user: User): Promise<StopJobResult> {
+export async function stopJob(tx: Tx, jobCardId: number, input: StopJob, user: User, ago = 0): Promise<StopJobResult> {
   await lockSchedule(tx);
   const [job] = await rows<{
-    booking_id: number; operator_id: number; machine_id: number; ended_at: string | null; meter_start: number; acres: number; billing_unit: string; quantity: number;
+    booking_id: number; operator_id: number; machine_id: number; ended_at: string | null; started_at: string; meter_start: number; acres: number; billing_unit: string; quantity: number;
     farmer_id: number; service_id: number; service_code: string; village_id: number; crop: string | null; hours: number | null; machine_ids: number[];
   }>(
     tx,
-    sql`SELECT b.id AS booking_id, jc.operator_id, jc.machine_id, jc.ended_at, jc.hour_meter_start::float8 AS meter_start, ${JOB_ACRES} AS acres, rs.billing_unit,
+    sql`SELECT b.id AS booking_id, jc.operator_id, jc.machine_id, jc.ended_at, to_json(jc.started_at) #>> '{}' AS started_at, jc.hour_meter_start::float8 AS meter_start, ${JOB_ACRES} AS acres, rs.billing_unit,
                b.estimated_quantity::float8 AS quantity, b.farmer_id, rs.id AS service_id, rs.code AS service_code, fi.village_id, b.crop,
                (SELECT max(schedule_work_hours(ms.starts_at, ms.ends_at, ms.travel_minutes))::float8 FROM machine_schedule ms WHERE ms.booking_id = b.id AND NOT ms.is_cancelled) AS hours,
                ARRAY(SELECT ms.machine_id FROM machine_schedule ms WHERE ms.booking_id = b.id AND NOT ms.is_cancelled) AS machine_ids
@@ -77,8 +78,9 @@ export async function stopJob(tx: Tx, jobCardId: number, input: StopJob, user: U
   if (left <= 0) throw new AppError(400, "FIELD_DONE", "The whole field is done. Finish the job in the normal way.", { acresDone: `Less than ${round(job.acres)}` });
 
   const now = new Date();
+  const stoppedAt = ago ? new Date(Math.max(now.getTime() - ago * 1000, new Date(job.started_at).getTime() + 1000)).toISOString() : now.toISOString();
   // The card first: the machine's hours and the block depend on it.
-  await tx.execute(sql`UPDATE job_card SET ended_at = ${now.toISOString()}, hour_meter_end = ${input.meterEnd}, area_covered_acres = ${input.acresDone || null} WHERE id = ${jobCardId}`);
+  await tx.execute(sql`UPDATE job_card SET ended_at = ${stoppedAt}, hour_meter_end = ${input.meterEnd}, area_covered_acres = ${input.acresDone || null} WHERE id = ${jobCardId}`);
   if (input.acresDone > 0) await tx.execute(sql`UPDATE booking SET status = 'completed' WHERE id = ${job.booking_id}`);
   // Nothing was done, so there is nothing to bill. Cancelling also frees its calendar.
   else await tx.execute(sql`UPDATE booking SET status = 'cancelled', cancel_reason = 'The machine broke down before any work was done' WHERE id = ${job.booking_id}`);
@@ -104,7 +106,7 @@ export async function stopJob(tx: Tx, jobCardId: number, input: StopJob, user: U
     sql`INSERT INTO maintenance_event (machine_id, kind, reported_by, engine_hours, description, job_card_id)
         VALUES (${input.machineId}, 'breakdown', ${user.id}, ${machine!.engine_hours}, ${input.note}, ${jobCardId}) RETURNING id`,
   );
-  await tellMechanic(tx, { eventId: event!.id, machineId: input.machineId, code: machine!.code, engineHours: machine!.engine_hours, note: input.note, at: now.toISOString() });
+  await tellMechanic(tx, { eventId: event!.id, machineId: input.machineId, code: machine!.code, engineHours: machine!.engine_hours, note: input.note, at: stoppedAt });
 
   // The rest of the field: same farmer, price, crop and place in the queue. The database allows only one.
   const share = left / job.acres;
@@ -141,7 +143,7 @@ export async function stopJob(tx: Tx, jobCardId: number, input: StopJob, user: U
       }),
     }),
   });
-  await audit(tx, user, "job.stopped_by_breakdown", "job_card", jobCardId, { ...input, acresLeft: left, nextBookingId: next!.id, placed });
+  await audit(tx, user, "job.stopped_by_breakdown", "job_card", jobCardId, { ...input, acresLeft: left, nextBookingId: next!.id, placed, ...(ago >= 60 && { minutesLate: Math.round(ago / 60) }) });
   return (await stopResult(tx, jobCardId))!;
 }
 

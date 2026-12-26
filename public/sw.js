@@ -1,0 +1,72 @@
+// Lets the app open without signal. It only keeps the operator's own screens, their photos and the app's files.
+// Jobs, and work waiting to be sent, are in lib/offline. Everything else still comes from the server.
+const SHELL = "dharti-shell-1";
+const PAGES = "dharti-pages"; // Filled by lib/offline/store.ts too, and emptied at sign out.
+const PHOTOS = "dharti-photos";
+const STATIC = "dharti-static";
+const MOST_FILES = 300;
+const WAIT = 3000;
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(["/offline.html", "/icons/icon-192.png"])).then(() => self.skipWaiting()));
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      for (const name of await caches.keys()) if (name.startsWith("dharti-shell-") && name !== SHELL) await caches.delete(name);
+      // Each new version of the app adds files. The oldest go first.
+      const files = await caches.open(STATIC);
+      const all = await files.keys();
+      for (const old of all.slice(0, Math.max(0, all.length - MOST_FILES))) await files.delete(old);
+      await self.clients.claim();
+    })(),
+  );
+});
+
+const find = async (name, key) => (await caches.open(name)).match(key, { ignoreSearch: true, ignoreVary: true });
+
+/** These never change under the same address. */
+async function keepFirst(name, request) {
+  const cache = await caches.open(name);
+  const known = await cache.match(request, { ignoreVary: true });
+  if (known) return known;
+  const response = await fetch(request);
+  if (response.ok) await cache.put(request, response.clone());
+  return response;
+}
+
+function quickly(request, wait) {
+  if (!wait) return fetch(request);
+  return Promise.race([fetch(request), new Promise((_, reject) => setTimeout(() => reject(new Error("Too slow")), wait))]);
+}
+
+const isOperator = (path) => path === "/op" || path.startsWith("/op/");
+
+async function openPage(request, path) {
+  const saved = isOperator(path) ? await find(PAGES, path) : undefined;
+  try {
+    const response = await quickly(request, saved && WAIT);
+    if (saved && response.status >= 500) return saved;
+    if (response.ok && !response.redirected && isOperator(path)) await (await caches.open(PAGES)).put(path, response.clone());
+    return response;
+  } catch {
+    if (saved) return saved;
+    // The app opens on "/", which sends an operator to their jobs.
+    if ((path === "/" || path === "/login") && (await find(PAGES, "/op"))) return Response.redirect("/op");
+    return (await find(SHELL, "/offline.html")) ?? Response.error();
+  }
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/_next/static/")) event.respondWith(keepFirst(STATIC, request));
+  else if (/^\/api\/jobs\/\d+\/photos\/\d+$/.test(url.pathname)) event.respondWith(keepFirst(PHOTOS, request));
+  // The picture on the page that says there is no internet.
+  else if (url.pathname === "/icons/icon-192.png") event.respondWith(fetch(request).catch(async () => (await find(SHELL, url.pathname)) ?? Response.error()));
+  else if (request.mode === "navigate") event.respondWith(openPage(request, url.pathname));
+  // Moving inside the app. When this fails, Next opens the page the normal way, and openPage has it.
+  else if (isOperator(url.pathname) && request.headers.has("rsc")) event.respondWith(quickly(request, WAIT).catch(() => Response.error()));
+});

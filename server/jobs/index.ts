@@ -4,6 +4,7 @@ import { AppError, pgError } from "../errors";
 import { createStrawReaperRequest } from "../requests/straw-reaper";
 import { audit } from "../scheduling/bookings";
 import { lockSchedule } from "../scheduling/calendar";
+import { JOB_ACRES } from "../scheduling/stop-job";
 import type { User } from "../auth/session";
 import type { Job, JobDispute, JobFinish, JobFuel, JobStage, JobSummary } from "@/shared/schemas/jobs";
 
@@ -57,7 +58,11 @@ export async function getJob(db: Db, id: number, user: User): Promise<Job> {
     db,
     sql`SELECT ${summary}, jc.id AS "cardId", jc.hour_meter_start::text AS "hourMeterStart", jc.hour_meter_end::text AS "hourMeterEnd",
                trim_scale(jc.area_covered_acres)::text AS acres, jc.downtime_minutes AS "stuckMinutes", jc.downtime_reason AS "stuckReason",
-               jc.stuck_engine_on AS "stuckEngineOn", to_json(jc.farmer_confirmed_at) #>> '{}' AS "agreedAt",
+               jc.stuck_engine_on AS "stuckEngineOn",
+               CASE WHEN fi.id IS NOT NULL THEN json_build_object('acres', ${JOB_ACRES}, 'machines',
+                 (SELECT json_agg(json_build_object('id', x.id, 'code', x.code, 'type', xt.name) ORDER BY x.id <> m.id, x.id)
+                  FROM machine x JOIN machine_type xt ON xt.id = x.machine_type_id
+                  WHERE x.id = m.id OR x.id IN (SELECT ms.machine_id FROM machine_schedule ms WHERE ms.booking_id = b.id AND NOT ms.is_cancelled))) END AS stop, to_json(jc.farmer_confirmed_at) #>> '{}' AS "agreedAt",
                CASE WHEN jc.farmer_disputed_at IS NOT NULL THEN coalesce(
                  (SELECT jsonb_build_object('about', a.details->'about', 'note', a.details->'note') FROM audit_log a
                   WHERE a.entity = 'booking' AND a.entity_id = b.id AND a.action = 'job.disputed' ORDER BY a.id DESC LIMIT 1),
@@ -131,17 +136,28 @@ async function checkCanStart(tx: Tx, id: number, hourMeterStart: string, job: Jo
     throw new AppError(400, "METER_ALREADY_USED", `The last job on this machine ended at ${now!.lastEnd}. Check the meter.`, { hourMeterStart: "jobs.errors.meterUsed" });
 }
 
-export async function startJob(tx: Tx, id: number, hourMeterStart: string, user: User): Promise<Job> {
+/** Work sent late carries its own time, which counts for pay. The office can see that in the log. */
+async function noteLate(tx: Tx, id: number, step: "start" | "finish", ago: number, user: User) {
+  if (ago >= 60) await audit(tx, user, "job.sent_late", "booking", id, { step, minutes: Math.round(ago / 60) });
+}
+
+/** `ago`: seconds since the operator tapped Start, when the phone had no signal. */
+export async function startJob(tx: Tx, id: number, hourMeterStart: string, user: User, ago = 0): Promise<Job> {
   // Also waits for staff who are moving or cancelling this job.
   await lockSchedule(tx);
   const job = await lockJob(tx, id, user);
   if (job.stage !== "scheduled") return job;
   await checkCanStart(tx, id, hourMeterStart, job, user);
+  // Never before the last job of this operator or machine ended, so no hour is paid twice.
+  const startedAt = ago
+    ? sql`greatest(now() - make_interval(secs => ${ago}), (SELECT max(jc.ended_at) FROM job_card jc WHERE jc.operator_id = ${user.id} OR jc.machine_id = m.id))`
+    : sql`now()`;
   await checked(() =>
     tx.execute(sql`INSERT INTO job_card (booking_id, machine_id, operator_id, started_at, hour_meter_start)
-      SELECT ${id}, m.id, ${user.id}, now(), ${hourMeterStart}::numeric FROM machine m WHERE m.code = ${job.machineCode}`),
+      SELECT ${id}, m.id, ${user.id}, ${startedAt}, ${hourMeterStart}::numeric FROM machine m WHERE m.code = ${job.machineCode}`),
   );
   await tx.execute(sql`UPDATE booking SET status = 'in_progress' WHERE id = ${id}`);
+  await noteLate(tx, id, "start", ago, user);
   return getJob(tx, id, user);
 }
 
@@ -211,7 +227,7 @@ export function checkMeterEnd(job: Job, hourMeterEnd: string) {
     throw new AppError(400, "METER_NOT_MOVED", "The meter has not moved since the start. Read it again.", { hourMeterEnd: "jobs.errors.meterNotMoved" });
 }
 
-export async function finishJob(tx: Tx, id: number, input: JobFinish, user: User): Promise<Job> {
+export async function finishJob(tx: Tx, id: number, input: JobFinish, user: User, ago = 0): Promise<Job> {
   await lockSchedule(tx);
   const job = await lockJob(tx, id, user);
   mustBeStarted(job);
@@ -219,14 +235,16 @@ export async function finishJob(tx: Tx, id: number, input: JobFinish, user: User
   checkMeterEnd(job, input.hourMeterEnd);
   if (job.photos.length === 0) throw new AppError(409, "PHOTO_NEEDED", "Add a photo of the finished field first.");
   const stuck = input.stuckMinutes > 0;
+  const endedAt = ago ? sql`greatest(now() - make_interval(secs => ${ago}), started_at + interval '1 second')` : sql`now()`;
   await checked(() =>
-    tx.execute(sql`UPDATE job_card SET ended_at = now(), hour_meter_end = ${input.hourMeterEnd}::numeric,
+    tx.execute(sql`UPDATE job_card SET ended_at = ${endedAt}, hour_meter_end = ${input.hourMeterEnd}::numeric,
         area_covered_acres = ${input.acres}::numeric, downtime_minutes = ${input.stuckMinutes},
         downtime_reason = ${stuck ? input.stuckReason! : null}, stuck_engine_on = ${stuck ? input.stuckEngineOn! : true}
       WHERE booking_id = ${id}`),
   );
   await tx.execute(sql`UPDATE booking SET status = 'completed' WHERE id = ${id}`);
   await freeCalendar(tx, id);
+  await noteLate(tx, id, "finish", ago, user);
   return getJob(tx, id, user);
 }
 

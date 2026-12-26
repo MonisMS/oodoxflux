@@ -15,12 +15,12 @@ const check = (name, ok, detail) => {
   if (!ok) failed += 1;
   console.log(ok ? "PASS" : "FAIL", name, ok ? "" : (JSON.stringify(detail) ?? ""));
 };
-const send = async (as, method, path, body) => {
+const send = async (as, method, path, body, more = {}) => {
   const raw = body instanceof Uint8Array;
   const response = await fetch(base + path, {
     method,
     redirect: "manual",
-    headers: { cookie: as, ...(body ? { "Content-Type": raw ? "image/jpeg" : "application/json" } : {}) },
+    headers: { cookie: as, ...more, ...(body ? { "Content-Type": raw ? "image/jpeg" : "application/json" } : {}) },
     body: raw ? body : body && JSON.stringify(body),
   });
   const bytes = Buffer.from(await response.arrayBuffer());
@@ -352,6 +352,51 @@ const start = (job, as = operator, meter = job.meter) => act(job, "start", { hou
   check("nor can a job whose rotavator is broken", is(await start(job), 409, "MACHINE_BROKEN"));
   await q("UPDATE machine SET status = 'available' WHERE id = $1", [tool]);
   check("after the repair it starts", (await start(job)).status === 200);
+}
+
+// ---------- "operators are paid by the hour": work done without signal keeps its own time ----------
+{
+  const HOUR = 3600;
+  const late = (job, what, body, ago) => send(operator, "POST", `/api/jobs/${job.id}/${what}`, body, { "x-done-ago": String(ago) });
+  const hoursAgo = async (job, column) => (await one(`SELECT extract(epoch FROM now() - ${column}) / 3600 AS h FROM job_card WHERE booking_id = $1`, [job.id])).h;
+  const near = (a, b) => Math.abs(Number(a) - b) < 0.02;
+  // Old work moves out of the way. The meter rules are off only for this, because they check the hours again.
+  const cleared = async () => {
+    await q("SET session_replication_role = replica");
+    await q("UPDATE job_card SET started_at = started_at - interval '10 days', ended_at = ended_at - interval '10 days' WHERE operator_id = $1 OR machine_id = (SELECT id FROM machine WHERE code = 'TR-06')", [operatorId]);
+    await q("SET session_replication_role = DEFAULT");
+  };
+  await q("UPDATE job_card SET ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
+  await cleared();
+  const job = await newJob({ machine: "TR-06" });
+  const begun = await late(job, "start", { hourMeterStart: job.meter }, 6 * HOUR);
+  check("a start sent 6 hours late began 6 hours ago", begun.status === 200 && near(await hoursAgo(job, "started_at"), 6), begun.data);
+  await act(job, "photos", photo());
+  const ended = await late(job, "finish", work(job, 4), 2 * HOUR);
+  check("a finish sent 2 hours late ended 2 hours ago, so 4 hours are paid", ended.status === 200 && near(await hoursAgo(job, "ended_at"), 2), ended.data);
+  const log = await q("SELECT details FROM audit_log WHERE action = 'job.sent_late' AND entity_id = $1 ORDER BY id", [job.id]);
+  check("the log says how late each came", log.length === 2 && log[0].details.minutes === 360 && log[1].details.minutes === 120, log);
+  await late(job, "finish", work(job, 4), 9 * HOUR);
+  check("sending the finish again does not move its time", near(await hoursAgo(job, "ended_at"), 2));
+  const after = await newJob({ machine: "TR-06" });
+  await late(after, "start", { hourMeterStart: job.meter + 4 }, 5 * HOUR);
+  check("a late start cannot go back over the last job's hours", near(await hoursAgo(after, "started_at"), 2), await card(after));
+  await act(after, "photos", photo());
+  await late(after, "finish", work({ meter: job.meter + 4 }, 1), 8 * HOUR);
+  const { ok } = await one("SELECT ended_at > started_at AS ok FROM job_card WHERE booking_id = $1", [after.id]);
+  check("a finish is never before its own start", ok === true, await card(after));
+  await cleared();
+  const old = await newJob({ machine: "TR-06" });
+  await late(old, "start", { hourMeterStart: job.meter + 5 }, 400 * HOUR);
+  check("no more than 3 days are believed", near(await hoursAgo(old, "started_at"), 72));
+  const { data: open } = await get(old);
+  check("the job carries what the breakdown form needs", open.stop?.acres > 0 && open.stop.machines[0]?.id === old.machineId, open.stop);
+  for (const wrong of ["-50", "soon", ""]) {
+    await q("UPDATE job_card SET ended_at = now(), hour_meter_end = hour_meter_start WHERE ended_at IS NULL");
+    const now = await newJob({ machine: "TR-06" });
+    await late(now, "start", { hourMeterStart: now.meter }, wrong);
+    check(`a strange delay (${JSON.stringify(wrong)}) means now`, near(await hoursAgo(now, "started_at"), 0), await card(now));
+  }
 }
 
 await db.end();
