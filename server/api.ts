@@ -34,9 +34,16 @@ function checkSameOrigin(request: Request): void {
   }
   const origin = request.headers.get("origin");
   if (!origin) return;
-  const expectedHost = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host).split(",")[0]!.trim();
+  const trustForwarded = Boolean(process.env.VERCEL || process.env.TRUST_PROXY === "1");
+  const rawExpectedHost = (
+    (trustForwarded ? request.headers.get("x-forwarded-host") : null)
+    ?? request.headers.get("host")
+    ?? new URL(request.url).host
+  ).split(",")[0]!.trim();
   try {
-    if (new URL(origin).host !== expectedHost) {
+    const originUrl = new URL(origin);
+    const expectedHost = new URL(`${originUrl.protocol}//${rawExpectedHost}`).host;
+    if (originUrl.host !== expectedHost) {
       throw new AppError(403, "NOT_ALLOWED", "Cross-site request blocked.");
     }
   } catch (error) {
@@ -102,8 +109,10 @@ export function doneAgo(request: Request): number {
 
 /** Where the request came from, for counting wrong PINs. Vercel sets these headers; opt in via TRUST_PROXY=1 elsewhere. */
 export function callerAddress(request: Request): string {
-  const vercelForwarded = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
-  if (vercelForwarded) return vercelForwarded;
+  if (process.env.VERCEL) {
+    const vercelForwarded = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+    if (vercelForwarded) return vercelForwarded;
+  }
   if (process.env.VERCEL || process.env.TRUST_PROXY === "1") {
     const realIp = request.headers.get("x-real-ip")?.trim();
     if (realIp) return realIp;

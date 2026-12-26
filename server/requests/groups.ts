@@ -152,16 +152,17 @@ export async function bookGroup(
 
   // If this batch answers a group request, consume it once and preserve its received_at as queued_at for every family.
   let queuedAt: string | undefined;
-  let bookedByName = input.bookedByName;
-  let bookedByPhone = input.bookedByPhone;
+  const bookedByName = input.bookedByName?.trim() || undefined;
+  let bookedByPhone = bookedByName ? input.bookedByPhone?.trim() || undefined : undefined;
   if (input.requestId !== undefined) {
-    const [reqMeta] = await rows<{ caller_name: string | null; caller_phone: string | null }>(
+    const [reqMeta] = await rows<{ caller_phone: string | null }>(
       tx,
-      sql`SELECT caller_name, caller_phone FROM booking_request WHERE id = ${input.requestId}`,
+      sql`SELECT caller_phone FROM booking_request WHERE id = ${input.requestId}`,
     );
     queuedAt = await takeRequest(tx, input.requestId, null, actor);
-    bookedByName ??= reqMeta?.caller_name ?? undefined;
-    bookedByPhone ??= reqMeta?.caller_phone ?? undefined;
+    if (bookedByName && !bookedByPhone && reqMeta?.caller_phone) {
+      bookedByPhone = reqMeta.caller_phone;
+    }
   }
 
   const bookings: GroupBookingResult["bookings"] = [];

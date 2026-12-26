@@ -283,6 +283,16 @@ export async function confirmWork(
   return getJob(tx, job.id, user);
 }
 
+/** Pre-flight check before saving a farmer signature blob, avoiding unauthenticated or invalid uploads. */
+export async function checkAgreeAllowed(db: Db, id: number, user: User): Promise<boolean> {
+  const job = await getJob(db, id, user);
+  mustBeFinished(job);
+  if (job.stage === "agreed") return false;
+  if (job.stage === "disputed") throw new AppError(409, "JOB_DISPUTED", "The farmer disputed this job. The office will settle it.");
+  if (job.photos.length === 0) throw new AppError(409, "PHOTO_NEEDED", "Add a photo of the finished field first.");
+  return true;
+}
+
 /** The farmer agrees on the operator's phone with signature or confirmation checkbox. From here the job can be billed. */
 export async function agreeJob(
   tx: Tx,

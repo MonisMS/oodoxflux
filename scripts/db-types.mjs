@@ -13,7 +13,7 @@ const cleaned = pulled
   .replace(links, "")
   .replace(/\bforeignKey, /, "")
   // Repair two known drizzle-kit pull truncations so server/db/schema.ts remains valid TypeScript.
-  .replace(/regexp_replace\(reference, '\\s'::text, ''::text, 'g'::text\\`/, "regexp_replace(reference, '\\\\s'::text, ''::text, 'g'::text))\\`")
+  .replace(/regexp_replace\(reference, '\\s'::text, ''::text, 'g'::text`/, "regexp_replace(reference, '\\\\s'::text, ''::text, 'g'::text))`")
   .replace(/check\("app_settings_id_check", sql\`CHECK \(id\)\`\)/, 'check("app_settings_id_check", sql`id`)');
 writeFileSync("server/db/schema.ts", header + cleaned);
 rmSync(out, { recursive: true, force: true });

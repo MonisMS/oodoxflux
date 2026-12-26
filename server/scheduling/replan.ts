@@ -368,7 +368,7 @@ export async function endReplan(tx: Tx, replanId: number, actor: Actor) {
   );
   if (!replan) throw new AppError(404, "NOT_FOUND", "That re-plan does not exist.");
   if (replan.over) throw new AppError(409, "ALREADY_ENDED", "This has already ended.");
-  await tx.execute(sql`UPDATE replan SET ended_at = now() WHERE id = ${replanId}`);
+  await tx.execute(sql`UPDATE replan SET ended_at = greatest(now(), starts_at) WHERE id = ${replanId}`);
   const cut = sql`SET is_cancelled = (starts_at >= now()), ends_at = CASE WHEN starts_at < now() THEN now() ELSE ends_at END`;
   if (replan.machine_block_id) await tx.execute(sql`UPDATE machine_schedule ${cut} WHERE id = ${replan.machine_block_id}`);
   if (replan.operator_block_id) await tx.execute(sql`UPDATE operator_schedule ${cut} WHERE id = ${replan.operator_block_id}`);

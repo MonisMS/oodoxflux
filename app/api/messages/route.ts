@@ -21,7 +21,7 @@ export const GET = api(OFFICE, async ({ request }) => {
                o.template_code IN ('breakdown_alert','mechanic_alert') AS urgent
         FROM notification_outbox o
         LEFT JOIN farmer f ON f.phone = o.to_phone
-        WHERE o.status = ${status}::notification_status AND o.channel IN ('sms', 'whatsapp')
+        WHERE o.status = ${status}::outbox_status AND o.channel IN ('sms', 'whatsapp')
         ORDER BY o.created_at DESC, o.id DESC
         LIMIT 50`,
   );

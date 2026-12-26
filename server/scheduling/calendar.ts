@@ -134,6 +134,41 @@ function driveTo(blocks: Block[], depot: Place, place: Place, start: number, end
 }
 
 /**
+ * Shrinks any future scheduled `next` job's stored travel buffer that starts before `endIso`
+ * (while its work still starts at or after `endIso`), preventing GiST overlap before `recomputeNextTravel()` runs.
+ */
+export async function shrinkOverlappingBuffers(
+  tx: Tx,
+  targets: { machineIds: number[]; operatorId: number | null; endIso: string },
+): Promise<void> {
+  for (const machineId of [...new Set(targets.machineIds)]) {
+    await tx.execute(sql`UPDATE machine_schedule ms
+      SET starts_at = ms.starts_at + make_interval(mins => LEAST(ms.travel_minutes::int, ceil(extract(epoch FROM (${targets.endIso}::timestamptz - ms.starts_at)) / 60)::int)),
+          travel_minutes = ms.travel_minutes - LEAST(ms.travel_minutes::int, ceil(extract(epoch FROM (${targets.endIso}::timestamptz - ms.starts_at)) / 60)::int)
+      FROM booking b
+      WHERE b.id = ms.booking_id AND b.status = 'scheduled'
+        AND ms.machine_id = ${machineId} AND NOT ms.is_cancelled AND ms.kind = 'job'
+        AND ms.starts_at < ${targets.endIso}::timestamptz
+        AND ms.starts_at + make_interval(mins => ms.travel_minutes::int) >= ${targets.endIso}::timestamptz
+        AND ms.starts_at + make_interval(mins => ms.travel_minutes::int) > now()`);
+  }
+  if (targets.operatorId !== null) {
+    await tx.execute(sql`UPDATE operator_schedule os
+      SET starts_at = ${targets.endIso}::timestamptz
+      FROM booking b
+      WHERE b.id = os.booking_id AND b.status = 'scheduled'
+        AND os.operator_id = ${targets.operatorId} AND NOT os.is_cancelled AND os.kind = 'job'
+        AND os.starts_at < ${targets.endIso}::timestamptz
+        AND os.ends_at > ${targets.endIso}::timestamptz
+        AND EXISTS (
+          SELECT 1 FROM machine_schedule ms
+          WHERE ms.booking_id = os.booking_id AND NOT ms.is_cancelled
+            AND ms.starts_at + make_interval(mins => ms.travel_minutes::int) >= ${targets.endIso}::timestamptz
+        )`);
+  }
+}
+
+/**
  * H3: Under `lockSchedule(tx)`, recompute the stored travel buffer (`starts_at`, `travel_minutes`) for the next
  * same-day job block on each affected machine and operator so stored buffers stay exact when an earlier job is
  * inserted or freed.
@@ -328,7 +363,9 @@ export function checkSlot(
       const travel = driveTo(o.blocks, calendar.depot, place, from, end);
       if (travel === null) continue;
       const departure = Math.min(machineDeparture, from - travel * MINUTE);
-      if (o.blocks.some((b) => b.start < end && b.end > departure)) continue;
+      const today = indiaDayNumber(from);
+      const next = o.blocks.find((b) => b.workStart >= end && indiaDayNumber(b.workStart) === today);
+      if (o.blocks.some((b) => b !== next && b.start < end && b.end > departure)) continue;
       operators.push({ operatorId: o.id, name: o.name, departure });
     }
   }

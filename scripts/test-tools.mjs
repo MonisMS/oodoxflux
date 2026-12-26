@@ -18,7 +18,7 @@ const linesOf = (id) => q("SELECT quantity::float8 q, unit, amount::float8 amoun
 let now = await board();
 check("SPR-07 is 3 days late, as in the problem statement", now.out.find((t) => t.code === "SPR-07")?.lateDays === 3 && now.out.find((t) => t.code === "SPR-07").lateFee === "900.00", now.out.slice(0, 3));
 check("late tools come first", now.out.every((t, i, all) => i === 0 || all[i - 1].lateDays >= t.lateDays));
-check("operators and visitors are refused", (await send("GET", "/api/tools", undefined, operatorCookie)).status === 403 && (await send("GET", "/api/tools", undefined, "")).status === 401 && (await back(1, undefined), (await send("POST", "/api/tool-checkouts/1/return", { condition: "good" }, operatorCookie)).status === 403));
+check("operators and visitors are refused", (await send("GET", "/api/tools", undefined, operatorCookie)).status === 403 && (await send("GET", "/api/tools", undefined, "")).status === 401 && (await send("POST", "/api/tool-checkouts/1/return", { condition: "good" }, operatorCookie)).status === 403);
 
 // ---------- 3 days late with ₹400 damage ----------
 const sprayers = () => now.store.filter((t) => t.kind === "battery_sprayer" && t.condition !== "damaged");
@@ -39,10 +39,8 @@ check("damage needs a note", (await back(out.id, { condition: "damaged", damageC
 check("damaged return requires a note even at ₹0 damage", (await back(out.id, { condition: "damaged", damageCharge: 0 })).data.error.fields.damageNote);
 const done = await back(out.id, { condition: "damaged", damageCharge: 400, damageNote: "Cracked tank", inspection: [{ item: "tank_hose", ok: false, note: "Cracked tank" }] });
 check("rent ₹600, late ₹900, damage ₹400, deposit back ₹600", done.status === 200 && [done.data.rent, done.data.lateFee, done.data.damage, done.data.refund].join() === "600.00,900.00,400.00,600.00", done.data);
-const viewRow = await one("SELECT late_days, late_fee::text, damage_charge::text, refund_due::text, shortfall_to_khata::text FROM tool_checkout_settlement WHERE tool_checkout_id = $1", [out.id]);
-check("tool_checkout_settlement view matches app math", viewRow.late_days === 3 && viewRow.late_fee === "900.00" && viewRow.refund_due === "600.00" && viewRow.shortfall_to_khata === "0.00", viewRow);
-const viewRow = await one("SELECT late_days::int AS late, refund_due::text AS refund, shortfall_to_khata::text AS shortfall FROM tool_checkout_settlement WHERE tool_checkout_id = $1", [out.id]);
-check("tool_checkout_settlement view matches PDF rule (late separate, only damage from deposit)", viewRow.late === 3 && viewRow.refund === "600.00" && viewRow.shortfall === "0.00", viewRow);
+const viewRow = await one("SELECT late_days::int AS late_days, late_fee::text, damage_charge::text, refund_due::text, shortfall_to_khata::text FROM tool_checkout_settlement WHERE tool_checkout_id = $1", [out.id]);
+check("tool_checkout_settlement view matches PDF rule (late separate, only damage from deposit)", viewRow.late_days === 3 && viewRow.late_fee === "900.00" && viewRow.refund_due === "600.00" && viewRow.shortfall_to_khata === "0.00", viewRow);
 check("return inspection saved to tool_inspection", (await q("SELECT stage, item FROM tool_inspection WHERE tool_checkout_id = $1 ORDER BY stage, item", [out.id])).length === 3);
 const lines = await linesOf(out.id);
 check("rent and late days are separate lines, damage is not paid twice", lines.map((l) => l.amount).join() === "600,900,0" && done.data.billed === "1500.00", lines);
