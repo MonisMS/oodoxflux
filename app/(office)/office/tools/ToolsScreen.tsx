@@ -34,7 +34,7 @@ function PayFields({ label, method, setMethod, error }: { label: string; method:
 export function ToolsScreen({ today }: { today: string }) {
   const { t } = useTranslation();
   const errorText = useErrorText();
-  const board = useQuery({ queryKey: ["tools"], queryFn: () => call<ToolBoard>("/api/tools") });
+  const board = useQuery({ queryKey: ["tools"], queryFn: () => call<ToolBoard>("/api/tools"), refetchInterval: 30_000 });
   const [settled, setSettled] = useState<{ name: string; result: Settlement } | null>(null);
   const data = board.data;
   return (
@@ -49,6 +49,16 @@ export function ToolsScreen({ today }: { today: string }) {
       {data && (
         <>
           <Counts board={data} />
+          <details className={`${ui.card} p-4`}>
+            <summary className="cursor-pointer font-semibold">{t("tools.stockList")} ({data.store.length})</summary>
+            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+              {data.store.map((tool) => (
+                <li key={tool.id}>
+                  <strong>{tool.code}</strong> · {t(`tools.kind.${tool.kind}`)} · {t(`tools.condition.${tool.condition}`)}
+                </li>
+              ))}
+            </ul>
+          </details>
           <OutList out={data.out} onSettled={(name, result) => setSettled({ name, result })} />
           <WaitingList board={data} today={today} />
           <Unbilled rows={data.unbilled} />
@@ -115,7 +125,7 @@ function OutList({ out, onSettled }: { out: ToolOut[]; onSettled: (name: string,
 function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) => void }) {
   const { t } = useTranslation();
   const { busy, problem, run, errorOf } = useAction("tools");
-  const [condition, setCondition] = useState("good");
+  const [condition, setCondition] = useState<string>(row.conditionOut);
   const [damage, setDamage] = useState("");
   const [method, setMethod] = useState("cash");
   const refund = Math.max(Number(row.deposit) - (Number(damage) || 0), 0);
@@ -127,6 +137,7 @@ function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) =>
   };
   return (
     <form className="mt-3 grid gap-3 rounded-xl bg-brand-50 p-4 sm:grid-cols-2" onSubmit={submit} noValidate>
+      <p className="sm:col-span-2">{t("tools.conditionOut")} · {t(`tools.condition.${row.conditionOut}`)}</p>
       <Field label={t("tools.conditionNow")} error={errorOf("condition")}>
         <select className={ui.input} value={condition} onChange={(event) => { setCondition(event.target.value); if (event.target.value === "good") setDamage(""); }}>
           {["good", "worn", "damaged", "lost"].map((name) => <option key={name} value={name}>{t(`tools.condition.${name}`)}</option>)}
@@ -218,18 +229,32 @@ function WaitingList({ board, today }: { board: ToolBoard; today: string }) {
 
 function HandOutForm({ row, store, deposit, done }: { row: ToolWaiting; store: StoreTool[]; deposit: string; done: () => void }) {
   const { t } = useTranslation();
+  const available = store.filter((tool) => tool.kind === row.kind && tool.condition !== "damaged");
+  const [toolId, setToolId] = useState(available[0]?.id);
+  const selected = available.find((tool) => tool.id === toolId);
   const { busy, problem, run, errorOf } = useAction("tools");
   const [method, setMethod] = useState("cash");
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    void run(() => call("/api/tools", { body: { bookingId: row.bookingId, toolId: form.get("toolId"), days: form.get("days"), method, reference: form.get("reference") ?? undefined } }), done);
+    if (!selected) return;
+    void run(() => call("/api/tools", { body: {
+      bookingId: row.bookingId, toolId: selected.id, condition: form.get("condition"),
+      days: form.get("days"), method, reference: form.get("reference") ?? undefined,
+    } }), done);
   };
   return (
     <form className="mt-3 grid gap-3 rounded-xl bg-brand-50 p-4 sm:grid-cols-2" onSubmit={submit} noValidate>
       <Field label={t("tools.which")} error={errorOf("toolId")}>
-        <select name="toolId" className={ui.input}>
-          {store.filter((tool) => tool.kind === row.kind && tool.condition !== "damaged").map((tool) => <option key={tool.id} value={tool.id}>{tool.code}, {t(`tools.condition.${tool.condition}`)}</option>)}
+        <select name="toolId" className={ui.input} value={selected?.id ?? ""} onChange={(event) => setToolId(Number(event.target.value))}>
+          {!selected && <option value="">{t("tools.which")}</option>}
+          {available.map((tool) => <option key={tool.id} value={tool.id}>{tool.code}, {t(`tools.condition.${tool.condition}`)}</option>)}
+        </select>
+      </Field>
+      <Field label={t("tools.conditionNow")}>
+        <select key={selected?.id} name="condition" className={ui.input} defaultValue={selected?.condition}>
+          <option value="good">{t("tools.condition.good")}</option>
+          <option value="worn">{t("tools.condition.worn")}</option>
         </select>
       </Field>
       <Field label={t("tools.howLong")} error={errorOf("days")}>
@@ -238,7 +263,7 @@ function HandOutForm({ row, store, deposit, done }: { row: ToolWaiting; store: S
       <PayFields label={t("tools.depositHow", { amount: rupees(deposit) })} method={method} setMethod={setMethod} error={errorOf("reference")} />
       <div className="sm:col-span-2">
         <Problem text={problem} />
-        <button type="submit" className={`${ui.primary} mt-2`} disabled={busy}>{busy ? t("auth.wait") : t("tools.saveOut")}</button>
+        <button type="submit" className={`${ui.primary} mt-2`} disabled={busy || !selected}>{busy ? t("auth.wait") : t("tools.saveOut")}</button>
       </div>
     </form>
   );
