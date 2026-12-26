@@ -79,6 +79,6 @@ export async function pendingMessages(db: Db, id?: number) {
     } else if (!isMechanicAlert && reminder && farmerId && version) {
       body += " " + farmerLink(farmerId, version);
     }
-    return [{ id, phone, body, sms: sms.get(id)!, template, recipientName, urgent }];
+    return [{ id, phone, body, sms: sms.get(id)!, template, farmerId, recipientName, urgent }];
   });
 }

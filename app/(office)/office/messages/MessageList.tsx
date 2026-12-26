@@ -1,5 +1,7 @@
 "use client";
 
+import { Search } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useUrlTab } from "@/lib/useUrlTab";
@@ -8,18 +10,26 @@ import { useTranslation } from "react-i18next";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { smsCount, smsLink } from "@/shared/sms";
-import { Badge, Empty, Notice, Section, Segments, Paged } from "@/components/kit";
+import { Badge, Empty, Notice, Section, Paged } from "@/components/kit";
+import { When } from "@/components/When";
+import { Input } from "@/components/ui/input";
 import { RemindersButton } from "@/components/RemindersButton";
 
-export type Message = { id: number; phone: string; body: string; sms: string; template: string; recipientName: string | null; urgent: boolean };
+export type Message = { id: number; phone: string; body: string; sms: string; template: string; farmerId: number | null; recipientName: string | null; urgent: boolean; /** When it was sent, on the sent list. */ at?: string | null };
 type By = "whatsapp" | "sms";
-type Tab = "queued" | "sent" | "failed";
+export type Tab = "queued" | "sent" | "failed";
+export const TABS: Tab[] = ["queued", "sent", "failed"];
 
+/** The cards above choose the list. Each list starts fresh. */
 export function MessageList() {
+  const [tab] = useUrlTab<Tab>("show", TABS, "queued");
+  return <OneList key={tab} tab={tab} />;
+}
+
+function OneList({ tab }: { tab: Tab }) {
   const { t } = useTranslation();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useUrlTab<Tab>("show", ["queued", "sent", "failed"], "queued");
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const messages = useQuery({
     queryKey: ["messages", tab],
@@ -27,11 +37,17 @@ export function MessageList() {
     refetchInterval: 30_000,
   });
   // A link can show one farmer's messages: ?find=<mobile number>.
-  const find = useSearchParams().get("find");
-  const shown = find ? messages.data?.filter((message) => message.phone === find) : messages.data;
-  function showAll() {
+  const find = useSearchParams().get("find") ?? "";
+  const words = find.trim().toLowerCase();
+  const shown = words ? messages.data?.filter((message) => message.phone.includes(words) || message.recipientName?.toLowerCase().includes(words)) : messages.data;
+  function search(text: string) {
+    setConfirmId(null);
+    open.reset();
+    sent.reset();
+    retry.reset();
     const query = new URLSearchParams(window.location.search);
-    query.delete("find");
+    if (text) query.set("find", text);
+    else query.delete("find");
     window.history.replaceState(null, "", query.size ? `?${query}` : window.location.pathname);
   }
   const open = useMutation({
@@ -52,6 +68,8 @@ export function MessageList() {
       } else {
         window.location.assign(url);
       }
+      // Back from WhatsApp or SMS, the next question is whether it went.
+      setConfirmId(message.id);
     },
     onError: (_error, { popup }) => {
       popup?.close();
@@ -85,11 +103,11 @@ export function MessageList() {
   const emptyText = t(tab === "queued" ? "messages.empty" : tab === "sent" ? "messages.emptySent" : "messages.emptyFailed");
   return (
     <>
-      <Section title={t("design.queued")} note={tab === "queued" ? t("messages.smsHelp") : undefined}>
+      <Section title={t(`design.${tab}`)} note={tab === "queued" ? t("messages.smsHelp") : undefined}>
         <div className="grid gap-3">
-          <div>
-            <Segments label={t("design.queued")} value={tab} onSelect={(value) => { setTab(value); setConfirmId(null); open.reset(); sent.reset(); retry.reset(); }}
-              items={(["queued", "sent", "failed"] as const).map((value) => ({ value, label: t(`messages.tab.${value}`) }))} />
+          <div className="relative w-full sm:w-72">
+            <Search aria-hidden size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" name="find" autoComplete="off" aria-label={t("messages.find")} placeholder={t("messages.find")} value={find} onChange={(event) => search(event.target.value)} className="h-10 bg-surface pl-9 pointer-coarse:h-11" />
           </div>
           {messages.isPending && <p role="status" className="text-muted">{t("auth.wait")}</p>}
           {messages.isError && (
@@ -102,17 +120,19 @@ export function MessageList() {
           {sent.isError && <Notice tone="bad" role="alert">{t("messages.saveError")}</Notice>}
           {retry.isError && <Notice tone="bad" role="alert">{t("messages.retryError")}</Notice>}
           {open.isSuccess && !open.data && <Notice role="status">{t("messages.noLongerPending")}</Notice>}
-          {find && <Notice tone="info" role="status">{t("board.queue.onlyOne", { name: shown?.[0]?.recipientName ?? find })} <button type="button" className="min-h-8 font-semibold underline underline-offset-2 pointer-coarse:min-h-11" onClick={showAll}>{t("board.queue.showAll")}</button></Notice>}
-          {shown?.length === 0 && <Empty>{emptyText}</Empty>}
+          {shown?.length === 0 && <Empty>{words ? t("messages.noMatch") : emptyText}</Empty>}
           {shown && shown.length > 0 && (
-            <Paged key={`${tab}:${find ?? ""}`} rows={shown} size={6}>{(page) => (
+            <Paged key={words} rows={shown} size={6}>{(page) => (
               <ul className="divide-y divide-line border-y border-line">
                 {page.map((message) => (
                   <li key={message.id} className="grid gap-x-8 gap-y-2 py-4 lg:grid-cols-[minmax(0,1fr)_auto]">
                     <div className="max-w-2xl">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-                        {message.recipientName && <span className="font-medium text-ink">{message.recipientName}</span>}
-                        {message.phone}
+                        {message.recipientName && (message.farmerId
+                          ? <Link href={`/office/farmers/${message.farmerId}`} className="font-medium text-ink hover:underline">{message.recipientName}</Link>
+                          : <span className="font-medium text-ink">{message.recipientName}</span>)}
+                        <a href={`tel:+91${message.phone}`} className="hover:underline">{message.phone}</a>
+                        {message.at && <span>· <When at={message.at} /></span>}
                         {message.urgent && tab === "queued" && <Badge tone="bad">{t("messages.urgent")}</Badge>}
                       </p>
                       <p className="mt-0.5 whitespace-pre-wrap break-words">{message.body}</p>

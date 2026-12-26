@@ -3,7 +3,7 @@
     "sent": "Sent",
     "queued": "Waiting to send",
     "failed": "Failed",
-    "outbox": "Message delivery",
+    "outbox": "Messages",
     "latest": "Last sent",
     "refresh": "Refresh",
     "history": "Past bookings",
@@ -56,11 +56,8 @@
     },
     "cancel": "Cancel",
     "urgent": "Urgent",
-    "tab": {
-      "queued": "Queued",
-      "sent": "Sent",
-      "failed": "Failed"
-    }
+    "find": "Name or mobile number",
+    "noMatch": "No message for this name or number here."
   },
   "app": {
     "name": "Dharti Agri Rentals",

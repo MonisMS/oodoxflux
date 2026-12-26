@@ -8,7 +8,8 @@ import { PageHeader, Stats } from "@/components/kit";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
-import type { Message } from "./MessageList";
+import { useUrlTab } from "@/lib/useUrlTab";
+import { TABS, type Message, type Tab } from "./MessageList";
 
 export function Delivery({
   summary: saved,
@@ -20,6 +21,7 @@ export function Delivery({
   const queryClient = useQueryClient();
   const { data: waiting } = useQuery({ queryKey: ["messages"], queryFn: () => call<Message[]>("/api/messages") });
   const summary = { ...saved, queued: waiting?.length ?? saved.queued };
+  const [tab, setTab] = useUrlTab<Tab>("show", TABS, "queued");
   const [pending, start] = useTransition();
   return (
     <>
@@ -36,9 +38,9 @@ export function Delivery({
       <div aria-live="polite">
         <Stats
           items={[
-            { label: t("design.queued"), value: summary.queued },
-            { label: t("design.failed"), value: summary.failed, tone: summary.failed > 0 ? "bad" : "neutral" },
-            { label: t("design.sent"), value: summary.sent },
+            { label: t("design.queued"), value: summary.queued, active: tab === "queued", onSelect: () => setTab("queued") },
+            { label: t("design.failed"), value: summary.failed, active: tab === "failed", onSelect: () => setTab("failed"), tone: summary.failed > 0 ? "bad" : "neutral" },
+            { label: t("design.sent"), value: summary.sent, active: tab === "sent", onSelect: () => setTab("sent") },
           ]}
         />
       </div>

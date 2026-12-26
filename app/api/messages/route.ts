@@ -17,7 +17,7 @@ export const GET = api(OFFICE, async ({ request }) => {
     sql`SELECT o.id, o.to_phone AS phone, o.body, o.body AS sms, o.template_code AS template,
                CASE WHEN o.template_code IN ('breakdown_alert','mechanic_alert')
                  THEN (SELECT mechanic_name FROM app_settings LIMIT 1)
-                 ELSE f.full_name END AS "recipientName",
+                 ELSE f.full_name END AS "recipientName", f.id AS "farmerId", to_json(o.sent_at) #>> '{}' AS at,
                o.template_code IN ('breakdown_alert','mechanic_alert') AS urgent
         FROM notification_outbox o
         LEFT JOIN farmer f ON f.phone = o.to_phone
