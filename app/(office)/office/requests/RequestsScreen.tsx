@@ -442,7 +442,8 @@ export function RequestsScreen({
                   }}
                 />
 
-                <SpeakButton help={t("speak.requestHelp")} villages={villages} listenAt={listens ? "/api/listen" : undefined} onHeard={fillFrom} />
+                {/* A farmer who walks in is in front of the staff, who type. */}
+                {channel !== "walk_in" && <SpeakButton help={t("speak.requestHelp")} villages={villages} listenAt={listens ? "/api/listen" : undefined} onHeard={fillFrom} />}
                 {heard && <Notice tone="warn" role="status">{heard}</Notice>}
 
                 <label className="block text-sm font-medium">

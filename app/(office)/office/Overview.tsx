@@ -4,13 +4,24 @@ import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { PageHeader, Stats } from "@/components/kit";
 import { ui } from "@/lib/ui";
+import { useUrlTab } from "@/lib/useUrlTab";
 import type { OfficeToday } from "@/shared/schemas/office";
+import type { VillageRainSummary } from "@/shared/schemas/rain";
+import { HOME_VIEWS, HomeTable, type HomeView } from "./HomeTable";
+import { MachinesNow } from "./MachinesNow";
 import { waitText } from "./new-booking/NewBooking";
-import { TodayJobs } from "./TodayJobs";
 import { TodayList } from "./TodayList";
 
-export function Overview({ name, ready, villages, today, waiting, todo }: { name: string; ready: number; villages: number; today: string; waiting: number; todo: OfficeToday }) {
+export function Overview({ name, villages, today, waiting, todo }: { name: string; villages: VillageRainSummary[]; today: string; waiting: number; todo: OfficeToday }) {
   const { t, i18n } = useTranslation();
+  const [view, setView] = useUrlTab<HomeView>("show", HOME_VIEWS, "jobs");
+  const ready = villages.filter((village) => village.readyForSowing).length;
+  /** A card filters the table. On a phone the table is further down, so go there. */
+  const show = (next: HomeView) => {
+    setView(next);
+    const table = document.getElementById("home-table");
+    if (table && table.getBoundingClientRect().top > window.innerHeight - 160) table.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
   return (
     <div className="grid gap-8">
       <PageHeader
@@ -25,14 +36,15 @@ export function Overview({ name, ready, villages, today, waiting, todo }: { name
       />
       <Stats
         items={[
-          { icon: Tractor, label: t("design.jobs"), value: todo.jobs.booked + todo.jobs.working + todo.jobs.done, note: t("home.jobsNote", todo.jobs), href: "/office/board" },
-          { icon: Clock, label: t("design.waiting"), value: waiting, note: t("home.planHint"), href: "/office/board?view=queue" },
+          { icon: Tractor, label: t("design.jobs"), value: todo.jobs.booked + todo.jobs.working + todo.jobs.done, note: t("home.jobsNote", todo.jobs), onSelect: () => show("jobs"), active: ["jobs", "scheduled", "in_progress", "completed"].includes(view) },
+          { icon: Clock, label: t("design.waiting"), value: waiting, note: t("home.waitingNote", { machines: todo.waiting.count, tools: Math.max(waiting - todo.waiting.count, 0) }), onSelect: () => show("waiting"), active: view === "waiting" },
           { icon: Timer, label: t("home.speed"), value: todo.speed.seconds === null ? "–" : waitText(t, todo.speed.seconds), note: todo.speed.seconds === null ? t("home.speedNone") : t("home.speedNote", { count: todo.speed.count }) },
-          { icon: CloudRain, label: t("design.ready"), value: <>{ready}<span className="text-base font-medium opacity-90"> / {villages}</span></>, note: t("home.readyNote"), href: "/office/rain" },
+          { icon: CloudRain, label: t("design.ready"), value: <>{ready}<span className="text-base font-medium opacity-90"> / {villages.length}</span></>, note: t("home.readyNote"), onSelect: () => show("villages"), active: view === "villages" },
         ]}
       />
+      <MachinesNow today={today} />
       <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <TodayJobs today={today} />
+        <HomeTable today={today} villages={villages} view={view} onView={setView} />
         <div className="max-xl:order-first"><TodayList first={todo} /></div>
       </div>
     </div>
