@@ -1,4 +1,5 @@
 import "server-only";
+import { fleetSize, toolCounts } from "../scheduling/fleet";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
 import { createFarmer, escapeLike } from "../farmers";
@@ -31,7 +32,8 @@ export async function listServiceOptions(db: Db): Promise<ServiceOption[]> {
                CASE WHEN billing_unit = 'hour' THEN (
                  SELECT CASE WHEN count(*) >= 10 THEN sum(jc.hour_meter_end - jc.hour_meter_start) / sum(jc.area_covered_acres) END
                  FROM job_card jc JOIN booking b ON b.id = jc.booking_id
-                 WHERE b.rental_service_id = rental_service.id AND jc.area_covered_acres > 0 AND jc.hour_meter_end > jc.hour_meter_start) END::float8 AS "hoursPerAcre"
+                 WHERE b.rental_service_id = rental_service.id AND jc.area_covered_acres > 0 AND jc.hour_meter_end > jc.hour_meter_start) END::float8 AS "hoursPerAcre",
+               ${fleetSize} AS "mostMachines", ${toolCounts} AS "mostTools"
         FROM rental_service
         ORDER BY is_take_home ASC, id ASC`,
   );

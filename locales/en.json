@@ -2106,6 +2106,7 @@
     "loginTitle": "Login"
   },
   "fieldErrors": {
+    "fleet": "We do not have that many available",
     "machines": "Choose a number we have, up to 3",
     "phone": "Enter a 10-digit mobile number starting with 6 to 9",
     "farmerName": "Enter the farmer's name",
@@ -2312,6 +2313,18 @@
     "declinedHelp": "The office could not take this one. Call the office to know why."
   },
   "desk": {
+    "minimum": "minimum charge {{amount}}",
+    "doneNote": "{{name}} has a time. Send the message to tell them.",
+    "waitNote": "{{name}} is in the queue and gets a time when a machine is free.",
+    "inList": "Waiting for a time",
+    "machines": "Machines",
+    "tools": "Tools",
+    "most": "{{count}} available",
+    "eachDoes": "{{amount}} {{unit}} each",
+    "machineCount_one": "{{count}} machine",
+    "machineCount_other": "{{count}} machines",
+    "toolCount_one": "{{count}} tool",
+    "toolCount_other": "{{count}} tools",
     "title": "New booking",
     "note": "Fill in the details, pick a time, and confirm.",
     "checkTitle": "Check and confirm",
@@ -2350,8 +2363,8 @@
       "estimatedQuantity": "Enter a number up to 500",
       "preferredDate": "Choose today or a later day"
     },
-    "doneTitle": "{{name}} has a time",
-    "waitTitle": "{{name}} is in the waiting list",
+    "doneTitle": "Booking confirmed",
+    "waitTitle": "Added to the waiting list",
     "number": "Booking #{{id}}",
     "time": "Work starts",
     "machine": "Machine",
@@ -2419,7 +2432,6 @@
       "operator": "Operator",
       "amount": "{{amount}} {{unit}}"
     },
-    "cutShort": "Can't finish now?",
     "saveLater": "Save for later",
     "noteForOperator": "Note for the operator (optional)",
     "owes": "Owes {{amount}}.",

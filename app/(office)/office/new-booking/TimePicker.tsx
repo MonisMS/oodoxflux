@@ -71,7 +71,7 @@ export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, l
   from.setDate(from.getDate() - from.getDay());
   return (
     <div className="@container grid gap-4">
-      <div className={`grid overflow-hidden rounded-xl border border-border bg-background ${tool ? "" : "@[30rem]:grid-cols-[minmax(0,1fr)_12.75rem] @[36rem]:grid-cols-[minmax(0,1fr)_15rem]"}`}>
+      <div className={`grid overflow-hidden rounded-xl border border-border bg-background ${tool ? "" : "@[30rem]:grid-cols-[minmax(0,1fr)_12.75rem] @[36rem]:grid-cols-[minmax(0,1fr)_18rem]"}`}>
         <Calendar
           mode="single"
           required
@@ -106,7 +106,7 @@ export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, l
           hidden={{ before: from }}
           disabled={{ before: toDate(today) }}
           modifiers={{ open: (date) => toDay(date) >= today && (tool || times?.days[toDay(date)] !== 0) }}
-          modifiersClassNames={{ open: "[&>button:not([data-selected-single=true])]:bg-brand-100 [&>button]:font-semibold [&>button:not([data-selected-single=true]):hover]:bg-brand-100 [&>button:not([data-selected-single=true]):hover]:ring-1" }}
+          modifiersClassNames={{ open: "[&>button:not([data-selected-single=true])]:bg-brand-50 [&>button]:font-semibold [&>button:not([data-selected-single=true]):hover]:bg-brand-100 [&>button:not([data-selected-single=true]):hover]:ring-1" }}
         />
         {!tool && (
           <div className="border-t border-border @[30rem]:border-t-0 @[30rem]:border-l" aria-busy={stale}>
@@ -133,7 +133,7 @@ export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, l
                 </div>
               ) : (
                 // Small blocks, so a whole day fits without scrolling.
-                <div className={`grid grid-cols-4 gap-1.5 @[30rem]:grid-cols-3 ${stale ? "opacity-60" : ""}`}>
+                <div className={`grid grid-cols-4 gap-1.5 @[30rem]:grid-cols-3 @[36rem]:grid-cols-4 ${stale ? "opacity-60" : ""}`}>
                   {free.map(({ startsAt }, index) => (
                     <Button key={startsAt} type="button" size="sm" variant={chosen?.startsAt === startsAt ? "default" : "outline"} aria-pressed={chosen?.startsAt === startsAt} onClick={() => onPick(startsAt)} className={`h-8 w-full border border-input px-0 text-[0.75rem] aria-pressed:border-primary pointer-coarse:h-11 ${index === 0 ? "col-span-full" : ""}`}>
                       {index === 0 ? t("desk.earliest", { time: timeText(new Date(startsAt), i18n.language, clock) }) : timeText(new Date(startsAt), i18n.language, clock)}
