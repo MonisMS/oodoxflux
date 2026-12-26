@@ -1197,7 +1197,7 @@
       "onlyOne": "सिर्फ़ {{name}} दिख रहे हैं।",
       "showAll": "सभी दिखाएँ"
     },
-    "serviceDue": "सर्विस बाकी, बुक नहीं होगी",
+    "serviceDue": "सर्विस ज़रूरी है, बुक नहीं होगी",
     "allDay": "पूरे दिन",
     "until": "{{time}} तक",
     "from": "{{time}} से",
@@ -1582,6 +1582,7 @@
     "machine": "मशीन",
     "meterNow": "मीटर",
     "lastService": "पिछली सर्विस",
+    "serviceNeeded": "सर्विस ज़रूरी है",
     "untilService": "सर्विस में बाकी",
     "stock": "स्टोर में",
     "priceShort": "दाम",

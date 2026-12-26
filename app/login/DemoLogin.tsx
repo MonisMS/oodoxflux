@@ -3,6 +3,7 @@ import { CalendarDays, ChartColumn, Sprout, Tractor, type LucideIcon } from "luc
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, call } from "@/lib/api-client";
+import { useNavigationBusy } from "@/lib/useNavigationBusy";
 import { DEMO_ROLES, type DemoRole } from "@/shared/schemas/auth";
 
 const ICONS: Record<DemoRole, LucideIcon> = { owner: ChartColumn, staff: CalendarDays, operator: Tractor, farmer: Sprout };
@@ -10,7 +11,7 @@ const ICONS: Record<DemoRole, LucideIcon> = { owner: ChartColumn, staff: Calenda
 /** One tap opens the app as each kind of user. Shown only when DEMO_LOGIN=on. */
 export function DemoLogin() {
   const { t } = useTranslation();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useNavigationBusy();
   const [problem, setProblem] = useState("");
   async function open(role: DemoRole) {
     setBusy(true);

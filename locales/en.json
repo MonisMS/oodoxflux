@@ -1197,7 +1197,7 @@
       "onlyOne": "Only {{name}} is shown.",
       "showAll": "Show everyone"
     },
-    "serviceDue": "Service due, not bookable",
+    "serviceDue": "Service needed, not bookable",
     "allDay": "All day",
     "until": "Until {{time}}",
     "from": "From {{time}}",
@@ -1582,6 +1582,7 @@
     "machine": "Machine",
     "meterNow": "Meter",
     "lastService": "Last service",
+    "serviceNeeded": "Service needed",
     "untilService": "Until service",
     "stock": "In store",
     "priceShort": "Price",

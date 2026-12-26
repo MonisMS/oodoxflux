@@ -8,6 +8,7 @@ import { InstallButton } from "@/components/InstallApp";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { LogoMark } from "@/components/Logo";
 import { ApiError, call } from "@/lib/api-client";
+import { useNavigationBusy } from "@/lib/useNavigationBusy";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -30,7 +31,7 @@ export function LoginForm({ demo }: { demo: boolean }) {
   const { t } = useTranslation();
   const [phoneValid, setPhoneValid] = useState(false);
   const [visible, setVisible] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useNavigationBusy();
   const [problem, setProblem] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
 

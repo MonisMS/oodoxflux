@@ -35,7 +35,7 @@ export function TodayList({ first }: { first: OfficeToday }) {
     { key: "latePayers", icon: HandCoins, look: LOOK.gold, href: "/office/khata?show=late", count: data.money.late, more: data.money.missed > 0 && t("home.missed", { count: data.money.missed }) },
     { key: "toBill", icon: ReceiptText, look: LOOK.gold, href: "/office/khata?show=bill", count: data.toBill.count, more: null },
     { key: "waiting", icon: Users, look: LOOK.info, href: "/office/board?view=queue", count: data.waiting.count, more: t("home.planHint") },
-    { key: "service", icon: Wrench, look: LOOK.gold, href: "/office/machines#service", count: data.service.count, more: names(data.service.names) },
+    { key: "service", icon: Wrench, look: "bg-danger-50 text-danger", href: "/office/machines#service", count: data.service.count, more: names(data.service.names) },
     { key: "cash", icon: Banknote, look: LOOK.gold, href: "/office/khata", count: data.cash.count, more: <>{rupees(data.cash.amount)}, {since(data.cash.since)}</> },
     { key: "parts", icon: Package, look: LOOK.gold, href: "/office/machines#parts", count: data.parts.count, more: names(data.parts.names) },
     { key: "failed", icon: MessageSquareX, look: LOOK.clay, href: "/office/messages?show=failed", count: data.failedMessages.count, more: null },
