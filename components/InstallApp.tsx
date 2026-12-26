@@ -40,13 +40,13 @@ export function InstallApp() {
 }
 
 /** Shown only when this browser can install the app and has not done so yet. */
-export function InstallButton() {
+export function InstallButton({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
   const ask = useSyncExternalStore(subscribe, () => offer, () => null);
   if (!ask) return null;
   return (
-    <button type="button" className={`${ui.secondary} min-h-13! w-full text-[1.0625rem]!`} onClick={() => void ask.prompt().finally(() => set(null))}>
-      <Download aria-hidden size={20} /> {t("app.install")}
+    <button type="button" className={compact ? ui.secondary : `${ui.secondary} min-h-13! w-full text-[1.0625rem]!`} onClick={() => void ask.prompt().finally(() => set(null))}>
+      <Download aria-hidden size={compact ? 16 : 20} /> {t("app.install")}
     </button>
   );
 }
