@@ -139,21 +139,29 @@ async function saveEvent(tx: Tx, event: ReplanEvent, actor: Actor, key: string |
   return saved!.id;
 }
 
-/** The place is the village of the machine's last job that day, or the depot. */
-export async function tellMechanic(tx: Tx, alert: { eventId: number; machineId: number; code: string; engineHours: string; note: string; at: string }) {
-  const [place] = await rows<{ name_hi: string | null; name: string }>(
-    tx,
-    sql`SELECT v.name, v.name_hi FROM machine_schedule ms JOIN booking b ON b.id = ms.booking_id JOIN field f ON f.id = b.field_id JOIN village v ON v.id = f.village_id
-        WHERE ms.machine_id = ${alert.machineId} AND ms.starts_at <= ${alert.at}::timestamptz AND ms.ends_at > ${alert.at}::timestamptz - interval '12 hours'
-        ORDER BY ms.starts_at DESC LIMIT 1`,
-  );
+/** The place is the given village, the village of the machine's last job that day, or the depot. */
+export async function tellMechanic(
+  tx: Tx,
+  alert: { eventId: number; machineId: number; code: string; engineHours: string; note: string; at: string; village?: string | null },
+) {
+  let villageName = alert.village?.trim() ? alert.village : null;
+  if (!villageName) {
+    const [place] = await rows<{ name_hi: string | null; name: string }>(
+      tx,
+      sql`SELECT v.name, v.name_hi FROM machine_schedule ms JOIN booking b ON b.id = ms.booking_id JOIN field f ON f.id = b.field_id JOIN village v ON v.id = f.village_id
+          WHERE ms.machine_id = ${alert.machineId} AND NOT ms.is_cancelled
+            AND ms.starts_at <= ${alert.at}::timestamptz AND ms.ends_at > ${alert.at}::timestamptz - interval '12 hours'
+          ORDER BY ms.starts_at DESC LIMIT 1`,
+    );
+    villageName = place ? (place.name_hi ?? place.name) : "डिपो";
+  }
   const [mechanic] = await rows<{ mechanic_phone: string }>(tx, sql`SELECT mechanic_phone FROM app_settings`);
   await queueMessageToPhone(tx, {
     phone: mechanic!.mechanic_phone,
     language: "hi",
     template: "breakdown_alert",
     key: `breakdown_alert:${alert.eventId}`,
-    values: { machine_name: alert.code, village_name: place ? (place.name_hi ?? place.name) : "डिपो", description: alert.note, engine_hours: alert.engineHours },
+    values: { machine_name: alert.code, village_name: villageName, description: alert.note, engine_hours: alert.engineHours },
   });
 }
 
@@ -161,7 +169,7 @@ export async function tellMechanic(tx: Tx, alert: { eventId: number; machineId: 
 function* startingTimes(old: Date, hours: number, until: number): Generator<Date> {
   const fits = (at: Date) => at.getTime() > Date.now() && indiaHour(at) >= WORK_DAY.start && indiaHour(at) + hours <= WORK_DAY.end;
   if (fits(old)) yield old;
-  for (let day = old.getTime(); day <= until; day += DAY) {
+  for (let day = fromIndia(indiaDay(old), 0).getTime(); day <= until; day += DAY) {
     for (let hour = WORK_DAY.start; hour + hours <= WORK_DAY.end; hour += 0.5) {
       const at = fromIndia(indiaDay(day), hour);
       if (at > old && at.getTime() <= until && fits(at)) yield at;

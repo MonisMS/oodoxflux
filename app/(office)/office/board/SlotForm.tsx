@@ -35,7 +35,11 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
   const { busy, problem, run } = useBoardAction();
   const [{ day, start }, setWhen] = useState(() => firstChoice(askedDay));
   const [hours, setHours] = useState(Math.min(Math.max(askedHours, 0.5), 12));
-  const [machines, setMachines] = useState<Record<string, number>>(() => Object.fromEntries((now?.machines ?? []).map((m) => [m.typeName, m.id])));
+  const [machines, setMachines] = useState<Record<string, number[]>>(() => {
+    const byType: Record<string, number[]> = {};
+    for (const m of now?.machines ?? []) (byType[m.typeName] ??= []).push(m.id);
+    return byType;
+  });
   const [operator, setOperator] = useState(now?.operator?.id ?? null);
   const startsAt = day ? fromIndia(day, start).toISOString() : "";
   const free = useQuery({
@@ -54,8 +58,26 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
   });
   const operators = (free.data?.operators ?? []).map((o) => ({ id: o.operatorId, label: o.name }));
   if (own?.operator && !operators.some((o) => o.id === own.operator!.id)) operators.push({ id: own.operator.id, label: t("board.slot.now", { name: own.operator.name }) });
-  // Someone else may take the chosen machine while this form is open.
-  const chosen = needs.flatMap((need) => (need.options.some((o) => o.id === machines[need.name]) ? [machines[need.name]!] : []));
+  // Someone else may take a chosen machine while this form is open.
+  const slotsByNeed = new Map<string, (number | null)[]>();
+  const chosen: number[] = [];
+  for (const need of needs) {
+    const raw = machines[need.name] ?? [];
+    const valid = new Set(need.options.map((o) => o.id));
+    const usedInNeed = new Set<number>();
+    const slots: (number | null)[] = [];
+    for (let i = 0; i < need.quantity; i += 1) {
+      const id = raw[i];
+      if (id !== undefined && valid.has(id) && !usedInNeed.has(id)) {
+        slots.push(id);
+        usedInNeed.add(id);
+        chosen.push(id);
+      } else {
+        slots.push(null);
+      }
+    }
+    slotsByNeed.set(need.name, slots);
+  }
   const chosenOperator = operators.some((o) => o.id === operator) ? operator : null;
   const missing = [...needs.filter((need) => need.options.length < need.quantity).map((need) => t("board.slot.noMachine", { type: typeName(need.name) })), ...(free.data && operators.length === 0 ? [t("board.slot.noOperator")] : [])];
   const tooLate = start + hours > LAST;
@@ -90,14 +112,33 @@ export function SlotForm({ bookingId, serviceId, villageId, day: askedDay, hours
             <p role="status" className="rounded-xl bg-gold-50 p-3 text-sm font-medium text-gold-700">{missing.join(" ")} {t("board.slot.tryOther")}</p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-3">
-              {needs.map((need) => (
-                <Labelled key={need.name} label={t("board.slot.free", { type: typeName(need.name), n: need.options.length })}>
-                  <select name={need.name} className={ui.input} value={chosen.find((id) => need.options.some((o) => o.id === id)) ?? ""} onChange={(event) => setMachines({ ...machines, [need.name]: Number(event.target.value) })}>
-                    <option value="">{t("board.slot.nearest")}</option>
-                    {need.options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-                  </select>
-                </Labelled>
-              ))}
+              {needs.flatMap((need) => {
+                const slots = slotsByNeed.get(need.name) ?? [];
+                return slots.map((selectedId, slotIndex) => {
+                  const otherSelected = new Set(slots.filter((id, i): id is number => id !== null && i !== slotIndex));
+                  const slotOptions = need.options.filter((o) => !otherSelected.has(o.id));
+                  const label = need.quantity === 1
+                    ? t("board.slot.free", { type: typeName(need.name), n: need.options.length })
+                    : t("board.slot.free", { type: `${typeName(need.name)} #${slotIndex + 1}`, n: need.options.length });
+                  return (
+                    <Labelled key={`${need.name}-${slotIndex}`} label={label}>
+                      <select
+                        name={need.quantity > 1 ? `${need.name}-${slotIndex}` : need.name}
+                        className={ui.input}
+                        value={selectedId ?? ""}
+                        onChange={(event) => {
+                          const prev = machines[need.name] ?? [];
+                          const next = Array.from({ length: need.quantity }, (_, i) => (i === slotIndex ? Number(event.target.value) || 0 : prev[i] ?? 0));
+                          setMachines({ ...machines, [need.name]: next });
+                        }}
+                      >
+                        <option value="">{t("board.slot.nearest")}</option>
+                        {slotOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                      </select>
+                    </Labelled>
+                  );
+                });
+              })}
               <Labelled label={t("board.slot.free", { type: t("board.operators"), n: operators.length })}>
                 <select name="operator" className={ui.input} value={chosenOperator ?? ""} onChange={(event) => setOperator(Number(event.target.value) || null)}>
                   <option value="">{t("board.slot.anyone")}</option>

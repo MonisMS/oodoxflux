@@ -1,7 +1,7 @@
 "use client";
 import { Wrench, Gauge } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/Field";
 import { When } from "@/components/When";
@@ -61,37 +61,75 @@ export function MachinesScreen() {
   );
 }
 
+type UsedPartRow = { id: string; partId: string; quantity: string };
+
 /** Parts used, and what the mechanic was paid. */
 function usePartsUsed(parts: PartRow[], typeId: number) {
-  const [used, setUsed] = useState<{ partId: string; quantity: string }[]>([]);
+  const nextId = useRef(0);
+  const [used, setUsed] = useState<UsedPartRow[]>([]);
+  const [submittedIds, setSubmittedIds] = useState<string[]>([]);
+  const [editedIds, setEditedIds] = useState<Set<string>>(() => new Set());
   const inStore = [...parts].filter((part) => part.onHand > 0).sort((a, b) => Number(b.typeId === typeId) - Number(a.typeId === typeId));
-  return { used, setUsed, inStore, body: () => used.filter((row) => row.partId).map((row) => ({ partId: row.partId, quantity: row.quantity })) };
+  const add = () => {
+    nextId.current += 1;
+    setUsed((prev) => [...prev, { id: String(nextId.current), partId: "", quantity: "1" }]);
+  };
+  const change = (id: string, more: Partial<Omit<UsedPartRow, "id">>) => {
+    setUsed((prev) => prev.map((row) => (row.id === id ? { ...row, ...more } : row)));
+    setEditedIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  };
+  const remove = (id: string) => {
+    setUsed((prev) => prev.filter((row) => row.id !== id));
+    setEditedIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  };
+  const body = () => {
+    const sent = used.filter((row) => row.partId);
+    setSubmittedIds(sent.map((row) => row.id));
+    setEditedIds(new Set());
+    return sent.map((row) => ({ partId: row.partId, quantity: row.quantity }));
+  };
+  return { used, submittedIds, editedIds, inStore, add, change, remove, body };
 }
 
 function WorkFields({ list, errorOf }: { list: ReturnType<typeof usePartsUsed>; errorOf: (name: string) => string | undefined }) {
   const { t } = useTranslation();
-  const { used, setUsed, inStore } = list;
-  const change = (index: number, more: Partial<(typeof used)[number]>) => setUsed(used.map((row, i) => (i === index ? { ...row, ...more } : row)));
-  const quantityError = used.map((_, index) => errorOf(`parts.${index}.quantity`)).find(Boolean);
+  const { used, submittedIds, editedIds, inStore, add, change, remove } = list;
   return (
     <>
       <Field label={t("machines.note")}><input name="note" className={ui.input} maxLength={300} /></Field>
       <Field label={t("machines.labour")} error={errorOf("labourCost")}><input name="labourCost" inputMode="decimal" className={ui.input} /></Field>
       <div className="grid gap-2 sm:col-span-2">
-        {used.map((row, index) => (
-          <div key={index} className="grid grid-cols-[1fr_5rem_auto] items-end gap-2">
-            <Field label={t("machines.part")}>
-              <select className={ui.input} value={row.partId} onChange={(event) => change(index, { partId: event.target.value })}>
-                <option value="">{t("replan.choose")}</option>
-                {inStore.map((part) => <option key={part.id} value={part.id}>{part.name} ({part.onHand})</option>)}
-              </select>
-            </Field>
-            <Field label={t("machines.quantity")}><input type="number" min={1} className={ui.input} value={row.quantity} onChange={(event) => change(index, { quantity: event.target.value })} /></Field>
-            <button type="button" className={ui.secondary} onClick={() => setUsed(used.filter((_, i) => i !== index))}>{t("machines.remove")}</button>
-          </div>
-        ))}
-        {(errorOf("parts") ?? quantityError) && <p className="text-sm text-danger">{errorOf("parts") ?? quantityError}</p>}
-        <button type="button" className={`${ui.secondary} justify-self-start`} onClick={() => setUsed([...used, { partId: "", quantity: "1" }])}>{t("machines.addUsed")}</button>
+        {used.map((row) => {
+          const sentIndex = submittedIds.indexOf(row.id);
+          const rowError = sentIndex !== -1 && !editedIds.has(row.id) ? errorOf(`parts.${sentIndex}.quantity`) : undefined;
+          return (
+            <div key={row.id} className="grid gap-1">
+              <div className="grid grid-cols-[1fr_5rem_auto] items-end gap-2">
+                <Field label={t("machines.part")}>
+                  <select className={ui.input} value={row.partId} onChange={(event) => change(row.id, { partId: event.target.value })}>
+                    <option value="">{t("replan.choose")}</option>
+                    {inStore.map((part) => <option key={part.id} value={part.id}>{part.name} ({part.onHand})</option>)}
+                  </select>
+                </Field>
+                <Field label={t("machines.quantity")}><input type="number" min={1} className={ui.input} value={row.quantity} onChange={(event) => change(row.id, { quantity: event.target.value })} /></Field>
+                <button type="button" className={ui.secondary} onClick={() => remove(row.id)}>{t("machines.remove")}</button>
+              </div>
+              {rowError && <p role="alert" className="text-sm text-danger">{rowError}</p>}
+            </div>
+          );
+        })}
+        {errorOf("parts") && <p className="text-sm text-danger">{errorOf("parts")}</p>}
+        <button type="button" className={`${ui.secondary} justify-self-start`} onClick={add}>{t("machines.addUsed")}</button>
       </div>
     </>
   );

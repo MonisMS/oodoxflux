@@ -1,5 +1,5 @@
 import { api, readId } from "@/server/api";
-import { getDb, withTransaction } from "@/server/db";
+import { getDb, rows, sql, withTransaction } from "@/server/db";
 import { addPhoto, checkPhotoAllowed } from "@/server/jobs";
 import { deletePhoto, storePhoto } from "@/server/jobs/photos";
 
@@ -11,7 +11,10 @@ export const POST = api<RouteContext<"/api/jobs/[id]/photos">>(["operator"], asy
   try {
     return await withTransaction((tx) => addPhoto(tx, id, path, user));
   } catch (error) {
-    await deletePhoto(path).catch(() => {});
+    try {
+      const [referenced] = await rows(getDb(), sql`SELECT 1 FROM job_card_photo WHERE photo_path = ${path} LIMIT 1`);
+      if (!referenced) await deletePhoto(path).catch(() => {});
+    } catch {}
     throw error;
   }
 });

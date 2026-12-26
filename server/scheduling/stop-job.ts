@@ -51,14 +51,15 @@ export async function stopJob(tx: Tx, jobCardId: number, input: StopJob, user: U
   await lockSchedule(tx);
   const [job] = await rows<{
     booking_id: number; operator_id: number; machine_id: number; ended_at: string | null; meter_start: number; acres: number; billing_unit: string; quantity: number;
-    farmer_id: number; service_id: number; service_code: string; village_id: number; crop: string | null; hours: number | null; machine_ids: number[];
+    farmer_id: number; service_id: number; service_code: string; village_id: number; village_name: string; village_name_hi: string | null; crop: string | null; hours: number | null; machine_ids: number[];
   }>(
     tx,
     sql`SELECT b.id AS booking_id, jc.operator_id, jc.machine_id, jc.ended_at, jc.hour_meter_start::float8 AS meter_start, ${JOB_ACRES} AS acres, rs.billing_unit,
-               b.estimated_quantity::float8 AS quantity, b.farmer_id, rs.id AS service_id, rs.code AS service_code, fi.village_id, b.crop,
+               b.estimated_quantity::float8 AS quantity, b.farmer_id, rs.id AS service_id, rs.code AS service_code, fi.village_id,
+               v.name AS village_name, v.name_hi AS village_name_hi, b.crop,
                (SELECT max(schedule_work_hours(ms.starts_at, ms.ends_at, ms.travel_minutes))::float8 FROM machine_schedule ms WHERE ms.booking_id = b.id AND NOT ms.is_cancelled) AS hours,
                ARRAY(SELECT ms.machine_id FROM machine_schedule ms WHERE ms.booking_id = b.id AND NOT ms.is_cancelled) AS machine_ids
-        FROM job_card jc JOIN booking b ON b.id = jc.booking_id JOIN field fi ON fi.id = b.field_id JOIN rental_service rs ON rs.id = b.rental_service_id
+        FROM job_card jc JOIN booking b ON b.id = jc.booking_id JOIN field fi ON fi.id = b.field_id JOIN village v ON v.id = fi.village_id JOIN rental_service rs ON rs.id = b.rental_service_id
         WHERE jc.id = ${jobCardId} FOR UPDATE OF jc, b`,
   );
   // Someone else's job looks the same as no job.
@@ -104,7 +105,7 @@ export async function stopJob(tx: Tx, jobCardId: number, input: StopJob, user: U
     sql`INSERT INTO maintenance_event (machine_id, kind, reported_by, engine_hours, description, job_card_id)
         VALUES (${input.machineId}, 'breakdown', ${user.id}, ${machine!.engine_hours}, ${input.note}, ${jobCardId}) RETURNING id`,
   );
-  await tellMechanic(tx, { eventId: event!.id, machineId: input.machineId, code: machine!.code, engineHours: machine!.engine_hours, note: input.note, at: now.toISOString() });
+  await tellMechanic(tx, { eventId: event!.id, machineId: input.machineId, code: machine!.code, engineHours: machine!.engine_hours, note: input.note, at: now.toISOString(), village: job.village_name_hi ?? job.village_name });
 
   // The rest of the field: same farmer, price, crop and place in the queue. The database allows only one.
   const share = left / job.acres;

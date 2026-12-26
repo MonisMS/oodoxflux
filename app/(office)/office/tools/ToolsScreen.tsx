@@ -261,6 +261,17 @@ function AddFarmer({ serviceId, today }: { serviceId: number; today: string }) {
       setMessage("added");
     });
   };
+  const dateError = errorOf("preferredDate");
+  const localizedDateError =
+    dateError === "Choose today or a later day"
+      ? t("api.PAST_DATE")
+      : dateError === "No price for this date"
+        ? t("api.NO_RATE")
+        : dateError === "Choose a date inside a season"
+          ? t("api.NO_SEASON")
+          : dateError === "Enter the date the farmer wants"
+            ? t("rates.errors.day")
+            : dateError;
   return (
     <form className="mt-3 grid gap-3 rounded-xl border border-line p-4 sm:grid-cols-4" onSubmit={submit} noValidate>
       <Field label={t("auth.phone")} error={errorOf("phone") && t("errors.phone")}>
@@ -270,9 +281,9 @@ function AddFarmer({ serviceId, today }: { serviceId: number; today: string }) {
         <select name="toolKind" className={ui.input}>{TOOL_KINDS.map((kind) => <option key={kind} value={kind}>{t(`tools.kind.${kind}`)}</option>)}</select>
       </Field>
       <Field label={t("tools.howLong")} error={errorOf("estimatedQuantity") && t("tools.errors.days")}>
-        <input name="days" type="number" min={1} max={30} defaultValue={2} className={ui.input} />
+        <input name="days" type="number" min={1} max={30} step={1} defaultValue={2} className={ui.input} />
       </Field>
-      <Field label={t("tools.fromDay")} error={errorOf("preferredDate")}>
+      <Field label={t("tools.fromDay")} error={localizedDateError}>
         <input name="date" type="date" min={today} defaultValue={today} className={ui.input} />
       </Field>
       <div className="grid gap-2 sm:col-span-4">

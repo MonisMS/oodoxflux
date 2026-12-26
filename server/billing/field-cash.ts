@@ -4,6 +4,7 @@ import { AppError } from "../errors";
 import { getJob } from "../jobs";
 import { audit } from "../scheduling/bookings";
 import type { User } from "../auth/session";
+import { toPaise } from "@/shared/money";
 import type { FieldCash, FieldCashInput } from "@/shared/schemas/billing";
 import { recordPayment } from "./index";
 
@@ -24,14 +25,30 @@ export async function takeFieldCash(tx: Tx, bookingId: number, input: FieldCashI
   const [booking] = await rows<{ farmer_id: number }>(tx, sql`SELECT farmer_id FROM booking WHERE id = ${bookingId} FOR UPDATE`);
   const job = await getJob(tx, bookingId, user);
   if (job.stage === "scheduled" || job.stage === "started") throw new AppError(409, "JOB_NOT_FINISHED", "Finish the job first.");
-  const [before] = await rows(tx, sql`SELECT 1 FROM audit_log WHERE action = 'payment.recorded' AND entity = 'payment' AND details->>'key' = ${input.key}`);
-  if (!before) {
-    const [cash] = await rows<{ id: number }>(
-      tx,
-      sql`INSERT INTO field_cash (job_card_id, amount, collected_by) VALUES (${job.cardId}, ${input.amount}::numeric, ${user.id}) RETURNING id`,
-    );
-    await recordPayment(tx, { farmerId: booking!.farmer_id, amount: input.amount, method: "cash", reference: `FIELD CASH ${cash!.id}`, key: input.key }, user);
+  const [before] = await rows<{ farmerId: number; amount: string; method: string; jobCardId: number | null }>(
+    tx,
+    sql`SELECT p.farmer_id AS "farmerId", p.amount::text AS amount, p.method::text AS method, fc.job_card_id AS "jobCardId"
+        FROM audit_log a
+        JOIN payment p ON p.id = a.entity_id
+        LEFT JOIN field_cash fc ON p.reference = 'FIELD CASH ' || fc.id::text
+        WHERE a.action = 'payment.recorded' AND a.entity = 'payment' AND a.details->>'key' = ${input.key}`,
+  );
+  if (before) {
+    if (
+      Number(before.farmerId) !== Number(booking!.farmer_id) ||
+      toPaise(before.amount) !== toPaise(input.amount) ||
+      before.method !== "cash" ||
+      before.jobCardId === null ||
+      Number(before.jobCardId) !== Number(job.cardId)
+    )
+      throw new AppError(409, "IDEMPOTENCY_KEY_REUSED", "That payment key was already used for a different payment.");
+    return listFieldCash(tx, bookingId, user);
   }
+  const [cash] = await rows<{ id: number }>(
+    tx,
+    sql`INSERT INTO field_cash (job_card_id, amount, collected_by) VALUES (${job.cardId}, ${input.amount}::numeric, ${user.id}) RETURNING id`,
+  );
+  await recordPayment(tx, { farmerId: booking!.farmer_id, amount: input.amount, method: "cash", reference: `FIELD CASH ${cash!.id}`, key: input.key }, user);
   return listFieldCash(tx, bookingId, user);
 }
 

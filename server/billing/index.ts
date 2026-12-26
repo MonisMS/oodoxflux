@@ -159,11 +159,17 @@ export async function voidInvoice(tx: Tx, id: number, reason: string, actor: Act
 /** Saves money from a farmer to their account. The same `key` is saved only once. */
 export async function recordPayment(tx: Tx, input: PaymentInput, actor: Actor): Promise<{ id: number }> {
   await lockFarmer(tx, input.farmerId);
-  const [before] = await rows<{ id: number }>(
+  const [before] = await rows<{ id: number; farmerId: number; amount: string; method: string }>(
     tx,
-    sql`SELECT entity_id AS id FROM audit_log WHERE action = 'payment.recorded' AND entity = 'payment' AND details->>'key' = ${input.key}`,
+    sql`SELECT a.entity_id AS id, p.farmer_id AS "farmerId", p.amount::text AS amount, p.method::text AS method
+        FROM audit_log a JOIN payment p ON p.id = a.entity_id
+        WHERE a.action = 'payment.recorded' AND a.entity = 'payment' AND a.details->>'key' = ${input.key}`,
   );
-  if (before) return before;
+  if (before) {
+    if (Number(before.farmerId) !== input.farmerId || toPaise(before.amount) !== toPaise(input.amount) || before.method !== input.method)
+      throw new AppError(409, "IDEMPOTENCY_KEY_REUSED", "That payment key was already used for a different payment.");
+    return { id: before.id };
+  }
   const [payment] = await rows<{ id: number }>(
     tx,
     sql`INSERT INTO payment (farmer_id, amount, method, reference, received_by)
