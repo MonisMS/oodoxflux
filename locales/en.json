@@ -35,6 +35,7 @@
     "name": "Dharti Agri Rentals",
     "tagline": "Farm machines, on time",
     "signOut": "Sign out",
+    "install": "Install the app",
     "otherLanguage": "हिंदी"
   },
   "roles": {
@@ -61,8 +62,10 @@
   },
   "auth": {
     "demo": "Try the demo in one tap",
-    "title": "Welcome",
-    "subtitle": "For staff and operators. Sign in with your mobile number and PIN.",
+    "title": "Sign in to Dharti",
+    "subtitle": "For staff and operators",
+    "about": "Bookings, field jobs and bills in one place.",
+    "demoAbout": { "owner": "Income, rates", "staff": "Bookings, bills", "operator": "Today’s jobs" },
     "phone": "Mobile number",
     "pin": "PIN",
     "signIn": "Sign in",
@@ -75,6 +78,7 @@
     "noConnection": "No connection. Check your internet and try again."
   },
   "api": {
+    "NOT_KEPT": "This phone could not save it. Free some space, or write it down and call the office.",
     "BAD_LOGIN": "The phone number or PIN is not right.",
     "TOO_MANY_TRIES": "Too many tries. Wait 15 minutes, or call the office.",
     "CHECK_FORM": "Check the form and try again.",
@@ -1116,5 +1120,42 @@
     "none": "Nobody needs a reminder right now.",
     "failed_one": "{{count}} reminder could not be made. Try again.",
     "failed_other": "{{count}} reminders could not be made. Try again."
+  },
+  "offline": {
+    "ready": "These jobs are saved on this phone. They open without signal too.",
+    "copyFrom": "Weak or no signal. Showing the jobs saved at {{time}}.",
+    "none": "No signal. You can keep working.",
+    "waiting_one": "{{count}} entry is saved on this phone. It is sent when there is signal and the app is open.",
+    "waiting_other": "{{count}} entries are saved on this phone. They are sent when there is signal and the app is open.",
+    "sending_one": "Sending {{count}} entry…",
+    "sending_other": "Sending {{count}} entries…",
+    "sent": "Everything has reached the office.",
+    "signIn": "Sign in again to see new jobs.",
+    "signInCount_one": "{{count}} entry is safe on this phone. Sign in again to send it.",
+    "signInCount_other": "{{count}} entries are safe on this phone. Sign in again to send them.",
+    "badge": "Saved on phone, not sent yet",
+    "onPhone": "Saved on phone:",
+    "refused": "{{step}} for {{name}} needs a correction.",
+    "fix": "Correct it",
+    "notTaken": "This was not accepted.",
+    "sendAgain": "Send again",
+    "callOffice": "If the numbers are right, call the office before removing this.",
+    "remove": "Remove this entry",
+    "removeSure_one": "Tap again to remove it for good",
+    "removeSure_other": "Tap again to remove this and what follows it ({{count}} entries)",
+    "stopSaved": "Breakdown saved on this phone",
+    "stopNext": "There is no signal, so another machine is not booked yet. Call the office now if you can. Otherwise this is sent when there is signal.",
+    "leave_one": "{{count}} entry has not reached the office yet. It stays on this phone, and is sent when you sign in here again. Sign out?",
+    "leave_other": "{{count}} entries have not reached the office yet. They stay on this phone, and are sent when you sign in here again. Sign out?",
+    "step": {
+      "start": "Start",
+      "photos": "Photo",
+      "fuel": "Diesel",
+      "finish": "Finish",
+      "breakdown": "Breakdown",
+      "agree": "Farmer agreed",
+      "dispute": "Farmer's objection",
+      "cash": "Cash"
+    }
   }
 }

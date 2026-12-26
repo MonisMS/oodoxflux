@@ -40,6 +40,14 @@ After pulling a change to `db/migrations`, run `npm run db:reset` again. It eras
 - Never run `drizzle-kit push`. Only Monis changes `db/migrations`.
 - Tests, with the app running on your laptop: `npm run test:access` (who can open what), `npm run test:booking` (booking rules), `npm run test:replan` (rain, breakdown, leave) and `npm run test:breakdown` (a machine breaks in a field). Run `npm run db:reset` afterwards.
 
+## Work without signal
+
+The operator's jobs work without signal: `lib/offline/` keeps today's and tomorrow's jobs and any unsent work on the phone, and `public/sw.js` opens the pages. Everything else needs the internet.
+
+- Send every operator action through `perform` in `lib/offline/store.ts`, and make its API safe to receive twice.
+- Late work carries `x-done-ago` (seconds), so the job keeps its real time. At most 3 days are believed.
+- `sw.js` does not run under `npm run dev`. Test with `npm run build` and `npm start`.
+
 ## Send your work
 
 1. `git checkout main && git pull`

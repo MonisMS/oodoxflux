@@ -85,6 +85,8 @@ export type Job = JobSummary & {
   agreedBy: { name: string; reason: string } | null;
   fuel: { id: number; litres: string; amount: string; hourMeter: string }[];
   photos: { id: number; url: string }[];
+  /** What the breakdown form needs, so it also opens without signal. Null when the job has no field. */
+  stop: { acres: number; machines: { id: number; code: string; type: string }[] } | null;
 };
 
 /** What the operator enters when a machine breaks down in the middle of a field. */

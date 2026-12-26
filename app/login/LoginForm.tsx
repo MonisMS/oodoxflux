@@ -1,15 +1,24 @@
 "use client";
 import Image from "next/image";
-import { ArrowRight, Eye, EyeOff, ListOrdered, LockKeyhole, Phone } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, ListOrdered, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { useState, type ComponentProps, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { InstallButton } from "@/components/InstallApp";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { Logo } from "@/components/Logo";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { loginSchema } from "@/shared/schemas/auth";
 import { DemoLogin } from "./DemoLogin";
+
+/** Ten digits as "98765 43210". Also takes a pasted or autofilled number with +91 or 0 in front. */
+function phoneText(value: string) {
+  let digits = value.replace(/\D/g, "");
+  if (digits.length > 10) digits = digits.replace(/^(?:0|91)/, "");
+  digits = digits.slice(0, 10);
+  return digits.length > 5 ? `${digits.slice(0, 5)} ${digits.slice(5)}` : digits;
+}
 
 export function LoginForm({ demo }: { demo: boolean }) {
   const { t } = useTranslation();
@@ -20,11 +29,15 @@ export function LoginForm({ demo }: { demo: boolean }) {
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const checked = loginSchema.safeParse(Object.fromEntries(new FormData(event.currentTarget)));
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const phone = phoneText(String(data.get("phone"))).replace(" ", "");
+    const checked = loginSchema.safeParse({ phone, pin: data.get("pin") });
     setProblem("");
     setFields({});
     if (!checked.success) {
       setFields(Object.fromEntries(checked.error.issues.map((issue) => [issue.path.join("."), issue.message])));
+      form.querySelector<HTMLInputElement>(`[name="${String(checked.error.issues[0].path[0])}"]`)?.focus();
       return;
     }
     setBusy(true);
@@ -39,6 +52,10 @@ export function LoginForm({ demo }: { demo: boolean }) {
     }
   }
 
+  const clear = (name: string) => {
+    setProblem("");
+    setFields((now) => ({ ...now, [name]: "" }));
+  };
   const field = (name: string) => ({ name, error: fields[name] && t(fields[name]) });
 
   return (
@@ -52,13 +69,16 @@ export function LoginForm({ demo }: { demo: boolean }) {
           preload
           className="object-cover"
         />
-        <p>{t("app.tagline")}</p>
+        <div className="caption">
+          <p>{t("app.tagline")}</p>
+          <p>{t("auth.about")}</p>
+        </div>
+      </div>
+      <div className="language">
+        <LanguageToggle />
       </div>
       <div className="signin">
-        <div className="flex items-center justify-between gap-3">
-          <Logo />
-          <LanguageToggle />
-        </div>
+        <Logo />
         <h1 className="mt-7 text-4xl font-bold">{t("auth.title")}</h1>
         <p className="mt-2 text-muted">{t("auth.subtitle")}</p>
         <form className="mt-6 grid gap-4" noValidate onSubmit={send}>
@@ -67,11 +87,20 @@ export function LoginForm({ demo }: { demo: boolean }) {
             label={t("auth.phone")}
             type="tel"
             inputMode="numeric"
-            maxLength={10}
+            onChange={(event) => {
+              clear("phone");
+              const input = event.currentTarget;
+              // Only while typing at the end, so fixing a digit in the middle doesn't move the cursor.
+              if (input.selectionStart === input.value.length) input.value = phoneText(input.value);
+            }}
+            onBlur={(event) => {
+              event.currentTarget.value = phoneText(event.currentTarget.value);
+            }}
             autoComplete="username"
           />
           <Field
             {...field("pin")}
+            onChange={() => clear("pin")}
             label={t("auth.pin")}
             type={visible ? "text" : "password"}
             suffix={
@@ -105,6 +134,7 @@ export function LoginForm({ demo }: { demo: boolean }) {
             <ListOrdered size={21} /> {t("auth.seeQueue")}
           </Link>
         </p>
+        <InstallButton />
       </div>
     </main>
   );
@@ -120,13 +150,14 @@ function Field({
     <div className="grid gap-1.5 font-medium">
       <label htmlFor={input.name}>{label}</label>
       <div className="relative">
-        <span className="absolute left-4 top-4 text-muted">
-          {input.name === "phone" ? <Phone size={19} /> : <LockKeyhole size={19} />}
+        <span aria-hidden className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-muted">
+          {input.name === "phone" ? "+91" : <LockKeyhole size={19} />}
         </span>
         <input
           id={input.name}
+          placeholder=" "
           {...input}
-          className={`${ui.input} min-h-13 px-12!`}
+          className={`${ui.input} min-h-13 pr-12! ${input.name === "phone" ? "pl-14!" : "pl-12!"}`}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? input.name + "-error" : undefined}
         />

@@ -59,6 +59,17 @@ export async function readId(params: Promise<Record<string, string | string[] | 
   return id;
 }
 
+const LONGEST_WAIT = 3 * 24 * 3600;
+
+/**
+ * Seconds since the operator really did this. A phone without signal keeps the work and sends it later, and operators
+ * are paid by the clock, so the job needs the time of the tap. It counts seconds, so a phone with a wrong clock is fine.
+ */
+export function doneAgo(request: Request): number {
+  const seconds = Math.floor(Number(request.headers.get("x-done-ago")));
+  return seconds > 0 ? Math.min(seconds, LONGEST_WAIT) : 0;
+}
+
 /** Where the request came from, for counting wrong PINs. Vercel sets this header. */
 export const callerAddress = (request: Request) =>
   request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";

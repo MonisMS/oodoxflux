@@ -3,18 +3,20 @@ import Link from "next/link";
 import { useState, type ComponentProps, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { When } from "@/components/When";
-import { ApiError, call } from "@/lib/api-client";
+import { ApiError } from "@/lib/api-client";
+import { perform } from "@/lib/offline/store";
 import { ui } from "@/lib/ui";
-import type { runningJobs } from "@/server/scheduling/stop-job";
-import { stopJobSchema, type StopJobResult } from "@/shared/schemas/jobs";
+import { stopJobSchema, type Job, type StopJobResult } from "@/shared/schemas/jobs";
 
-/** The form keeps what was typed when there is no signal, and sending it again is safe. */
-export function StopJobForm({ job }: { job: Awaited<ReturnType<typeof runningJobs>>[number] }) {
+export type StopTarget = NonNullable<Job["stop"]> & { bookingId: number; farmerName: string; field: string; meterStart: number };
+
+/** Without signal the report is saved on the phone. The other machine can only be found once it arrives. */
+export function StopJobForm({ job }: { job: StopTarget }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [wrong, setWrong] = useState<string[]>([]);
-  const [result, setResult] = useState<StopJobResult | null>(null);
+  const [result, setResult] = useState<StopJobResult | "on phone" | null>(null);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -26,16 +28,24 @@ export function StopJobForm({ job }: { job: Awaited<ReturnType<typeof runningJob
     if (!checked.success) return;
     setBusy(true);
     try {
-      setResult(await call<StopJobResult>(`/api/jobs/${job.id}/breakdown`, { body: checked.data }));
+      setResult(((await perform({ job: { id: job.bookingId, farmerName: job.farmerName }, action: "breakdown", body: checked.data })) as StopJobResult | null) ?? "on phone");
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       setWrong(Object.keys(error.fields));
-      setProblem(error.status === 0 ? t("errors.noConnection") : t(`api.${error.code}`, error.message));
+      setProblem(error.status === 0 && error.code !== "NOT_KEPT" ? t("errors.noConnection") : t(`api.${error.code}`, error.message));
     } finally {
       setBusy(false);
     }
   }
 
+  if (result === "on phone")
+    return (
+      <section className={`${ui.card} border-t-4 border-t-gold p-5`} role="status">
+        <h1 className="text-2xl font-bold">{t("offline.stopSaved")}</h1>
+        <p className="mt-3 text-lg">{t("offline.stopNext")}</p>
+        <Link href="/op" className={`${ui.primary} mt-5 w-full`}>{t("stop.back")}</Link>
+      </section>
+    );
   if (result)
     return (
       <section className={`${ui.card} border-t-4 border-t-gold p-5`} role="status">

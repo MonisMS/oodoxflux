@@ -26,6 +26,7 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { call } from "@/lib/api-client";
+import { forgetJobs, waitingCount } from "@/lib/offline/store";
 import { ui } from "@/lib/ui";
 import { MENU, type Role } from "@/shared/roles";
 import { LanguageToggle } from "./LanguageToggle";
@@ -60,9 +61,12 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
   const path = usePathname();
   const [leaving, setLeaving] = useState(false);
   async function signOut() {
+    const count = waitingCount();
+    if (count > 0 && !window.confirm(t("offline.leave", { count }))) return;
     setLeaving(true);
     try {
       await call("/api/auth/logout", { method: "POST" });
+      if (role === "operator") await forgetJobs();
       // A full page load, so nothing from this login stays in memory for the next person.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign("/login");
