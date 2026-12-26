@@ -369,7 +369,7 @@ export async function cancelBooking(tx: Tx, bookingId: number, reason: string, a
 }
 
 /** Corrects the day, crop or size before the job starts. The agreed price and the queue place stay. */
-export async function updateBooking(tx: Tx, bookingId: number, input: BookingUpdate, actor: Actor) {
+export async function updateBooking(tx: Tx, bookingId: number, input: BookingUpdate, actor: { id: number | null }) {
   await lockSchedule(tx);
   const booking = await lockOpenBooking(tx, bookingId);
   if (booking.status === "scheduled" && (input.preferredDate !== undefined || input.crop !== undefined))

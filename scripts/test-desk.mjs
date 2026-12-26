@@ -51,6 +51,8 @@ const page = await fetch(base + demo.data.home);
 check("that page opens without a login", page.status === 200);
 const token = demo.data.home.slice(3);
 const farmerId = Number(token.split("-")[0]);
+const person = await one("SELECT full_name AS name, phone FROM farmer WHERE id = $1", [farmerId]);
+check("the demo opens only a farmer of the demo data", person.phone.startsWith("70000"), person);
 const field = await one("SELECT id::int, area_acres::float8 AS acres FROM field WHERE farmer_id = $1 ORDER BY label, id LIMIT 1", [farmerId]);
 
 // 2. Speaking
@@ -61,7 +63,7 @@ check("the farmer's words come back with the form filled in", spoken.status === 
 const sent = asked.at(-1);
 check("Google is asked to keep nothing, and gets the recording as it is", sent.store === false && sent.input[1].data === Buffer.from(webm).toString("base64") && sent.input[1].mime_type === "audio/webm", sent);
 check("with no Sarvam credit it is asked once, not again and again, and Gemini hears it instead", written.length === 1, written.length);
-check("the farmer's name and phone are not sent along", !JSON.stringify(sent).includes("7000000061") && !JSON.stringify(sent).includes("Rathore"));
+check("the farmer's name and phone are not sent along", !JSON.stringify(sent).includes(person.phone) && !JSON.stringify(sent).includes(person.name));
 check("nothing reaches the office before the farmer sends it", (await one("SELECT count(*)::int AS n FROM booking_request WHERE farmer_id = $1 AND status = 'new'", [farmerId])).n === 0);
 answer = { heard: "something", villageId: 99999, fieldId: 99999, day: "2020-01-01", phone: "12", crop: "rice", amount: -4, unit: "acre" };
 const wrong = await speak("/api/listen", webm, cookie);
@@ -94,7 +96,7 @@ const own = `/api/f/${token}/listen`;
 const clear = await hear("कल 5 एकड़ गेहूँ की कटाई करवानी है।", own, "");
 check("a clear sentence fills the form and never costs a Gemini call", clear.gemini === 0 && clear.sarvam === 1 && clear.data.serviceCode === "combine_harvester" && clear.data.crop === "wheat" && clear.data.inDays === 1 && clear.data.quantity.amount === 5, clear);
 check("Sarvam gets the newest model, the right key and hints", written.at(-1).key === "test" && written.at(-1).body.includes("saaras:v4") && written.at(-1).body.includes("रोटावेटर"));
-check("and not the farmer's name or phone", !written.at(-1).body.includes("Rathore") && !written.at(-1).body.includes("7000000061"));
+check("and not the farmer's name or phone", !written.at(-1).body.includes(person.name) && !written.at(-1).body.includes(person.phone));
 const twice = newVoice();
 await hear("कल जुताई करवानी है", "/api/listen", cookie, twice);
 const again = await hear("something else", "/api/listen", cookie, twice);
