@@ -7,8 +7,9 @@ Read `00-TEAM-PLAN.md` first.
 
 ## Hour 0–1: before the app is ready
 
-- [ ] Check the Hindi messages in `db/seeds/0001_reference_data.sql`. Ask a Hindi speaker to read them.
-- [ ] Write the new messages, in Hindi and English:
+- [x] Review the Hindi messages in `db/seeds/0001_reference_data.sql`.
+- [ ] Get a Hindi speaker to check the wording before the demo.
+- [x] Write the new messages in Hindi and English in `db/seeds/0007_message_templates.sql`.
 
 | Message | Sent when |
 |---|---|
@@ -17,7 +18,7 @@ Read `00-TEAM-PLAN.md` first.
 | `mechanic_alert` | A machine breaks down |
 | `bill_ready` | A bill is issued |
 
-- [ ] Plan the demo data (see the end of this file).
+- [x] Plan the demo data (see the end of this file).
 
 ## Hour 1–4
 
@@ -124,6 +125,12 @@ Put the EMI on a **tractor** and the 40% subsidy on the **new harvester**, as th
 **If time is short, drop these in order:** EMIs and subsidy, then operator pay. Keep prices, service, spare parts and sharing.
 
 ## Demo data
+
+Reuse the seeded fleet, operators, farmers and tools. Base the demo on today's date in India.
+
+1. Pick two seeded villages. Give one 68 mm of rain and the other 110 mm since 1 June. Schedule several jobs across both villages and put two unassigned operators on leave.
+2. Reserve a 10-acre wheat field for the live booking. Service CH-01 before dispatch, then simulate its breakdown after 4 acres. Keep CH-02 free for the remaining 6. Expect one ₹20,000 bill and one reaper request after confirmation.
+3. Keep one unpaid bill and one part-paid bill for the owner view. Return the overdue sprayer before testing the queue with all 25 sprayers available. Of 40 requests, 15 should wait.
 
 - [ ] One command, `npm run demo:reset`, that puts everything back to the start. Never point it at someone else's database.
 - [x] CH-02 can now be booked. CH-01 stays 80 hours overdue, as in the PDF.
