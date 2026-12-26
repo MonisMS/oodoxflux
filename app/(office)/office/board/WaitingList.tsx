@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Empty, Section, Segments, Sheet } from "@/components/kit";
+import { Empty, Section, Segments, Sheet, Paged } from "@/components/kit";
 import { ui } from "@/lib/ui";
 import type { QueueRow } from "@/shared/schemas/board";
 import { Day } from "../khata/parts";
@@ -41,46 +41,48 @@ export function WaitingList({ rows, onBooked, onPlanned }: { rows: QueueRow[]; o
       )}
       {[...groups].filter(([key]) => !only || !groups.has(only) || key === only).map(([key, list]) => (
         <Section key={key} title={title(list[0]!)}>
-          <table className="data md:table-fixed">
-            <thead>
-              <tr>
-                <th className="md:w-[25%]">{t("home.farmer")}</th>
-                <th className="md:w-[13%]">{t("auth.phone")}</th>
-                <th>{t("board.work")}</th>
-                <th className="md:w-[12%]">{t("board.queue.wants")}</th>
-                <th className="md:w-[34%]"><span className="sr-only">{t("replan.action")}</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((row) => (
-                <tr key={row.bookingId}>
-                  <td>
-                    <span className="flex gap-3">
-                      <span className="w-5 shrink-0 text-muted">{row.position}</span>
-                      <span>
-                        <span className="block font-medium">{row.farmerName}</span>
-                        <span className="block text-sm text-muted">
-                          {name(row.villageName, row.villageNameHi)}
-                          <span className="md:hidden"> · <a className="underline underline-offset-2" href={`tel:${row.farmerPhone}`}>{row.farmerPhone}</a></span>
-                        </span>
-                        {row.overrideReason && <span className="block text-sm text-gold-700">{t("board.queue.movedUp", { reason: row.overrideReason })}</span>}
-                      </span>
-                    </span>
-                  </td>
-                  <td className="wide-only"><a className="whitespace-nowrap hover:underline" href={`tel:${row.farmerPhone}`}>{row.farmerPhone}</a></td>
-                  <td className="max-md:pl-8!">{row.crop && `${t(`board.crop.${row.crop}`)} · `}<span className="whitespace-nowrap">{Number(row.quantity)} {t(`khata.unit.${row.unit}`)}</span><span className="md:hidden"> · {t("board.queue.wantsShort")} <Day day={row.preferredDate} /></span></td>
-                  <td className="wide-only"><Day day={row.preferredDate} /></td>
-                  <td className="max-md:pl-8!">
-                    <span className="flex flex-wrap items-center gap-1.5 max-md:mt-2 md:justify-end">
-                      {row.suggestedHours !== null && <button type="button" className={`${ui.ghost} ${ACTION}`} onClick={ask(row, "time")}>{t("board.queue.give")}</button>}
-                      {row.position > 1 && row.priority < 9 && <button type="button" className={`${ui.quiet} ${ACTION}`} onClick={ask(row, "up")}>{t("board.queue.up")}</button>}
-                      <button type="button" className={`${ui.quiet} ${ACTION} hover:bg-danger-50! hover:text-danger!`} onClick={ask(row, "cancel")}>{t("board.queue.cancel")}</button>
-                    </span>
-                  </td>
+          <Paged rows={list}>{(page) => (
+            <table className="data md:table-fixed">
+              <thead>
+                <tr>
+                  <th className="md:w-[25%]">{t("home.farmer")}</th>
+                  <th className="md:w-[13%]">{t("auth.phone")}</th>
+                  <th>{t("board.work")}</th>
+                  <th className="md:w-[12%]">{t("board.queue.wants")}</th>
+                  <th className="md:w-[34%]"><span className="sr-only">{t("replan.action")}</span></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {page.map((row) => (
+                  <tr key={row.bookingId}>
+                    <td>
+                      <span className="flex gap-3">
+                        <span className="w-5 shrink-0 text-muted">{row.position}</span>
+                        <span>
+                          <span className="block font-medium">{row.farmerName}</span>
+                          <span className="block text-sm text-muted">
+                            {name(row.villageName, row.villageNameHi)}
+                            <span className="md:hidden"> · <a className="underline underline-offset-2" href={`tel:${row.farmerPhone}`}>{row.farmerPhone}</a></span>
+                          </span>
+                          {row.overrideReason && <span className="block text-sm text-gold-700">{t("board.queue.movedUp", { reason: row.overrideReason })}</span>}
+                        </span>
+                      </span>
+                    </td>
+                    <td className="wide-only"><a className="whitespace-nowrap hover:underline" href={`tel:${row.farmerPhone}`}>{row.farmerPhone}</a></td>
+                    <td className="max-md:pl-8!">{row.crop && `${t(`board.crop.${row.crop}`)} · `}<span className="whitespace-nowrap">{Number(row.quantity)} {t(`khata.unit.${row.unit}`)}</span><span className="md:hidden"> · {t("board.queue.wantsShort")} <Day day={row.preferredDate} /></span></td>
+                    <td className="wide-only"><Day day={row.preferredDate} /></td>
+                    <td className="max-md:pl-8!">
+                      <span className="flex flex-wrap items-center gap-1.5 max-md:mt-2 md:justify-end">
+                        {row.suggestedHours !== null && <button type="button" className={`${ui.ghost} ${ACTION}`} onClick={ask(row, "time")}>{t("board.queue.give")}</button>}
+                        {row.position > 1 && row.priority < 9 && <button type="button" className={`${ui.quiet} ${ACTION}`} onClick={ask(row, "up")}>{t("board.queue.up")}</button>}
+                        <button type="button" className={`${ui.quiet} ${ACTION} hover:bg-danger-50! hover:text-danger!`} onClick={ask(row, "cancel")}>{t("board.queue.cancel")}</button>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}</Paged>
         </Section>
       ))}
       {open && chosen && (

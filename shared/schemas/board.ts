@@ -23,6 +23,8 @@ export type QueueRow = {
   crop: "soybean" | "wheat" | "other" | null; quantity: string; unit: "hour" | "acre" | "day";
   /** Null for take-home tools, which get no time on the board. */
   suggestedHours: number | null;
+  /** The same without the limit of 12 hours a day. */
+  fullHours: number | null;
   preferredDate: string; queuedAt: string; priority: number; overrideReason: string | null;
 };
 /** Why a machine cannot do a job. The words are in the locale files, under board.why. */

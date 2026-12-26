@@ -15,8 +15,8 @@ export default async function GroupsPage() {
     listVillages(db),
     listFarmersForGroups(db),
     listServiceOptions(db),
-    listRequests(db, { status: "new", channel: "group" }),
-    listRequests(db, { status: "called_back", channel: "group" }),
+    listRequests(db, { status: "new", channel: "group", page: 1, pageSize: 100 }),
+    listRequests(db, { status: "called_back", channel: "group", page: 1, pageSize: 100 }),
   ]);
   return (
     <GroupsScreen
@@ -24,7 +24,7 @@ export default async function GroupsPage() {
       villages={villages}
       farmers={farmers}
       services={services}
-      requests={[...newRequests, ...calledBack]}
+      requests={[...newRequests.items, ...calledBack.items]}
       today={indiaDay(new Date())}
     />
   );

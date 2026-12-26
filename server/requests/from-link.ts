@@ -31,7 +31,7 @@ export async function askOptions(db: Db, farmerId: number): Promise<AskOptions> 
 export async function askFromLink(tx: Tx, farmerId: number, input: LinkAsk): Promise<{ id: number; ids: number[]; again: boolean }> {
   const today = indiaDay(new Date());
   if (input.preferredDate < today || input.preferredDate > indiaDay(Date.now() + MOST_DAYS * 86_400_000))
-    throw new AppError(400, "PAST_DATE", "Choose today or a later day.", { preferredDate: "Choose today or a later day" });
+    throw new AppError(400, "PAST_DATE", "Choose today or a later day.", { preferredDate: "fieldErrors.today" });
   // Two taps wait for each other, and so does a call being logged for the same phone.
   const [farmer] = await rows<{ phone: string }>(tx, sql`SELECT phone FROM farmer WHERE id = ${farmerId}`);
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`booking_request:${farmer!.phone}`}))`);
@@ -43,16 +43,16 @@ export async function askFromLink(tx: Tx, farmerId: number, input: LinkAsk): Pro
 
 async function askForWork(tx: Tx, farmerId: number, phone: string, input: LinkAsk, work: LinkAsk["works"][number]) {
   const [service] = await rows<{ home: boolean; unit: string; most: number }>(tx, sql`SELECT is_take_home AS home, billing_unit AS unit, ${most} AS most FROM rental_service WHERE id = ${work.serviceId}`);
-  if (!service) throw new AppError(400, "BAD_SERVICE", "Choose a service from the list.", { serviceId: "Choose a service" });
+  if (!service) throw new AppError(400, "BAD_SERVICE", "Choose a service from the list.", { serviceId: "fieldErrors.choose" });
   const { machines } = work;
-  if (machines > service.most) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { works: `We have only ${service.most} of these` });
+  if (machines > service.most) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { works: "fieldErrors.machines" });
   let quantity = work.estimatedQuantity;
-  if (service.home && !work.toolKind) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { toolKind: "Choose the tool" });
+  if (service.home && !work.toolKind) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { toolKind: "fieldErrors.tool" });
   if (!service.home) {
-    if (!input.crop) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { crop: "Choose the crop" });
+    if (!input.crop) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { crop: "fieldErrors.crop" });
     if (input.fieldId) {
       const [field] = await rows<{ acres: number }>(tx, sql`SELECT area_acres::float8 AS acres FROM field WHERE id = ${input.fieldId} AND farmer_id = ${farmerId}`);
-      if (!field) throw new AppError(400, "WRONG_FIELD", "That field does not belong to this farmer.", { fieldId: "Choose this farmer's field" });
+      if (!field) throw new AppError(400, "WRONG_FIELD", "That field does not belong to this farmer.", { fieldId: "fieldErrors.field" });
       if (machines > 1 && service.unit === "acre") quantity ??= field.acres;
     }
     // Machines that work together share the field, so each is booked for its part. Two sprayers for 2 days are both out for 2 days.

@@ -6,17 +6,20 @@ import { indiaDay } from "@/shared/dates";
 import type { PayBoard, PayInput, PayRange, PayRow, Payout } from "@/shared/schemas/rates";
 
 // ASSUMPTION: pay uses clock hours, from start to finish, so an operator is also paid while the machine is stuck.
-// A job counts on the India day it started.
+// A job counts on the India day it started. Each job is paid once: the database links it to its payout when that is saved,
+// so work that arrives after payday goes on the next one.
 
 const yesterday = () => indiaDay(Date.now() - 86_400_000);
 
 /** Hours are rounded once, and the amount is those hours times the wage, so anyone can check it by hand. */
 const payRows = (range: PayRange, only?: number) => sql`
   SELECT u.id AS "operatorId", u.full_name AS name, u.hourly_wage::text AS wage, round(w.hours, 1)::float8 AS hours, round(round(w.hours, 1) * u.hourly_wage, 2)::text AS amount,
-         CASE WHEN EXISTS (SELECT 1 FROM operator_payout p WHERE p.operator_id = u.id AND daterange(p.period_start, p.period_end, '[]') && daterange(${range.from}::date, ${range.to}::date, '[]')) THEN 'paid'
-              WHEN w.working THEN 'working' ELSE 'ready' END AS state
+         CASE WHEN w.working THEN 'working' WHEN w.all_paid THEN 'paid' ELSE 'ready' END AS state
   FROM app_user u JOIN (
-    SELECT operator_id, coalesce(sum(extract(epoch FROM ended_at - started_at) / 3600), 0)::numeric AS hours, bool_or(ended_at IS NULL) AS working
+    -- Only what is not paid yet. Once everything is paid, the hours that were.
+    SELECT operator_id, bool_or(ended_at IS NULL) AS working, bool_and(payout_id IS NOT NULL) AS all_paid,
+           coalesce(sum(extract(epoch FROM ended_at - started_at) / 3600) FILTER (WHERE payout_id IS NULL),
+                    sum(extract(epoch FROM ended_at - started_at) / 3600), 0)::numeric AS hours
     FROM job_card WHERE (started_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN ${range.from}::date AND ${range.to}::date GROUP BY operator_id
   ) w ON w.operator_id = u.id
   WHERE u.role = 'operator' ${only === undefined ? sql`` : sql`AND u.id = ${only}`}
@@ -31,11 +34,7 @@ async function defaultRange(db: Db): Promise<PayRange> {
         FROM job_card jc
         JOIN app_user u ON u.id = jc.operator_id AND u.role = 'operator'
         WHERE (jc.started_at AT TIME ZONE 'Asia/Kolkata')::date <= ${to}::date
-          AND NOT EXISTS (
-            SELECT 1 FROM operator_payout p
-            WHERE p.operator_id = jc.operator_id
-              AND (jc.started_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN p.period_start AND p.period_end
-          )`,
+          AND jc.payout_id IS NULL`,
   );
   let from = unpaid?.first_unpaid;
   if (!from) {

@@ -4,19 +4,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Empty, Face, PageHeader, Segments, Sheet } from "@/components/kit";
+import { Empty, Face, PageHeader, Pager, Segments, Sheet } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
-import type {
-  FarmerListItem,
-  FarmerProfile,
-  GroupOption,
-  LanguageCode,
-  VillageItem,
+import {
+  FARMERS_PER_PAGE,
+  type FarmerListItem,
+  type FarmerProfile,
+  type GroupOption,
+  type LanguageCode,
+  type VillageItem,
 } from "@/shared/schemas/farmers";
 import { VillagePicker, villageLabel } from "./VillagePicker";
 
-const PAGE_SIZE = 25;
 
 export function FarmersScreen({
   initialItems,
@@ -44,7 +44,7 @@ export function FarmersScreen({
   // Add farmer form state
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
-  const [villageId, setVillageId] = useState<number | "">(villages[0]?.id ?? "");
+  const [villageId, setVillageId] = useState<number | "">("");
   const [farmerGroupId, setFarmerGroupId] = useState<number | "">("");
   const [preferredLanguage, setPreferredLanguage] = useState<LanguageCode>("hi");
   const [saving, setSaving] = useState(false);
@@ -59,7 +59,7 @@ export function FarmersScreen({
       const params = new URLSearchParams({
         sort: nextSort,
         page: String(nextPage),
-        pageSize: String(PAGE_SIZE),
+        pageSize: String(FARMERS_PER_PAGE),
       });
       if (nextQ.trim()) params.set("q", nextQ.trim());
       if (nextVillage) params.set("villageId", String(nextVillage));
@@ -83,14 +83,12 @@ export function FarmersScreen({
     await refresh(q, villageFilter, sort, 1);
   }
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
     setError("");
     setFields({});
     if (!villageId) {
-      setFields({ villageId: t("farmers.chooseVillage") });
+      setFields({ villageId: "farmers.chooseVillage" });
       return;
     }
     setSaving(true);
@@ -160,7 +158,7 @@ export function FarmersScreen({
                 aria-invalid={Boolean(fields.fullName)}
                 className={ui.input}
               />
-              {fields.fullName && <span className="mt-1 block text-danger">{fields.fullName}</span>}
+              {fields.fullName && <span className="mt-1 block text-danger">{t(fields.fullName)}</span>}
             </label>
             <label className="block text-sm font-medium">
               <span className="mb-1.5 block">{t("auth.phone")}</span>
@@ -174,7 +172,7 @@ export function FarmersScreen({
                 aria-invalid={Boolean(fields.phone)}
                 className={ui.input}
               />
-              {fields.phone && <span className="mt-1 block text-danger">{fields.phone}</span>}
+              {fields.phone && <span className="mt-1 block text-danger">{t(fields.phone)}</span>}
             </label>
             <div className="text-sm font-medium">
               <label htmlFor="new-farmer-village" className="mb-1.5 block">
@@ -187,7 +185,7 @@ export function FarmersScreen({
                 onChange={setVillageId}
                 invalid={Boolean(fields.villageId)}
               />
-              {fields.villageId && <span className="mt-1 block text-danger">{fields.villageId}</span>}
+              {fields.villageId && <span className="mt-1 block text-danger">{t(fields.villageId)}</span>}
             </div>
             <label className="block text-sm font-medium">
               <span className="mb-1.5 block">{t("farmers.groupOptional")}</span>
@@ -226,7 +224,7 @@ export function FarmersScreen({
       </Sheet>
       {!showAdd && problem}
 
-      <div>
+      <div data-paged className="scroll-mt-20" aria-busy={loading}>
         <form role="search" onSubmit={handleSearch} className="mb-3 flex flex-wrap items-center gap-2">
           <div className="relative min-w-56 flex-1 max-sm:basis-[60%] sm:max-w-sm">
             <Search size={17} aria-hidden className="pointer-events-none absolute inset-y-0 left-3 my-auto text-muted" />
@@ -308,19 +306,7 @@ export function FarmersScreen({
           </table>
         )}
 
-        {total > PAGE_SIZE && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-sm text-muted">{t("farmers.pageOf", { page, totalPages })}</span>
-            <div className="flex gap-2">
-              <button type="button" className={ui.secondary} disabled={loading || page <= 1} onClick={() => go(Math.max(1, page - 1))}>
-                {t("farmers.prevPage")}
-              </button>
-              <button type="button" className={ui.secondary} disabled={loading || page >= totalPages} onClick={() => go(Math.min(totalPages, page + 1))}>
-                {t("farmers.nextPage")}
-              </button>
-            </div>
-          </div>
-        )}
+        <Pager page={page} size={FARMERS_PER_PAGE} total={total} busy={loading} onPage={go} />
       </div>
     </div>
   );

@@ -22,6 +22,22 @@
   --color-clay-50: #fbe7dd;
   --color-danger: #a93520;
   --color-danger-50: #fbe5e0;
+  /* The names shadcn/ui uses (components/ui), in our colours. Its "muted" background is left out: here muted is a text colour. */
+  --color-background: #ffffff;
+  --color-foreground: var(--color-ink);
+  --color-popover: #ffffff;
+  --color-popover-foreground: var(--color-ink);
+  --color-primary: var(--color-brand-600);
+  --color-primary-foreground: #ffffff;
+  --color-secondary: var(--color-brand-50);
+  --color-secondary-foreground: var(--color-brand-700);
+  --color-accent: var(--color-brand-50);
+  --color-accent-foreground: var(--color-brand-800);
+  --color-muted-foreground: var(--color-muted);
+  --color-destructive: var(--color-danger);
+  --color-border: var(--color-line);
+  --color-input: var(--color-line-strong);
+  --color-ring: var(--color-brand-600);
   --font-serif: "Source Serif 4 Variable", "Noto Serif Devanagari", Georgia, serif;
   --font-sans: "DM Sans Variable", "Noto Sans Devanagari", system-ui, sans-serif;
 }
@@ -163,7 +179,7 @@ dialog::backdrop {
 .hero::after {
   right: calc(-1 * var(--side, 0rem));
   width: calc(min(46rem, 62%) + var(--side, 0rem));
-  background: url("/field-band.webp") 50% 42% / cover;
+  background: url("./field-band.webp") 50% 42% / cover;
   mask-image: linear-gradient(to right, transparent, #0006 30%, #000c 60%, #000);
 }
 .hero h1 {
@@ -400,6 +416,15 @@ dialog::backdrop {
 .stats > div[data-tone="good"] {
   --tint: var(--color-brand-600);
   --deep: #fff;
+}
+.stats > div:has(button) {
+  transition: box-shadow 0.12s;
+}
+.stats > div:has(button):hover {
+  box-shadow: 0 8px 24px -8px #1f361b59;
+}
+.stats > div:has(button[aria-pressed="true"]) {
+  box-shadow: 0 0 0 2px var(--deep), 0 6px 20px -8px #1f361b33;
 }
 .stats dt {
   font-size: 0.875rem;

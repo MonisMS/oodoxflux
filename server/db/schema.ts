@@ -323,6 +323,7 @@ export const jobCard = pgTable("job_card", {
 	farmerConfirmedAt: timestamp("farmer_confirmed_at", { withTimezone: true, mode: 'string' }),
 	farmerDisputeNote: text("farmer_dispute_note"),
 	countedEngineHours: numeric("counted_engine_hours", { precision: 9, scale:  1 }).default('0').notNull(),
+	payoutId: bigint("payout_id", { mode: "number" }),
 	farmerDisputedAt: timestamp("farmer_disputed_at", { withTimezone: true, mode: 'string' }),
 	clientUuid: uuid("client_uuid"),
 	stuckEngineOn: boolean("stuck_engine_on").default(true).notNull(),
@@ -581,6 +582,9 @@ export const payment = pgTable("payment", {
 	receivedAt: timestamp("received_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	receivedBy: bigint("received_by", { mode: "number" }).notNull(),
+	cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: 'string' }),
+	cancelledBy: bigint("cancelled_by", { mode: "number" }),
+	cancelReason: text("cancel_reason"),
 }, (table) => [
 	index("payment_farmer_idx").using("btree", table.farmerId.asc().nullsLast().op("int8_ops")),
 	uniqueIndex("payment_upi_reference_key").using("btree", sql`upper(regexp_replace(reference, '\s'::text, ''::text, 'g'::text`).where(sql`(method = 'upi'::payment_method)`),
@@ -1006,7 +1010,7 @@ export const farmerBalance = pgView("farmer_balance", {	// You can use { mode: "
 	totalPaid: numeric("total_paid"),
 	balanceDue: numeric("balance_due"),
 	oldestDueOn: date("oldest_due_on"),
-}).as(sql`SELECT f.id AS farmer_id, f.full_name, f.phone, f.village_id, COALESCE(billed.total, 0::numeric) AS total_billed, COALESCE(paid.total, 0::numeric) AS total_paid, COALESCE(billed.total, 0::numeric) - COALESCE(paid.total, 0::numeric) AS balance_due, billed.oldest_due_on FROM farmer f LEFT JOIN ( SELECT i.farmer_id, sum(il.amount) AS total, min(i.due_on) AS oldest_due_on FROM invoice i JOIN invoice_line il ON il.invoice_id = i.id WHERE NOT i.is_void GROUP BY i.farmer_id) billed ON billed.farmer_id = f.id LEFT JOIN ( SELECT payment.farmer_id, sum(payment.amount) AS total FROM payment GROUP BY payment.farmer_id) paid ON paid.farmer_id = f.id`);
+}).as(sql`SELECT f.id AS farmer_id, f.full_name, f.phone, f.village_id, COALESCE(billed.total, 0::numeric) AS total_billed, COALESCE(paid.total, 0::numeric) AS total_paid, COALESCE(billed.total, 0::numeric) - COALESCE(paid.total, 0::numeric) AS balance_due, billed.oldest_due_on FROM farmer f LEFT JOIN ( SELECT i.farmer_id, sum(il.amount) AS total, min(i.due_on) AS oldest_due_on FROM invoice i JOIN invoice_line il ON il.invoice_id = i.id WHERE NOT i.is_void GROUP BY i.farmer_id) billed ON billed.farmer_id = f.id LEFT JOIN ( SELECT payment.farmer_id, sum(payment.amount) AS total FROM payment WHERE payment.cancelled_at IS NULL GROUP BY payment.farmer_id) paid ON paid.farmer_id = f.id`);
 
 export const duesByVillage = pgView("dues_by_village", {	villageId: integer("village_id"),
 	villageName: text("village_name"),

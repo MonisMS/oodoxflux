@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Empty, Notice, PageHeader, Section, Sheet } from "@/components/kit";
+import { Empty, Notice, PageHeader, Section, Sheet, Paged } from "@/components/kit";
 import { ApiError, call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { dateText, timeText } from "@/shared/dates";
@@ -61,7 +61,7 @@ export function GroupsScreen({
   // Create group state
   const [showNew, setShowNew] = useState(false);
   const [groupName, setGroupName] = useState("");
-  const [groupVillageId, setGroupVillageId] = useState<number | "">(villages[0]?.id ?? "");
+  const [groupVillageId, setGroupVillageId] = useState<number | "">("");
   const [leaderFarmerId, setLeaderFarmerId] = useState<number | "">("");
   const [creating, setCreating] = useState(false);
 
@@ -85,7 +85,7 @@ export function GroupsScreen({
     setBanner("");
     setFieldErrors({});
     if (!groupVillageId) {
-      setFieldErrors({ villageId: t("farmers.chooseVillage") });
+      setFieldErrors({ villageId: "farmers.chooseVillage" });
       return;
     }
     setCreating(true);
@@ -300,7 +300,7 @@ export function GroupsScreen({
                   </option>
                 ))}
               </select>
-              {fieldErrors.serviceId && <span className="mt-1 block text-danger">{fieldErrors.serviceId}</span>}
+              {fieldErrors.serviceId && <span className="mt-1 block text-danger">{t(fieldErrors.serviceId)}</span>}
             </label>
             <label className="block text-sm font-medium">
               <span className="mb-1.5 block">{t("requests.preferredDate")}</span>
@@ -314,7 +314,7 @@ export function GroupsScreen({
                 aria-invalid={Boolean(fieldErrors.preferredDate)}
                 className={ui.input}
               />
-              {fieldErrors.preferredDate && <span className="mt-1 block text-danger">{fieldErrors.preferredDate}</span>}
+              {fieldErrors.preferredDate && <span className="mt-1 block text-danger">{t(fieldErrors.preferredDate)}</span>}
             </label>
             {asked.length > 0 && (
               <label className="block text-sm font-medium sm:col-span-3">
@@ -333,7 +333,7 @@ export function GroupsScreen({
           </div>
 
           <Section title={t("groups.families")} note={acres && `${quantityLabel}: ${t("requests.autoFieldSize")}`}>
-            {fieldErrors.rows && <p role="alert" className="mb-3 text-sm text-danger">{fieldErrors.rows}</p>}
+            {fieldErrors.rows && <p role="alert" className="mb-3 text-sm text-danger">{t(fieldErrors.rows)}</p>}
             {/* One line for each family on a wide screen; each field keeps its own label for screen readers. */}
             <div aria-hidden className={`hidden gap-3 border-b border-line-strong pb-2 text-[0.8125rem] font-medium text-muted lg:grid ${columns}`}>
               <span />
@@ -346,7 +346,7 @@ export function GroupsScreen({
                 const farmer = farmers.find((f) => f.id === row.farmerId);
                 const rowErr = Object.entries(fieldErrors)
                   .filter(([k]) => k.startsWith(`rows.${index}.`))
-                  .map(([, msg]) => msg);
+                  .map(([, msg]) => t(msg));
                 const wrong = (key: string) => Boolean(fieldErrors[`rows.${index}.${key}`]);
                 return (
                   <li key={row.rowKey} className={`grid grid-cols-2 items-start gap-3 py-4 lg:py-3 ${columns} ${rowErr.length > 0 ? "bg-danger-50 max-lg:-mx-4 max-lg:px-4" : ""}`}>
@@ -488,45 +488,47 @@ export function GroupsScreen({
       {groups.length === 0 ? (
         <Empty>{t("groups.none")}</Empty>
       ) : (
-        <table className="data">
-          <thead>
-            <tr>
-              <th>{t("groups.selectGroup")}</th>
-              <th>{t("farmers.village")}</th>
-              <th>{t("groups.leader")}</th>
-              <th>{t("auth.phone")}</th>
-              <th className="num">{t("groups.members")}</th>
-              <th className="num">{t("groups.rates")}</th>
-              <th><span className="sr-only">{t("replan.action")}</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {groups.map((g) => {
-              const village = villageLabel({ name: g.villageName, nameHi: g.villageNameHi }, i18n.language);
-              return (
-                <tr key={g.id} className="linked">
-                  <td>
-                    <span className="font-medium">{g.name}</span>
-                    <span className="block text-sm text-muted md:hidden">{village}{g.leaderName && ` · ${g.leaderName}, ${g.leaderPhone}`}</span>
-                  </td>
-                  <td className="wide-only">{village}</td>
-                  <td className="wide-only">{g.leaderName}</td>
-                  <td className="wide-only">{g.leaderPhone}</td>
-                  <td className="num wide-only">{g.memberCount}</td>
-                  <td className="num">
-                    <span className="max-md:hidden">{g.rateCount}</span>
-                    <span className="md:hidden">{t("groups.summary", { members: g.memberCount, rates: g.rateCount })}</span>
-                  </td>
-                  <td className="num end">
-                    <Link href={`/office/groups?book=${g.id}`} aria-label={`${t("groups.book")}: ${g.name}`} className="whole text-sm font-semibold whitespace-nowrap text-brand-700" onClick={startBooking}>
-                      {t("groups.book")}
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <Paged rows={groups}>{(page) => (
+          <table className="data">
+            <thead>
+              <tr>
+                <th>{t("groups.selectGroup")}</th>
+                <th>{t("farmers.village")}</th>
+                <th>{t("groups.leader")}</th>
+                <th>{t("auth.phone")}</th>
+                <th className="num">{t("groups.members")}</th>
+                <th className="num">{t("groups.rates")}</th>
+                <th><span className="sr-only">{t("replan.action")}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {page.map((g) => {
+                const village = villageLabel({ name: g.villageName, nameHi: g.villageNameHi }, i18n.language);
+                return (
+                  <tr key={g.id} className="linked">
+                    <td>
+                      <span className="font-medium">{g.name}</span>
+                      <span className="block text-sm text-muted md:hidden">{village}{g.leaderName && ` · ${g.leaderName}, ${g.leaderPhone}`}</span>
+                    </td>
+                    <td className="wide-only">{village}</td>
+                    <td className="wide-only">{g.leaderName}</td>
+                    <td className="wide-only">{g.leaderPhone}</td>
+                    <td className="num wide-only">{g.memberCount}</td>
+                    <td className="num">
+                      <span className="max-md:hidden">{g.rateCount}</span>
+                      <span className="md:hidden">{t("groups.summary", { members: g.memberCount, rates: g.rateCount })}</span>
+                    </td>
+                    <td className="num end">
+                      <Link href={`/office/groups?book=${g.id}`} aria-label={`${t("groups.book")}: ${g.name}`} className="whole text-sm font-semibold whitespace-nowrap text-brand-700" onClick={startBooking}>
+                        {t("groups.book")}
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}</Paged>
       )}
 
       <Sheet title={t("groups.createTitle")} open={showNew} onClose={() => setShowNew(false)}>
@@ -543,7 +545,7 @@ export function GroupsScreen({
                 aria-invalid={Boolean(fieldErrors.name)}
                 className={ui.input}
               />
-              {fieldErrors.name && <span className="mt-1 block text-danger">{fieldErrors.name}</span>}
+              {fieldErrors.name && <span className="mt-1 block text-danger">{t(fieldErrors.name)}</span>}
             </label>
             <div className="text-sm font-medium">
               <label htmlFor="group-village" className="mb-1.5 block">
@@ -556,7 +558,7 @@ export function GroupsScreen({
                 onChange={setGroupVillageId}
                 invalid={Boolean(fieldErrors.villageId)}
               />
-              {fieldErrors.villageId && <span className="mt-1 block text-danger">{fieldErrors.villageId}</span>}
+              {fieldErrors.villageId && <span className="mt-1 block text-danger">{t(fieldErrors.villageId)}</span>}
             </div>
             <label className="block text-sm font-medium">
               <span className="mb-1.5 block">{t("groups.leader")}</span>

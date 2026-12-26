@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, Empty, Face, PageHeader, Section, Tabs, useShort } from "@/components/kit";
+import { Badge, Empty, Face, PageHeader, Section, Tabs, Paged } from "@/components/kit";
 import { ExcelButton } from "@/components/ExcelButton";
 import { RemindersButton } from "@/components/RemindersButton";
 import { When } from "@/components/When";
@@ -31,7 +31,6 @@ export function KhataList() {
     setSearch(String(new FormData(event.currentTarget).get("search")).trim());
   };
   const farmers = list.data?.farmers.filter((farmer) => !overdue || farmer.overdueSince) ?? [];
-  const [rows, more] = useShort(farmers, 25, 25);
   return (
     <div className="grid gap-8">
       <PageHeader title={t("khata.title")} note={t("khata.intro")} actions={<ExcelButton href="/api/khata/export" />} />
@@ -57,37 +56,38 @@ export function KhataList() {
         {list.isPending && <p className="text-muted">{t("jobs.loading")}</p>}
         {list.data && farmers.length === 0 && <Empty>{t("khata.nobody")}</Empty>}
         {farmers.length > 0 && (
-          <table className="data">
-            <thead>
-              <tr>
-                <th>{t("khata.farmer")}</th>
-                <th>{t("farmers.village")}</th>
-                <th>{t("auth.phone")}</th>
-                <th>{t("khata.status")}</th>
-                <th className="num">{t("khata.due")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((farmer) => (
-                <tr key={farmer.id} className="linked">
-                  <td><span className="flex items-center gap-3"><Face name={farmer.name} /><span><Link href={`/office/khata/${farmer.id}`} className="whole font-medium">{farmer.name}</Link><span className="block text-sm text-muted md:hidden">{farmer.phone} · {(i18n.language === "hi" && farmer.villageNameHi) || farmer.villageName}</span></span></span></td>
-                  <td className="wide-only">{(i18n.language === "hi" && farmer.villageNameHi) || farmer.villageName}</td>
-                  <td className="wide-only">{farmer.phone}</td>
-                  <td>
-                    <span className="flex flex-wrap gap-1.5">
-                      {farmer.readyJobs > 0 && <Badge tone="warn">{t("khata.toBill", { count: farmer.readyJobs })}</Badge>}
-                      {farmer.overdueSince && <Badge tone="bad">{t("khata.overdue")} <Day day={farmer.overdueSince} /></Badge>}
-                    </span>
-                  </td>
-                  <td className="num end whitespace-nowrap font-semibold">
-                    {Number(farmer.due) < 0 ? t("khata.advance", { amount: rupees(-Number(farmer.due)) }) : rupees(farmer.due)}
-                  </td>
+          <Paged key={`${show} ${search}`} rows={farmers}>{(page) => (
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>{t("khata.farmer")}</th>
+                  <th>{t("farmers.village")}</th>
+                  <th>{t("auth.phone")}</th>
+                  <th>{t("khata.status")}</th>
+                  <th className="num">{t("khata.due")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {page.map((farmer) => (
+                  <tr key={farmer.id} className="linked">
+                    <td><span className="flex items-center gap-3"><Face name={farmer.name} /><span><Link href={`/office/khata/${farmer.id}`} className="whole font-medium">{farmer.name}</Link><span className="block text-sm text-muted md:hidden">{farmer.phone} · {(i18n.language === "hi" && farmer.villageNameHi) || farmer.villageName}</span></span></span></td>
+                    <td className="wide-only">{(i18n.language === "hi" && farmer.villageNameHi) || farmer.villageName}</td>
+                    <td className="wide-only">{farmer.phone}</td>
+                    <td>
+                      <span className="flex flex-wrap gap-1.5">
+                        {farmer.readyJobs > 0 && <Badge tone="warn">{t("khata.toBill", { count: farmer.readyJobs })}</Badge>}
+                        {farmer.overdueSince && <Badge tone="bad">{t("khata.overdue")} <Day day={farmer.overdueSince} /></Badge>}
+                      </span>
+                    </td>
+                    <td className="num end whitespace-nowrap font-semibold">
+                      {Number(farmer.due) < 0 ? t("khata.advance", { amount: rupees(-Number(farmer.due)) }) : rupees(farmer.due)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}</Paged>
         )}
-        {more}
       </section>
       <RemindersButton />
     </div>
@@ -100,19 +100,21 @@ function Cash({ cash }: { cash: CashWithOperator[] }) {
   const { busy, problem, run } = useKhataAction();
   return (
     <Section title={t("khata.cash.title")} note={t("khata.cash.help")}>
-      <ul className="divide-y divide-line border-y border-line">
-        {cash.map((row) => (
-          <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-            <span>
-              <strong className="font-semibold">{rupees(row.amount)}</strong> · {row.operator}
-              <span className="block text-sm text-muted">{t("khata.cash.from", { name: row.farmerName })}, <When at={row.collectedAt} /></span>
-            </span>
-            <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call(`/api/field-cash/${row.id}/hand-over`, { method: "POST" }))}>
-              {t("khata.cash.received")}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <Paged rows={cash} size={6}>{(page) => (
+        <ul className="divide-y divide-line border-y border-line">
+          {page.map((row) => (
+            <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <span>
+                <strong className="font-semibold">{rupees(row.amount)}</strong> · {row.operator}
+                <span className="block text-sm text-muted">{t("khata.cash.from", { name: row.farmerName })}, <When at={row.collectedAt} /></span>
+              </span>
+              <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call(`/api/field-cash/${row.id}/hand-over`, { method: "POST" }))}>
+                {t("khata.cash.received")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}</Paged>
       <Problem text={problem} />
     </Section>
   );

@@ -34,38 +34,47 @@ export const ALLOWED_AUDIO_TYPES = [
 ] as const;
 
 export const requestCreateSchema = z.object({
-  channel: z.enum(LOGGABLE_CHANNELS, { error: "Choose how the farmer reached us" }),
+  channel: z.enum(LOGGABLE_CHANNELS, { error: "fieldErrors.channel" }),
   callerPhone: phoneSchema,
   rentalServiceId: idSchema.optional(),
   farmerGroupId: idSchema.optional(),
-  note: z.string().trim().max(500, { error: "Keep the note under 500 characters" }).optional(),
+  note: z.string().trim().max(500, { error: "fieldErrors.noteLong" }).optional(),
   /** Optional call time for missed calls (ISO string with offset). Defaults to now. */
-  calledAt: z.iso.datetime({ offset: true, error: "Enter a valid date and time" }).optional(),
+  calledAt: z.iso.datetime({ offset: true, error: "fieldErrors.dateTime" }).optional(),
 });
 
+export const REQUESTS_PER_PAGE = 6;
 export const requestListQuerySchema = z.object({
   status: z.enum(REQUEST_STATUSES).default("new"),
   channel: z.enum(REQUEST_CHANNELS).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(100),
 });
+export interface RequestPage {
+  items: RequestItem[];
+  total: number;
+  /** Lower than asked for when the last rows of that page have gone. */
+  page: number;
+}
 
 export const callBackSchema = z
   .object({
     fullName: z
       .string()
       .trim()
-      .min(1, { error: "Enter the farmer's name" })
-      .max(100, { error: "Keep the name under 100 characters" })
+      .min(1, { error: "fieldErrors.farmerName" })
+      .max(100, { error: "fieldErrors.nameLong" })
       .optional(),
     villageId: idSchema.optional(),
     farmerGroupId: idSchema.nullable().optional(),
   })
   .refine((input) => (input.fullName === undefined) === (input.villageId === undefined), {
-    error: "Give both the name and the village, or neither",
+    error: "fieldErrors.nameAndVillage",
     path: ["fullName"],
   });
 
 export const declineRequestSchema = z.object({
-  note: z.string().trim().min(3, { error: "Give a short reason" }).max(300, { error: "Keep it under 300 characters" }),
+  note: z.string().trim().min(3, { error: "fieldErrors.reason" }).max(300, { error: "fieldErrors.noteLong" }),
 });
 
 /** What a farmer chooses on their own link. Staff still check it and book. No field means it is not saved with us yet. */
@@ -77,7 +86,7 @@ export const linkRequestSchema = z.object({
   preferredDate: bookingCreateSchema.shape.preferredDate,
   estimatedQuantity: bookingCreateSchema.shape.estimatedQuantity,
   /** Their own words: typed, or written down from what they said. */
-  note: z.string().trim().max(500, { error: "Keep the note under 500 characters" }).optional(),
+  note: z.string().trim().max(500, { error: "fieldErrors.noteLong" }).optional(),
 });
 /** One farmer's request for one machine. `machine` 1 and 2 of `machines` 2 are two requests, so each gets its own time. */
 export type LinkRequest = z.infer<typeof linkRequestSchema> & { machine?: number; machines?: number };
@@ -91,11 +100,11 @@ export const linkAskSchema = z.preprocess(
     works: z
       .array(
         linkRequestSchema.pick({ serviceId: true, toolKind: true, estimatedQuantity: true }).extend({
-          machines: z.coerce.number({ error: "Choose how many" }).int({ error: "Choose how many" }).min(1, { error: "Choose how many" }).max(MOST_MACHINES, { error: `At most ${MOST_MACHINES}` }).default(1),
+          machines: z.coerce.number({ error: "fieldErrors.machines" }).int({ error: "fieldErrors.machines" }).min(1, { error: "fieldErrors.machines" }).max(MOST_MACHINES, { error: "fieldErrors.machines" }).default(1),
         }),
       )
-      .min(1, { error: "Choose what you need" })
-      .max(8, { error: "That is too many at once" }),
+      .min(1, { error: "fieldErrors.choose" })
+      .max(8, { error: "fieldErrors.tooLarge" }),
   }),
 );
 export type LinkAsk = z.infer<typeof linkAskSchema>;

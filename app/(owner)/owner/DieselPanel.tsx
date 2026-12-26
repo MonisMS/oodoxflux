@@ -1,7 +1,7 @@
 "use client";
 import { useTranslation } from "react-i18next";
 import { machineType } from "@/lib/machine-text";
-import { Notice, Section } from "@/components/kit";
+import { Notice, Section, Paged } from "@/components/kit";
 import { When } from "@/components/When";
 import type { DieselCheck } from "@/shared/schemas/business";
 
@@ -27,26 +27,28 @@ export function DieselPanel({ check }: { check: DieselCheck }) {
       </ul>
       <details className="mt-2">
         <summary className="min-h-11 py-2.5 font-medium text-brand-700">{t("diesel.all")}</summary>
-        <table className="data">
-          <thead>
-            <tr>
-              <th>{t("business.machine")}</th>
-              <th className="num">{t("diesel.usual")}</th>
-              <th className="num">{t("diesel.recent", { fills: check.fills })}</th>
-              <th className="num">{t("diesel.last")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {check.machines.map((machine) => (
-              <tr key={machine.code}>
-                <td><span className="font-medium">{machine.code}</span> <span className="text-muted">{machineType(t, machine.type)}</span></td>
-                <td data-label={t("diesel.usual")} className="num">{machine.usual === null ? t("diesel.few") : t("diesel.rate", { n: machine.usual })}</td>
-                <td data-label={t("diesel.recent", { fills: check.fills })} className={`num ${machine.high ? "font-semibold text-gold-700!" : ""}`}>{machine.recent === null ? "–" : t("diesel.rate", { n: machine.recent })}</td>
-                <td data-label={t("diesel.last")} className="num"><When at={machine.lastFill} /></td>
+        <Paged rows={check.machines}>{(page) => (
+          <table className="data">
+            <thead>
+              <tr>
+                <th>{t("business.machine")}</th>
+                <th className="num">{t("diesel.usual")}</th>
+                <th className="num">{t("diesel.recent", { fills: check.fills })}</th>
+                <th className="num">{t("diesel.last")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {page.map((machine) => (
+                <tr key={machine.code}>
+                  <td><span className="font-medium">{machine.code}</span> <span className="text-muted">{machineType(t, machine.type)}</span></td>
+                  <td data-label={t("diesel.usual")} className="num">{machine.usual === null ? t("diesel.few") : t("diesel.rate", { n: machine.usual })}</td>
+                  <td data-label={t("diesel.recent", { fills: check.fills })} className={`num ${machine.high ? "font-semibold text-gold-700!" : ""}`}>{machine.recent === null ? "–" : t("diesel.rate", { n: machine.recent })}</td>
+                  <td data-label={t("diesel.last")} className="num"><When at={machine.lastFill} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}</Paged>
       </details>
     </Section>
   );

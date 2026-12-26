@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { idSchema } from "./bookings";
 
-const time = z.iso.datetime({ offset: true, error: "Enter the time" });
+const time = z.iso.datetime({ offset: true, error: "fieldErrors.time" });
 const window = { startsAt: time, endsAt: time };
-const note = z.string().trim().max(300, { error: "Keep it under 300 characters" });
+const note = z.string().trim().max(300, { error: "fieldErrors.noteLong" });
 
 const causeSchema = z.discriminatedUnion("cause", [
-  z.object({ cause: z.literal("rain"), villageIds: z.array(idSchema).min(1, { error: "Choose at least one village" }).max(60), note: note.optional(), ...window }),
-  z.object({ cause: z.literal("breakdown"), machineId: idSchema, note: note.min(3, { error: "Say what went wrong" }), ...window }),
+  z.object({ cause: z.literal("rain"), villageIds: z.array(idSchema).min(1, { error: "fieldErrors.choose" }).max(60), note: note.optional(), ...window }),
+  z.object({ cause: z.literal("breakdown"), machineId: idSchema, note: note.min(3, { error: "fieldErrors.wrong" }), ...window }),
   z.object({ cause: z.literal("leave"), operatorId: idSchema, note: note.optional(), ...window }),
 ]);
 const MAX_DAYS = 15;
@@ -39,9 +39,9 @@ export const replanApplySchema = z
       .max(200),
   })
   .refine((v) => v.event.cause === "rain" || v.items.every((i) => i.action !== "keep"), {
-    error: "Only rain can keep the old time", path: ["items"],
+    error: "fieldErrors.choose", path: ["items"],
   })
-  .refine((v) => new Set(v.items.map((i) => i.bookingId)).size === v.items.length, { error: "A booking is listed twice", path: ["items"] });
+  .refine((v) => new Set(v.items.map((i) => i.bookingId)).size === v.items.length, { error: "fieldErrors.twice", path: ["items"] });
 
 export const answerSchema = z.object({ answer: z.enum(["accepted", "another_time"]) });
 

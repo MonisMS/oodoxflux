@@ -48,15 +48,17 @@ export function Section({ title, note, actions, children, className = "" }: {
 
 export type Tone = "neutral" | "good" | "warn" | "bad" | "info";
 
-/** A few key numbers in one row, each in its own colour. */
-export function Stats({ items }: { items: { label: ReactNode; value: ReactNode; note?: ReactNode; href?: string; tone?: Tone; icon?: LucideIcon }[] }) {
+/** A few key numbers in one row, each in its own colour. With onSelect the whole card is a button that filters what is below. */
+export function Stats({ items }: { items: { label: ReactNode; value: ReactNode; note?: ReactNode; href?: string; onSelect?: () => void; active?: boolean; tone?: Tone; icon?: LucideIcon }[] }) {
   return (
     <dl className="stats">
       {items.map((item, index) => (
         <div key={index} className="relative" data-tone={item.tone}>
           <dt>
             {item.icon && <item.icon size={17} aria-hidden className="mr-1.5 -mt-0.5 inline" />}
-            {item.href ? <Link href={item.href} className="after:absolute after:inset-0 hover:underline">{item.label}</Link> : item.label}
+            {item.href ? <Link href={item.href} className="after:absolute after:inset-0 hover:underline">{item.label}</Link>
+              : item.onSelect ? <button type="button" aria-pressed={item.active ?? false} onClick={item.onSelect} className="text-left after:absolute after:inset-0 after:rounded-[0.875rem] hover:underline">{item.label}</button>
+                : item.label}
           </dt>
           <dd className="value mt-1">{item.value}</dd>
           {item.note && <dd className="mt-0.5 text-sm">{item.note}</dd>}
@@ -103,18 +105,47 @@ export function Tabs<V extends string>({ label, value, items, onSelect }: {
   );
 }
 
-/** The first rows of a long list, and the button that shows more. Without a step it shows all the rest. */
-export function useShort<T>(rows: T[], first: number, step?: number) {
+/** Which rows are shown, and buttons to the rows before and after. Put data-paged on the box around the list. */
+export function Pager({ page, size, total, busy = false, onPage }: { page: number; size: number; total: number; busy?: boolean; onPage: (page: number) => void }) {
   const { t } = useTranslation();
-  const [limit, setLimit] = useState(first);
-  const rest = rows.length - limit;
-  const next = step === undefined ? rest : Math.min(step, rest);
-  const more = rest > 0 && (
-    <button type="button" className={`${ui.secondary} mt-4`} onClick={() => setLimit(limit + next)}>
-      {step === undefined ? t("design.showAll", { count: rows.length }) : t("design.showMore", { count: next })}
+  if (total <= size) return null;
+  const last = Math.ceil(total / size);
+  // aria-disabled, not disabled: on the last page the button keeps the keyboard's place.
+  const button = (to: number, text: string) => (
+    <button
+      type="button"
+      aria-disabled={busy || to < 1 || to > last}
+      className={`${ui.secondary} aria-disabled:cursor-not-allowed aria-disabled:opacity-55`}
+      onClick={(event) => {
+        if (busy || to < 1 || to > last) return;
+        const list = event.currentTarget.closest("[data-paged]");
+        onPage(to);
+        // The next rows are read from the top.
+        if (list && list.getBoundingClientRect().top < 0) requestAnimationFrame(() => list.scrollIntoView({ block: "start" }));
+      }}
+    >
+      {text}
     </button>
   );
-  return [rows.slice(0, limit), more] as const;
+  return (
+    <nav aria-label={t("design.pages")} className="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <span role="status" className="text-sm text-muted">{t("design.rows", { from: (page - 1) * size + 1, to: Math.min(page * size, total), total })}</span>
+      <span className="flex gap-2">{button(page - 1, t("design.prevPage"))}{button(page + 1, t("design.nextPage"))}</span>
+    </nav>
+  );
+}
+
+/** A long list, a few rows at a time: 10 short rows, or 6 tall ones. Give it a key that changes with the filter, to start again at the first page. */
+export function Paged<T>({ rows, size = 10, children }: { rows: readonly T[]; size?: number; children: (page: T[]) => ReactNode }) {
+  const [wanted, setPage] = useState(1);
+  // Rows can leave the list while someone is on its last page.
+  const page = Math.min(wanted, Math.max(1, Math.ceil(rows.length / size)));
+  return (
+    <div data-paged className="min-w-0 scroll-mt-20">
+      {children(rows.slice((page - 1) * size, page * size))}
+      <Pager page={page} size={size} total={rows.length} onPage={setPage} />
+    </div>
+  );
 }
 
 /** One choice from a few, such as cash, UPI or bank. */

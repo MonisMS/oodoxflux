@@ -64,6 +64,10 @@ const unknown = await login("9888888888", "0000");
 check("wrong PIN and unknown phone look the same", wrong.status === 401 && JSON.stringify(wrong.data) === JSON.stringify(unknown.data));
 check("bad input gets 400", (await login("12", "1")).status === 400);
 
+if (process.env.DEMO_LOGIN === "on") {
+  const changed = await send("/api/people", { cookie: cookies.owner, body: { fullName: "New Person", phone: "9777700002", role: "staff", pin: "123456" } });
+  check("nobody can change logins while the one-tap demo logins are on", changed.status === 403, changed.status);
+}
 check("there is no farmer sign-up", (await send("/api/auth/sign-up", { body: {} })).status === 404);
 check("there are no farmer pages", (await send("/my", { cookie: cookies.staff })).status === 404);
 check("a made-up farmer link is not found", (await send("/f/1-1-aaaaaaaaaaaaaaaaaaaaaa")).status === 404);

@@ -159,8 +159,26 @@ export async function voidInvoice(tx: Tx, id: number, reason: string, actor: Act
   await audit(tx, actor, "invoice.void", "invoice", id, { reason });
 }
 
-/** Saves money from a farmer to their account. The same `key` is saved only once. */
-export async function recordPayment(tx: Tx, input: PaymentInput, actor: Actor): Promise<{ id: number }> {
+/** A wrong payment is kept, marked with the reason. It stops counting, so the farmer owes that money again. */
+export async function cancelPayment(tx: Tx, id: number, reason: string, actor: Actor): Promise<void> {
+  const [found] = await rows<{ farmer_id: number }>(tx, sql`SELECT farmer_id FROM payment WHERE id = ${id}`);
+  if (!found) throw notFound();
+  await lockFarmer(tx, found.farmer_id);
+  const [payment] = await rows<{ amount: string }>(
+    tx,
+    sql`UPDATE payment SET cancelled_at = now(), cancelled_by = ${actor.id}, cancel_reason = ${reason} WHERE id = ${id} AND cancelled_at IS NULL RETURNING amount::text`,
+  );
+  // A second tap: the first one has cancelled it already.
+  if (!payment) return;
+  await dropBillReminder(tx, found.farmer_id);
+  await audit(tx, actor, "payment.cancelled", "payment", id, { reason, amount: payment.amount });
+}
+
+/** Cash an operator took, unless its payment was cancelled as a mistake. */
+export const countedCash = sql`NOT EXISTS (SELECT 1 FROM payment cp WHERE cp.reference = 'FIELD CASH ' || fc.id::text AND cp.cancelled_at IS NOT NULL)`;
+
+/** Saves money from a farmer to their account. The same `key` is saved only once. `ago`: seconds since it was given. */
+export async function recordPayment(tx: Tx, input: PaymentInput, actor: Actor, ago = 0): Promise<{ id: number }> {
   await lockFarmer(tx, input.farmerId);
   const [before] = await rows<{ id: number; farmerId: number; amount: string; method: string }>(
     tx,
@@ -175,8 +193,8 @@ export async function recordPayment(tx: Tx, input: PaymentInput, actor: Actor): 
   }
   const [payment] = await rows<{ id: number }>(
     tx,
-    sql`INSERT INTO payment (farmer_id, amount, method, reference, received_by)
-        VALUES (${input.farmerId}, ${input.amount}::numeric, ${input.method}::payment_method, ${input.reference || null}, ${actor.id}) RETURNING id`,
+    sql`INSERT INTO payment (farmer_id, amount, method, reference, received_by, received_at)
+        VALUES (${input.farmerId}, ${input.amount}::numeric, ${input.method}::payment_method, ${input.reference || null}, ${actor.id}, now() - make_interval(secs => ${ago})) RETURNING id`,
   );
   await dropBillReminder(tx, input.farmerId);
   await audit(tx, actor, "payment.recorded", "payment", payment!.id, { key: input.key, amount: input.amount, method: input.method });
@@ -204,13 +222,13 @@ export async function khataList(db: Db, search: string): Promise<KhataList> {
   const wanted = search
     ? sql`strpos(lower(f.full_name), lower(${search})) > 0 OR strpos(f.phone, ${search}) > 0 OR strpos(lower(v.name), lower(${search})) > 0 OR strpos(v.name_hi, ${search}) > 0`
     : sql`fb.balance_due <> 0 OR f.id = ANY(${`{${[...ready.keys()].join(",")}}`}::bigint[])`;
-  const farmers = await rows<KhataFarmer>(db, sql`${farmerRow} WHERE ${wanted} ORDER BY fb.balance_due DESC, f.full_name LIMIT 300`);
+  const farmers = await rows<KhataFarmer>(db, sql`${farmerRow} WHERE ${wanted} ORDER BY fb.balance_due DESC, f.full_name LIMIT 1000`);
   const cash = await rows<CashWithOperator>(
     db,
     sql`SELECT fc.id, fc.amount::text, to_json(fc.collected_at) #>> '{}' AS "collectedAt", u.full_name AS operator, f.id AS "farmerId", f.full_name AS "farmerName"
         FROM field_cash fc JOIN app_user u ON u.id = fc.collected_by JOIN job_card jc ON jc.id = fc.job_card_id
         JOIN booking b ON b.id = jc.booking_id JOIN farmer f ON f.id = b.farmer_id
-        WHERE fc.handed_over_at IS NULL ORDER BY fc.collected_at`,
+        WHERE fc.handed_over_at IS NULL AND ${countedCash} ORDER BY fc.collected_at`,
   );
   const list = farmers.map((farmer) => ({ ...farmer, readyJobs: ready.get(farmer.id) ?? 0 }));
   // Work that has no bill yet comes first: nobody can pay for it.
@@ -240,7 +258,7 @@ export async function farmerKhata(db: Db, farmerId: number): Promise<FarmerKhata
   );
   const payments = await rows<KhataPayment>(
     db,
-    sql`SELECT p.id, p.amount::text, p.method, p.reference, to_json(p.received_at) #>> '{}' AS "receivedAt", u.full_name AS "receivedBy"
+    sql`SELECT p.id, p.amount::text, p.method, p.reference, to_json(p.received_at) #>> '{}' AS "receivedAt", u.full_name AS "receivedBy", p.cancel_reason AS "cancelReason"
         FROM payment p JOIN app_user u ON u.id = p.received_by WHERE p.farmer_id = ${farmerId} ORDER BY p.received_at DESC, p.id DESC`,
   );
   return { farmer, jobs: await jobsToBill(db, farmerId), invoices: invoices.map((bill) => ({ ...bill, lines: bill.lines ?? [] })), payments };

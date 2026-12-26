@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge, Empty, Notice, PageHeader, Tabs } from "@/components/kit";
+import { Badge, Empty, Notice, PageHeader, Tabs, Paged } from "@/components/kit";
 import { LanguageToggle, quiet } from "@/components/LanguageToggle";
 import { Logo } from "@/components/Logo";
 import { CalendarDate } from "@/components/CalendarDate";
@@ -24,7 +24,7 @@ export function PublicQueueScreen({ initialData }: { initialData: PublicQueueDat
       const next = await call<PublicQueueData>(`/api/public/queue?filter=${encodeURIComponent(key)}`);
       setData(next);
     } catch (err) {
-      if (err instanceof ApiError) setError(err.message);
+      if (err instanceof ApiError) setError(err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message));
     } finally {
       setLoading(false);
     }
@@ -59,33 +59,35 @@ export function PublicQueueScreen({ initialData }: { initialData: PublicQueueDat
         ) : data.entries.length === 0 ? (
           <div className="mt-6"><Empty>{t("publicQueue.empty")}</Empty></div>
         ) : (
-          <table className="data">
-            <thead>
-              <tr>
-                <th className="w-20">{t("publicQueue.number")}</th>
-                <th>{t("board.open")}</th>
-                <th>{t("farmers.village")}</th>
-                <th>{t("bill.date")}</th>
-                <th>{t("home.state")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.entries.map((entry) => (
-                <tr key={entry.bookingCode} className="max-md:grid-cols-[2.5rem_minmax(0,1fr)]! max-md:gap-x-2! max-md:[&>td+td]:col-start-2!">
-                  <td className="font-semibold">{entry.position === null ? <span aria-hidden="true" className="text-brand-700">✓</span> : entry.position}</td>
-                  <td className="text-ink! max-md:row-start-1 max-md:text-base!"><span className="font-medium">{entry.bookingCode}</span><span className="md:hidden">, {village(entry)}</span></td>
-                  <td className="wide-only">{village(entry)}</td>
-                  <td>{entry.scheduledAt ? <When at={entry.scheduledAt} /> : entry.preferredDate && <CalendarDate day={entry.preferredDate} />}</td>
-                  <td className="max-md:pt-1!">
-                    <Badge tone={entry.status === "scheduled" ? "good" : "neutral"}>
-                      {entry.reason === "waiting_for_rain" ? t("publicQueue.reasons.waiting_for_rain", { mm: entry.rainMm ?? 0 }) : t(`publicQueue.reasons.${entry.reason}`)}
-                    </Badge>
-                    {entry.movedUp && <span className="mt-1 block text-sm text-gold-700">{t("publicQueue.movedUp")}{entry.movedUpReason ? `: ${entry.movedUpReason}` : ""}</span>}
-                  </td>
+          <Paged key={data.activeFilter} rows={data.entries}>{(page) => (
+            <table className="data">
+              <thead>
+                <tr>
+                  <th className="w-20">{t("publicQueue.number")}</th>
+                  <th>{t("board.open")}</th>
+                  <th>{t("farmers.village")}</th>
+                  <th>{t("bill.date")}</th>
+                  <th>{t("home.state")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {page.map((entry) => (
+                  <tr key={entry.bookingCode} className="max-md:grid-cols-[2.5rem_minmax(0,1fr)]! max-md:gap-x-2! max-md:[&>td+td]:col-start-2!">
+                    <td className="font-semibold">{entry.position === null ? <span aria-hidden="true" className="text-brand-700">✓</span> : entry.position}</td>
+                    <td className="text-ink! max-md:row-start-1 max-md:text-base!"><span className="font-medium">{entry.bookingCode}</span><span className="md:hidden">, {village(entry)}</span></td>
+                    <td className="wide-only">{village(entry)}</td>
+                    <td>{entry.scheduledAt ? <When at={entry.scheduledAt} /> : entry.preferredDate && <CalendarDate day={entry.preferredDate} />}</td>
+                    <td className="max-md:pt-1!">
+                      <Badge tone={entry.status === "scheduled" ? "good" : "neutral"}>
+                        {entry.reason === "waiting_for_rain" ? t("publicQueue.reasons.waiting_for_rain", { mm: entry.rainMm ?? 0 }) : t(`publicQueue.reasons.${entry.reason}`)}
+                      </Badge>
+                      {entry.movedUp && <span className="mt-1 block text-sm text-gold-700">{t("publicQueue.movedUp")}{entry.movedUpReason ? `: ${entry.movedUpReason}` : ""}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}</Paged>
         )}
         <p className="mt-6 max-w-2xl text-sm text-muted">{t("publicQueue.privacyNote")}</p>
       </main>

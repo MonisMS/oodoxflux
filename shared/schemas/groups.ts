@@ -3,10 +3,10 @@ import { idSchema, parseStrictNumber } from "./bookings";
 
 export const groupCreateSchema = z.object({
   name: z
-    .string({ error: "Enter the group name" })
+    .string({ error: "fieldErrors.groupName" })
     .trim()
-    .min(2, { error: "Enter a group name" })
-    .max(100, { error: "Keep the name under 100 characters" }),
+    .min(2, { error: "fieldErrors.groupName" })
+    .max(100, { error: "fieldErrors.nameLong" }),
   villageId: idSchema,
   leaderFarmerId: idSchema.nullable().optional(),
 });
@@ -14,11 +14,11 @@ export const groupCreateSchema = z.object({
 export const groupBookingRowSchema = z.object({
   farmerId: idSchema,
   fieldId: idSchema.optional(),
-  crop: z.enum(["soybean", "wheat", "other"], { error: "Choose the crop" }).optional(),
-  toolKind: z.enum(["battery_sprayer", "water_pump"], { error: "Choose the tool" }).optional(),
+  crop: z.enum(["soybean", "wheat", "other"], { error: "fieldErrors.crop" }).optional(),
+  toolKind: z.enum(["battery_sprayer", "water_pump"], { error: "fieldErrors.tool" }).optional(),
   estimatedQuantity: z.preprocess(
     parseStrictNumber,
-    z.number({ error: "Enter the hours, acres or days" }).positive({ error: "Enter more than zero" }).max(500).optional(),
+    z.number({ error: "fieldErrors.quantity" }).positive({ error: "fieldErrors.moreThanZero" }).max(500, { error: "fieldErrors.tooLarge" }).optional(),
   ),
 });
 
@@ -26,8 +26,8 @@ export const groupBookingSchema = z.object({
   /** The sarpanch's request this answers. The families keep its place in the queue. */
   requestId: idSchema.optional(),
   serviceId: idSchema,
-  preferredDate: z.iso.date({ error: "Choose the preferred date" }),
-  rows: z.array(groupBookingRowSchema).min(1, { error: "Add at least one family" }).max(40, { error: "At most 40 families at once" }),
+  preferredDate: z.iso.date({ error: "fieldErrors.date" }),
+  rows: z.array(groupBookingRowSchema).min(1, { error: "fieldErrors.oneFamily" }).max(40, { error: "fieldErrors.families40" }),
 });
 
 export type GroupCreateInput = z.infer<typeof groupCreateSchema>;
