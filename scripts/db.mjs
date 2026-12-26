@@ -126,19 +126,25 @@ async function add(client) {
   await demoPhotos(client, rows[0].last);
 }
 
-/** A sample picture for the jobs people open in the demo: this fortnight's, and any still waiting for the farmer. */
+/** A sample picture of the same kind of work, for the jobs people open in the demo: this fortnight's, and any still waiting for the farmer. */
 async function demoPhotos(client, after = 0) {
   const { rows } = await client.query(
-    `SELECT p.photo_path FROM job_card_photo p JOIN job_card jc ON jc.id = p.job_card_id
-     WHERE p.id > $1 AND (jc.farmer_confirmed_at IS NULL OR jc.ended_at > now() - interval '14 days') ORDER BY p.id`,
+    `SELECT p.photo_path, rs.code AS service, b.id::int AS booking FROM job_card_photo p JOIN job_card jc ON jc.id = p.job_card_id
+     JOIN booking b ON b.id = jc.booking_id JOIN rental_service rs ON rs.id = b.rental_service_id
+     WHERE p.id > $1 AND p.photo_path LIKE 'uploads/job-cards/%' AND (jc.farmer_confirmed_at IS NULL OR jc.ended_at > now() - interval '14 days') ORDER BY p.id`,
     [after],
   );
   const online = Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
   if (!isLocal && !online) return console.log("No photos added: set BLOB_READ_WRITE_TOKEN to add them to Vercel Blob");
-  const samples = readdirSync("db/demo").filter((file) => file.endsWith(".jpg")).sort().map((file) => readFileSync(join("db/demo", file)));
+  // Named after the service they show. Free to use, from Pexels: see db/demo/PHOTOS.md.
+  const files = readdirSync("db/demo").filter((file) => file.endsWith(".jpg")).sort();
+  const samples = (service) => files.filter((file) => file.startsWith(`${service}-`)).map((file) => readFileSync(join("db/demo", file)));
+  const byService = Object.fromEntries([...new Set(rows.map((row) => row.service))].map((service) => [service, samples(service)]));
   const { put } = online ? await import("@vercel/blob") : {};
-  const save = async ({ photo_path: name }, i) => {
-    const bytes = samples[i % samples.length];
+  const save = async ({ photo_path: name, service, booking }) => {
+    const pictures = byService[service];
+    if (pictures.length === 0) throw new Error(`No sample photo for ${service} in db/demo`);
+    const bytes = pictures[booking % pictures.length];
     if (online) {
       await put(name, bytes, { access: "private", contentType: "image/jpeg", addRandomSuffix: false, allowOverwrite: true });
     } else {
@@ -146,7 +152,7 @@ async function demoPhotos(client, after = 0) {
       writeFileSync(join("uploads", name), bytes);
     }
   };
-  for (let i = 0; i < rows.length; i += 8) await Promise.all(rows.slice(i, i + 8).map((row, n) => save(row, i + n)));
+  for (let i = 0; i < rows.length; i += 8) await Promise.all(rows.slice(i, i + 8).map(save));
   console.log(`added ${rows.length} sample photos`);
 }
 
