@@ -519,9 +519,9 @@ dialog::backdrop {
 .stats > div {
   --tint: var(--color-surface);
   --deep: var(--color-ink);
-  --edge: var(--color-line);
+  --edge: color-mix(in srgb, var(--color-brand-600) 45%, var(--tint));
   padding: 1rem 1.125rem;
-  border: 1px solid var(--edge);
+  border: 1.5px solid var(--edge);
   border-radius: 0.875rem;
   background: var(--tint);
   box-shadow: 0 6px 20px -10px #1f361b26;
@@ -529,12 +529,12 @@ dialog::backdrop {
 .stats > div[data-tone="bad"] {
   --tint: var(--color-danger-50);
   --deep: var(--color-danger);
-  --edge: transparent;
+  --edge: color-mix(in srgb, var(--color-danger) 50%, var(--tint));
 }
 .stats > div[data-tone="good"] {
   --tint: var(--color-brand-600);
   --deep: #fff;
-  --edge: transparent;
+  --edge: var(--color-brand-800);
 }
 .stats > div:has(button) {
   transition: box-shadow 0.12s;
