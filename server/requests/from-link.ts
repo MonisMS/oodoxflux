@@ -1,3 +1,5 @@
+import { splitWork } from "@/shared/split-work";
+import { fleetSize, toolCounts } from "../scheduling/fleet";
 import "server-only";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
@@ -12,14 +14,13 @@ import type { AskOptions } from "@/shared/schemas/portal";
 const MOST_OPEN = 8;
 const MOST_DAYS = 180;
 /** How many of one kind a farmer can ask for: never more than Dharti owns. Two harvesters means 2, not 3. */
-const most = sql`least(${MOST_MACHINES}::int, (SELECT min((SELECT count(*) FROM machine m WHERE m.machine_type_id = need.machine_type_id AND m.status <> 'retired') / need.quantity)
-  FROM service_requirement need WHERE need.rental_service_id = rental_service.id))::int`;
+const most = sql`least(${MOST_MACHINES}::int, ${fleetSize})::int`;
 const fromLink = sql`booking_request br JOIN audit_log a ON a.entity = 'booking_request' AND a.entity_id = br.id AND a.action = 'request.from_link'`;
 
 /** What the farmer can choose from. */
 export async function askOptions(db: Db, farmerId: number): Promise<AskOptions> {
   const [services, fields] = await Promise.all([
-    rows<AskOptions["services"][number]>(db, sql`SELECT id, name, name_hi AS "nameHi", code, billing_unit AS "billingUnit", is_take_home AS "isTakeHome", ${most} AS most FROM rental_service ORDER BY is_take_home, id`),
+    rows<AskOptions["services"][number]>(db, sql`SELECT id, name, name_hi AS "nameHi", code, billing_unit AS "billingUnit", is_take_home AS "isTakeHome", ${most} AS most, ${toolCounts} AS tools FROM rental_service ORDER BY is_take_home, id`),
     rows<AskOptions["fields"][number]>(db, sql`SELECT f.id, f.label, f.area_acres::text AS acres, d.acres_per_bigha::text AS "acresPerBigha"
           FROM field f JOIN village v ON v.id = f.village_id JOIN district d ON d.id = v.district_id WHERE f.farmer_id = ${farmerId} ORDER BY f.label, f.id`),
   ]);
@@ -42,10 +43,12 @@ export async function askFromLink(tx: Tx, farmerId: number, input: LinkAsk): Pro
 }
 
 async function askForWork(tx: Tx, farmerId: number, phone: string, input: LinkAsk, work: LinkAsk["works"][number]) {
-  const [service] = await rows<{ home: boolean; unit: string; most: number }>(tx, sql`SELECT is_take_home AS home, billing_unit AS unit, ${most} AS most FROM rental_service WHERE id = ${work.serviceId}`);
+  const [service] = await rows<{ home: boolean; unit: string; most: number; tools: Record<string, number> }>(tx, sql`SELECT is_take_home AS home, billing_unit AS unit, ${most} AS most, ${toolCounts} AS tools FROM rental_service WHERE id = ${work.serviceId}`);
   if (!service) throw new AppError(400, "BAD_SERVICE", "Choose a service from the list.", { serviceId: "fieldErrors.choose" });
   const { machines } = work;
   if (machines > service.most) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { works: "fieldErrors.machines" });
+  if (service.home && work.toolKind && machines > (service.tools[work.toolKind] ?? 0))
+    throw new AppError(400, "CHECK_FORM", "Check tool availability.", { works: "fieldErrors.machines" });
   let quantity = work.estimatedQuantity;
   if (service.home && !work.toolKind) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { toolKind: "fieldErrors.tool" });
   if (!service.home) {
@@ -55,9 +58,9 @@ async function askForWork(tx: Tx, farmerId: number, phone: string, input: LinkAs
       if (!field) throw new AppError(400, "WRONG_FIELD", "That field does not belong to this farmer.", { fieldId: "fieldErrors.field" });
       if (machines > 1 && service.unit === "acre") quantity ??= field.acres;
     }
-    // Machines that work together share the field, so each is booked for its part. Two sprayers for 2 days are both out for 2 days.
-    if (machines > 1 && quantity !== undefined) quantity = Math.max(Math.round((quantity / machines) * 100) / 100, 0.01);
   }
+  const portions = service.home || quantity === undefined ? null : splitWork(quantity, machines);
+  if (portions?.length === 0) throw new AppError(400, "CHECK_FORM", "Check the work quantity.", { works: "fieldErrors.splitWork" });
   // Only what fits the chosen work is kept.
   const asked: LinkRequest = service.home
     ? { serviceId: work.serviceId, toolKind: work.toolKind, preferredDate: input.preferredDate, estimatedQuantity: quantity }
@@ -72,7 +75,7 @@ async function askForWork(tx: Tx, farmerId: number, phone: string, input: LinkAs
   const saved: { id: number; again: boolean }[] = [];
   // Those already booked are not asked for a second time.
   for (let machine = booked!.count + 1; machine <= machines; machine++) {
-    const details: LinkRequest = machines > 1 ? { ...asked, machine, machines } : asked;
+    const details: LinkRequest = machines > 1 ? { ...asked, estimatedQuantity: portions?.[machine - 1] ?? quantity, machine, machines } : asked;
     const open = await rows<{ id: number; same: boolean }>(
       tx,
       sql`SELECT br.id, a.details = ${JSON.stringify(details)}::jsonb AS same FROM ${fromLink}
