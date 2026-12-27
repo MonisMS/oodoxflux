@@ -22,8 +22,8 @@ const LOOK_AGAIN = 15_000;
 const LOOK_FOR = 10 * 60_000;
 
 /** The farmer speaks, checks what was filled in, and sends it. Staff approve it, so nobody can book past the queue. */
-export function AskForMachine({ token, options, listens, waiting, busy: working }: {
-  token: string; options: AskOptions;
+export function AskForMachine({ token, name, options, listens, waiting, busy: working }: {
+  token: string; name: string; options: AskOptions;
   /** The server can write down a recording. */
   listens: boolean;
   /** Something they asked for has no time yet. */
@@ -33,7 +33,7 @@ export function AskForMachine({ token, options, listens, waiting, busy: working 
 }) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
-  const empty = { picked: {} as Picked, fieldId: String(options.fields[0]?.id ?? ""), crop: "", preferredDate: "", note: "" };
+  const empty = { fullName: name, picked: {} as Picked, fieldId: String(options.fields[0]?.id ?? ""), crop: "", preferredDate: "", note: "" };
   const [form, setForm] = useState<typeof empty | null>(null);
   const [heard, setHeard] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -73,6 +73,7 @@ export function AskForMachine({ token, options, listens, waiting, busy: working 
     const works = named.length > 0 ? named : said.serviceCode ? [{ serviceCode: said.serviceCode, toolKind: said.toolKind, machines: 1 }] : [];
     const field = options.fields.find((f) => f.id === said.fieldId) ?? options.fields[0];
     open({
+      fullName: name,
       picked: Object.fromEntries(choices.flatMap(({ key, service, toolKind }) => {
         const work = works.find((one) => one.serviceCode === service.code && one.toolKind === toolKind);
         return work && service.most > 0 ? [[key, { machines: Math.min(work.machines, service.most), amount: amountIn(said.quantity, service.billingUnit, field?.acresPerBigha) ?? "" }]] : [];
@@ -89,14 +90,14 @@ export function AskForMachine({ token, options, listens, waiting, busy: working 
     if (!form) return;
     // Only the boxes on the screen are sent. An empty box is left out: no field means another field.
     const { picked, ...rest } = form;
-    const shown = ["preferredDate", "note", ...(inField ? ["fieldId", "crop"] : [])];
+    const shown = ["fullName", "preferredDate", "note", ...(inField ? ["fieldId", "crop"] : [])];
     const body = {
       ...(Object.fromEntries(Object.entries(rest).filter(([key, value]) => shown.includes(key) && value.trim() !== "")) as Partial<typeof rest>),
       works: chosen.map(({ key, service, toolKind }) => ({ serviceId: service.id, toolKind, machines: picked[key]!.machines, estimatedQuantity: picked[key]!.amount.trim() || undefined })),
     };
     setProblem("");
     setFields({});
-    const missing = (["crop", "preferredDate"] as const).filter((field) => (field !== "crop" || inField) && !body[field]).map((field) => [field, t(`ask.need.${field}`)]);
+    const missing = (["fullName", "crop", "preferredDate"] as const).filter((field) => (field !== "crop" || inField) && !body[field]).map((field) => [field, t(`ask.need.${field}`)]);
     if (chosen.length === 0) missing.push(["works", t("ask.need.serviceId")]);
     for (const { key, service } of chosen) {
       const amount = picked[key]!.amount.trim();
@@ -143,6 +144,10 @@ export function AskForMachine({ token, options, listens, waiting, busy: working 
         <form onSubmit={send} noValidate className={`${ui.card} space-y-4 p-4 sm:p-5`}>
           <h2 id="ask-title">{t(heard ? "ask.checkTitle" : "ask.button")}</h2>
           {heard && <Notice tone="info" role="status"><span>{t("ask.heard")} <strong className="font-semibold">“{form.note}”</strong></span></Notice>}
+          <label className="block font-medium">{t("ask.name")}
+            <input autoComplete="name" maxLength={100} {...box("fullName")} />
+            {wrong("fullName")}
+          </label>
           <fieldset aria-describedby={fields.works ? "works-problem" : undefined}>
             <legend className="font-medium">{t("ask.service")}</legend>
             <p className="text-sm text-muted">{t("ask.pickAll")}</p>

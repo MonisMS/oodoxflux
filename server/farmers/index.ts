@@ -303,7 +303,8 @@ export async function createFarmer(tx: Tx, input: FarmerCreateInput, actor: Acto
   return { id };
 }
 
-export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput, actor: Actor): Promise<void> {
+// Nobody signed in, when the farmer changes it on their own page.
+export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput, actor: { id: number | null }): Promise<void> {
   const [current] = await rows<{ id: number; phone: string; linkVersion: number }>(
     tx,
     sql`SELECT id, phone, link_version AS "linkVersion" FROM farmer WHERE id = ${id} FOR UPDATE`,

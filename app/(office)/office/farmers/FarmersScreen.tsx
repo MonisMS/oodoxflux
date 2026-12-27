@@ -41,7 +41,7 @@ export function FarmersScreen({
   // The address holds the search, so the back button opens the same list.
   const params = useSearchParams();
   const asked = farmerListQuerySchema.safeParse(Object.fromEntries(params));
-  const query: FarmerListQuery = { ...(asked.success ? asked.data : { sort: "name" as const, page: 1 }), pageSize: FARMERS_PER_PAGE };
+  const query: FarmerListQuery = { ...(asked.success ? asked.data : { sort: "newest" as const, page: 1 }), pageSize: FARMERS_PER_PAGE };
   const { page, sort, q = "", villageId: villageFilter = "" } = query;
   const isInitial = JSON.stringify([initialQuery.q ?? "", initialQuery.villageId ?? "", initialQuery.sort, initialQuery.page]) === JSON.stringify([q, villageFilter, sort, page]);
   const list = useQuery({
@@ -246,8 +246,8 @@ export function FarmersScreen({
             onChange={(e) => show({ sort: e.target.value })}
             className={`${ui.input} w-36! max-sm:flex-1 max-sm:min-w-[40%]`}
           >
-            <option value="name">{t("farmers.sortName")}</option>
             <option value="newest">{t("farmers.sortNewest")}</option>
+            <option value="name">{t("farmers.sortName")}</option>
             <option value="owes">{t("farmers.sortOwes")}</option>
           </select>
         </form>

@@ -959,7 +959,9 @@ SELECT x.channel::request_channel, coalesce(f.phone, x.phone), CASE WHEN x.link 
             THEN (SELECT booking_id FROM demo_job
                   WHERE service_code = 'combine_harvester' AND outcome = 'confirmed' AND r_outcome >= 0.6
                   ORDER BY job_no LIMIT 1) END,
-       pg_temp.demo_at(pg_temp.demo_today() + x.day_offset, x.at_time), x.status::request_status,
+       -- Loaded early in the day, a time that is still to come moves to yesterday: nobody asks in the future.
+       pg_temp.demo_at(pg_temp.demo_today() + x.day_offset, x.at_time)
+         - CASE WHEN pg_temp.demo_at(pg_temp.demo_today() + x.day_offset, x.at_time) > now() THEN interval '1 day' ELSE interval '0' END, x.status::request_status,
        CASE WHEN x.status <> 'new' THEN pg_temp.demo_user('9000000021') END,
        CASE WHEN x.status <> 'new' THEN pg_temp.demo_at(pg_temp.demo_today() + x.day_offset, x.at_time) + interval '1 hour' END
 FROM (VALUES

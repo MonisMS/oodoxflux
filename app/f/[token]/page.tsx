@@ -65,7 +65,7 @@ export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">
           <div className="grid min-w-0 gap-6">
             <NewTimes token={token} times={times} />
             <CheckJobs token={token} jobs={jobs} bookings={portalData.bookings} />
-            <AskForMachine token={token} options={options} listens={canListen()} waiting={portalData.asks.length > 0} busy={busy} />
+            <AskForMachine token={token} name={farmer.fullName} options={options} listens={canListen()} waiting={portalData.asks.length > 0} busy={busy} />
           </div>
           <FarmerPortalContent data={portalData} token={token} farmerId={farmer.id} today={today} toCheck={jobs.map((job) => job.id)} upi={upiAccount()} online={onlinePay()} />
         </div>

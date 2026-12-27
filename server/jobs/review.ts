@@ -41,12 +41,12 @@ async function finishedJobs(db: Db, id?: number): Promise<ReviewRow[]> {
         LEFT JOIN LATERAL (SELECT a.id, a.details FROM audit_log a WHERE jc.farmer_disputed_at IS NOT NULL AND a.entity = 'booking' AND a.entity_id = b.id
                            AND a.action = 'job.disputed' ORDER BY a.id DESC LIMIT 1) said ON true
         WHERE jc.ended_at IS NOT NULL AND b.status <> 'cancelled' AND ${id === undefined ? sql`${liveBill} IS NULL` : sql`b.id = ${id}`}
-        ORDER BY jc.ended_at, b.id`,
+        ORDER BY jc.ended_at DESC, b.id DESC`,
   );
   return found.map((row) => ({ ...row, acresWarning: row.complete && acresLookWrong(Number(row.acresDone), Number(row.acresBooked)) }));
 }
 
-/** Finished jobs that are not on a bill yet, the longest waiting first. */
+/** Finished jobs that are not on a bill yet, the newest first. */
 export const reviewList = (db: Db) => finishedJobs(db);
 
 const STEPS: Record<string, ReviewStep["action"]> = { "job.disputed": "disputed", "job.settled": "settled", "job.agreed": "agreed", "job.reopened": "reopened" };

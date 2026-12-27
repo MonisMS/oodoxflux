@@ -2020,6 +2020,7 @@
   },
   "ask": {
     "button": "What do you need?",
+    "name": "Your name",
     "service": "Which machines do you need?",
     "pickAll": "Tick everything you need.",
     "machines": "How many machines?",
@@ -2037,6 +2038,7 @@
     "cancel": "Go back",
     "sent": "Sent. The office will tell you soon.",
     "need": {
+      "fullName": "Enter your name",
       "serviceId": "Choose what you need",
       "toolKind": "Choose the tool",
       "fieldId": "Choose your field",

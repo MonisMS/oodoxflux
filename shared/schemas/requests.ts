@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { bookingCreateSchema, idSchema } from "./bookings";
-import { phoneSchema } from "./farmers";
+import { farmerCreateSchema, phoneSchema } from "./farmers";
 import type { DayPart } from "../spoken";
 
 export const REQUEST_CHANNELS = [
@@ -115,6 +115,8 @@ export const MOST_MACHINES = 3;
 export const linkAskSchema = z.preprocess(
   (body) => (body && typeof body === "object" && "serviceId" in body && !("works" in body) ? { ...body, works: [body] } : body),
   linkRequestSchema.omit({ serviceId: true, toolKind: true, estimatedQuantity: true }).extend({
+    /** The farmer may correct their name while asking. */
+    fullName: farmerCreateSchema.shape.fullName.optional(),
     works: z
       .array(
         linkRequestSchema.pick({ serviceId: true, toolKind: true, estimatedQuantity: true }).extend({

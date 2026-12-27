@@ -242,7 +242,7 @@ export async function khataList(db: Db, search: string): Promise<KhataList> {
     sql`SELECT fc.id, fc.amount::text, to_json(fc.collected_at) #>> '{}' AS "collectedAt", u.full_name AS operator, f.id AS "farmerId", f.full_name AS "farmerName"
         FROM field_cash fc JOIN app_user u ON u.id = fc.collected_by JOIN job_card jc ON jc.id = fc.job_card_id
         JOIN booking b ON b.id = jc.booking_id JOIN farmer f ON f.id = b.farmer_id
-        WHERE fc.handed_over_at IS NULL AND ${countedCash} ORDER BY fc.collected_at`,
+        WHERE fc.handed_over_at IS NULL AND ${countedCash} ORDER BY fc.collected_at DESC, fc.id DESC`,
   );
   const list = farmers.map((farmer) => ({ ...farmer, readyJobs: ready.get(farmer.id) ?? 0 }));
   // Work that has no bill yet comes first: nobody can pay for it.

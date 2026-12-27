@@ -165,6 +165,8 @@ const requestSelectSql = sql`
              WHERE entity = 'booking_request' AND action = 'request.from_phone' AND details ? 'confirmed' ORDER BY entity_id, id DESC) told ON told.entity_id = br.id
   LEFT JOIN village tv ON tv.id = (told.details ->> 'villageId')::int
   LEFT JOIN (${callsSql}) calls ON calls.entity_id = br.id
+  LEFT JOIN (SELECT entity_id, max(at) AS at FROM audit_log
+             WHERE entity = 'booking_request' AND action IN ('request.created', 'request.from_link', 'request.merged') GROUP BY entity_id) came ON came.entity_id = br.id
 `;
 
 export async function listRequests(db: Db, query: RequestListQuery): Promise<RequestPage> {
@@ -186,8 +188,9 @@ export async function listRequests(db: Db, query: RequestListQuery): Promise<Req
   const orderBy =
     query.status === "booked" || query.status === "declined"
       ? sql`ORDER BY br.handled_at DESC NULLS LAST, br.id DESC`
-      // Someone who asked to be called later waits at the end until then.
-      : sql`ORDER BY (calls.action = 'request.call_later' AND calls.at > now()) IS TRUE, br.received_at ASC, br.id ASC`;
+      // The newest first, also when the same farmer calls again. Sample requests have no log and some have a time later today,
+      // so they come after the real ones. Someone who asked to be called later waits at the end until then.
+      : sql`ORDER BY (calls.action = 'request.call_later' AND calls.at > now()) IS TRUE, came.at DESC NULLS LAST, br.received_at DESC, br.id DESC`;
 
   const counts: Record<RequestStatus, number> = { new: 0, called_back: 0, booked: 0, declined: 0 };
   for (const row of await rows<{ status: RequestStatus; count: number }>(db, sql`SELECT br.status, count(*)::int AS count FROM booking_request br WHERE ${where} GROUP BY br.status`)) counts[row.status] = row.count;
