@@ -519,31 +519,26 @@ dialog::backdrop {
 .stats > div {
   --tint: var(--color-surface);
   --deep: var(--color-ink);
-  --edge: var(--color-line);
+  --edge: var(--deep);
   padding: 1rem 1.125rem;
-  border: 1px solid var(--edge);
+  border: 2px solid var(--edge);
   border-radius: 0.875rem;
   background: var(--tint);
-  box-shadow: 0 6px 20px -10px #1f361b26;
+  box-shadow: 0 2px 4px #1f361b1f, 0 12px 24px -8px #1f361b4d;
 }
 .stats > div[data-tone="bad"] {
   --tint: var(--color-danger-50);
   --deep: var(--color-danger);
-  --edge: transparent;
-}
-.stats > div[data-tone="good"] {
-  --tint: var(--color-brand-600);
-  --deep: #fff;
-  --edge: transparent;
 }
 .stats > div:has(button) {
   transition: box-shadow 0.12s;
 }
 .stats > div:has(button):hover {
-  box-shadow: 0 8px 24px -8px #1f361b59;
+  box-shadow: 0 3px 6px #1f361b26, 0 18px 32px -8px #1f361b73;
 }
 .stats > div:has(button[aria-pressed="true"]) {
-  box-shadow: 0 0 0 2px var(--deep), 0 6px 20px -8px #1f361b33;
+  /* Every card has a border, so the chosen one is also filled. */
+  --tint: var(--color-brand-100);
 }
 .stats dt {
   font-size: 0.875rem;
@@ -1038,4 +1033,71 @@ html:not([data-saved]) .saved-only {
   border-color: var(--color-danger);
   background: var(--color-danger-50);
   color: var(--color-danger);
+}
+
+/* The next step breathes, so the eye goes to it. */
+.progress li[data-state="now"] > span:first-child {
+  animation: live-ring 1.8s ease-out infinite;
+  --ring: var(--color-gold);
+}
+/* Today's job as it goes: a line from setting off to finishing, with a dot at the present moment. */
+.live {
+  --ring: var(--color-brand-600);
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 0.5rem;
+  padding: 0.875rem 1rem;
+  border: 1.5px solid color-mix(in srgb, var(--ring) 45%, #fff);
+  border-radius: 0.875rem;
+  background: var(--color-surface);
+}
+.live[data-state="late"] {
+  --ring: var(--color-danger);
+}
+.live-dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--ring);
+  animation: live-blink 1.2s ease-in-out infinite;
+}
+.live-line {
+  position: relative;
+  height: 6px;
+  margin: 0.375rem 0.5rem;
+  border-radius: 3px;
+  background: linear-gradient(var(--color-line-strong), var(--color-line-strong)) center / 3px 100% no-repeat, var(--color-line);
+}
+.live-line > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--ring);
+  transition: width 1s linear;
+}
+.live-line > i {
+  position: absolute;
+  top: 50%;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: -0.5625rem 0 0 -0.5625rem;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--ring);
+  animation: live-ring 1.8s ease-out infinite;
+  transition: left 1s linear;
+}
+@keyframes live-ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring) 65%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 0.75rem transparent;
+  }
+}
+@keyframes live-blink {
+  50% {
+    opacity: 0.25;
+  }
 }

@@ -19,6 +19,7 @@ import { formatAcres, formatMoney } from "@/shared/format";
 import { fromPaise, toPaise } from "@/shared/money";
 import type { FarmerPortalData, PortalBooking, PortalBookingStatus, PortalInvoice } from "@/shared/schemas/portal";
 import type { UpiAccount } from "@/shared/upi";
+import { LiveJob, useLiveJobs } from "./LiveJob";
 import { PayOnline } from "./PayOnline";
 import { PickDay } from "./PickDay";
 
@@ -129,6 +130,7 @@ export function FarmerPortalContent({
   const [editingId, setEditingId] = useState<number | null>(null);
   const [dateNotice, setDateNotice] = useState<{ id: number; date: string } | null>(null);
   const router = useRouter();
+  useLiveJobs(token, data.bookings);
   const { t, i18n } = useTranslation();
   const hindi = i18n.language === "hi";
   const owes = Number(data.summary.balanceDue) > 0;
@@ -166,7 +168,8 @@ export function FarmerPortalContent({
                   )}
                 </p>
               )}
-              {b.status === "cancelled" ? b.cancelReason && <p>{t("portal.cancelReason", { reason: b.cancelReason })}</p> : <Progress steps={b.steps} />}
+              {b.status === "cancelled" ? b.cancelReason && <p>{t("portal.cancelReason", { reason: b.cancelReason })}</p> : <Progress steps={b.steps} working={b.status === "in_progress"} />}
+              {open(b) && <LiveJob job={b} />}
               {b.answer && !toCheck.includes(b.id) && <p className={`font-medium ${b.answer === "disputed" ? "text-gold-700" : ""}`}>{t(`portal.steps.notes.${b.answer}`)}</p>}
               {b.status === "queued" && !b.waitingForRain && <p>{t("portal.steps.notes.received")}</p>}
               {b.isRest && <p>{t("portal.steps.isRest")}</p>}

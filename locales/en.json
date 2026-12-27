@@ -1481,7 +1481,9 @@
     "nothing": "Nothing was heard. Try again.",
     "thinking": "Working…",
     "wait": "Writing down what was said. This takes a few seconds.",
-    "tap": "Tap and speak"
+    "tap": "Tap and speak",
+    "recording": "Recording. Speak now",
+    "tapStop": "Tap the square when you are done."
   },
   "tools": {
     "title": "Tools",
@@ -2031,7 +2033,7 @@
     "today": "Today",
     "tomorrow": "Tomorrow",
     "anotherDay": "Or another day",
-    "another": "Ask for another machine"
+    "another": "Request a machine"
   },
   "check": {
     "title": "Your work is done. Please check it",
@@ -2365,6 +2367,7 @@
     "worked": "Work done",
     "billed": "Bill",
     "paid": "Paid",
+    "working": "Working now",
     "done": "done",
     "request": "Machine request",
     "askedOn": "Asked on",
@@ -2375,6 +2378,23 @@
     "newHelp": "The office will check this and call you.",
     "called_backHelp": "The office has called. It is not booked yet.",
     "declinedHelp": "The office could not take this one. Call the office to know why."
+  },
+  "live": {
+    "waiting": "Machine is coming at its time",
+    "waitingLeft": "in {{time}}",
+    "coming": "Machine should be on the way",
+    "comingLeft": "reaches in {{time}}",
+    "late": "Work has not started yet",
+    "lateLeft": "{{time}} late",
+    "working": "Work is going on",
+    "workingLeft": "about {{time}} left",
+    "finishing": "Work should finish soon",
+    "leaves": "Sets off",
+    "reaches": "Reaches you",
+    "started": "Started",
+    "ends": "Finishes",
+    "hours": "{{h}} h {{m}} min",
+    "minutes": "{{m}} min"
   },
   "desk": {
     "minimum": "minimum charge {{amount}}",
