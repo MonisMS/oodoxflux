@@ -648,6 +648,7 @@
   "soon": "This screen is being built.",
   "link": {
     "title": "Your bookings and bills",
+    "changeName": "Change name",
     "newTime": "New time for your booking",
     "why": {
       "rain": "The soil is wet.",

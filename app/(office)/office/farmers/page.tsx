@@ -10,7 +10,7 @@ export default async function FarmersPage({ searchParams }: PageProps<"/office/f
   const db = getDb();
   // The search is in the address, so coming back from a farmer opens the same list.
   const asked = farmerListQuerySchema.safeParse(await searchParams);
-  const query = { ...(asked.success ? asked.data : { sort: "name" as const, page: 1 }), pageSize: FARMERS_PER_PAGE };
+  const query = { ...(asked.success ? asked.data : { sort: "newest" as const, page: 1 }), pageSize: FARMERS_PER_PAGE };
   const [list, villages, groups] = await Promise.all([
     listFarmers(db, query),
     listVillages(db),

@@ -35,6 +35,9 @@ export const farmerCreateSchema = z.object({
   preferredLanguage: z.enum(LANGUAGE_CODES).default("hi"),
 });
 
+/** What a farmer may change on their own page. */
+export const farmerNameSchema = farmerCreateSchema.pick({ fullName: true });
+
 export const farmerUpdateSchema = z
   .object({
     fullName: farmerCreateSchema.shape.fullName.optional(),
@@ -79,7 +82,7 @@ export const FARMERS_PER_PAGE = 10;
 export const farmerListQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   villageId: idSchema.optional(),
-  sort: z.enum(FARMER_SORTS).default("name"),
+  sort: z.enum(FARMER_SORTS).default("newest"),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
