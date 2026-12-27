@@ -26,7 +26,7 @@ import { formatAcres, formatMoney, previewAcres, type AreaUnit } from "@/shared/
 import { DESK_CHANNELS, type DeskResult, type Listened, type Suggestion, type Times } from "@/shared/schemas/desk";
 import { mobileDigits, PHONE_PATTERN, type FarmerLookupResult, type VillageItem } from "@/shared/schemas/farmers";
 import type { RequestItem, ServiceOption } from "@/shared/schemas/requests";
-import { amountIn, understand } from "@/shared/spoken";
+import { amountIn, understand, type Spoken } from "@/shared/spoken";
 import { villageLabel } from "../farmers/VillagePicker";
 import { boardLink, FarmerBox, FarmerNews } from "./FarmerBox";
 import { dayOf, TimePicker, useClock } from "./TimePicker";
@@ -83,9 +83,12 @@ function Form({ draft, ready: inBrowser, kept: keptNow, request, work: startWork
   const [kept] = useState(keptNow);
   // What the farmer said is in the note, so nobody asks twice.
   const [said] = useState(() => {
+    // The phone line already asked, and the farmer heard it read back.
+    const told = request?.told;
+    if (told) return { serviceCode: told.serviceCode as Spoken["serviceCode"], toolKind: told.toolKind, crop: told.crop, villageId: told.villageId, quantity: told.quantity, machines: told.machines, fullName: told.fullName ?? "", day: told.day && told.day >= today ? told.day : "" };
     const found = request?.note ? understand(request.note, villages) : {};
     const day = found.inDays === undefined ? "" : indiaDay(Date.parse(request!.receivedAt) + found.inDays * 86_400_000);
-    return { ...found, day: day >= today ? day : "" };
+    return { ...found, machines: undefined, fullName: "", day: day >= today ? day : "" };
   });
   const serviceOf = (code: string | undefined) => services.find((service) => service.code === code);
   const bighaOf = (villageId: number | undefined) => villages.find((village) => village.id === villageId)?.acresPerBigha;
@@ -103,8 +106,8 @@ function Form({ draft, ready: inBrowser, kept: keptNow, request, work: startWork
       const work = services.find((each) => each.id === request?.rentalServiceId) ?? serviceOf(said.serviceCode) ?? serviceOf(startWork);
       const size = said.quantity?.unit === "bigha" || said.quantity?.unit === "acre" ? String(said.quantity.amount) : "";
       return {
-        phone: startPhone, fullName: "", villageId: String(startFarmer?.villageId ?? said.villageId ?? ""), serviceId: String(work?.id ?? ""),
-        machines: "1", toolKind: asked?.toolKind ?? said.toolKind ?? "", fieldId: String(field ?? NEW), label: "",
+        phone: startPhone, fullName: said.fullName, villageId: String(startFarmer?.villageId ?? said.villageId ?? ""), serviceId: String(work?.id ?? ""),
+        machines: String(said.machines ?? 1), toolKind: asked?.toolKind ?? said.toolKind ?? "", fieldId: String(field ?? NEW), label: "",
         // For a new field, the size that was said is the size of the field.
         enteredArea: size, crop: asked?.crop ?? said.crop ?? "", note: "",
         estimatedQuantity: asked?.estimatedQuantity !== undefined ? String(asked.estimatedQuantity)
@@ -420,7 +423,10 @@ function Form({ draft, ready: inBrowser, kept: keptNow, request, work: startWork
                 <h2 className="text-sm font-semibold">{t("desk.said")}</h2>
                 {request.note ? <p className="whitespace-pre-line">“{request.note}”</p> : !asked && !request.hasVoiceNote && <p className="text-muted">{t("desk.noWords")}</p>}
                 {asked?.machines && <p className="font-semibold">{t("ask.part", { machine: asked.machine, machines: asked.machines })}</p>}
-                <p className="text-sm text-muted">{t(asked ? "requests.fromLink" : `requests.channels.${request.channel}`)}, <When at={request.receivedAt} /></p>
+                {request.told && (request.told.machines || request.told.time) && (
+                  <p className="font-semibold">{[request.told.machines && t(request.told.toolKind ? "desk.toolCount" : "desk.machineCount", { count: request.told.machines }), request.told.time && `${t("requests.toldTime")}: ${t(`requests.times.${request.told.time}`)}`].filter(Boolean).join(" · ")}</p>
+                )}
+                <p className="text-sm text-muted">{t(asked ? "requests.fromLink" : `requests.channels.${request.told ? "phone_line" : request.channel}`)}, <When at={request.receivedAt} /></p>
                 {request.hasVoiceNote && <audio controls preload="none" src={`/api/requests/${request.id}/voice-note`} className="h-10 w-full max-w-sm" />}
                 <div className="flex flex-wrap gap-2">
                   <Button asChild variant="outline" className="border-input"><a href={`tel:+91${request.callerPhone}`}>{t("requests.callNow")} {request.callerPhone}</a></Button>

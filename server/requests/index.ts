@@ -77,6 +77,7 @@ interface RequestBaseRow {
   waitedSeconds: number;
   lastCall: RequestItem["lastCall"];
   asked: LinkRequest | null;
+  told: RequestItem["told"];
   booking: RequestItem["booking"];
   declined: RequestItem["declined"];
 }
@@ -144,6 +145,7 @@ const requestSelectSql = sql`
            'outcome', CASE calls.action WHEN 'request.no_answer' THEN 'no_answer' ELSE 'later' END,
            'at', to_char(calls.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'tries', calls.tries, 'due', calls.at <= now()) END AS "lastCall",
          link.details AS asked,
+         CASE WHEN told.details IS NOT NULL THEN (told.details - 'callId') || jsonb_build_object('villageName', tv.name, 'villageNameHi', tv.name_hi) END AS told,
          CASE WHEN br.status = 'booked' THEN (
            SELECT json_build_object('id', k.id, 'status', k.status, 'startsAt',
              (SELECT to_json(min(ms.starts_at + make_interval(mins => ms.travel_minutes::int))) #>> '{}' FROM machine_schedule ms WHERE ms.booking_id = k.id AND NOT ms.is_cancelled))
@@ -159,6 +161,9 @@ const requestSelectSql = sql`
   LEFT JOIN rental_service rs ON rs.id = br.rental_service_id
   LEFT JOIN (SELECT DISTINCT ON (entity_id) entity_id, details FROM audit_log
              WHERE entity = 'booking_request' AND action = 'request.from_link' ORDER BY entity_id, id DESC) link ON link.entity_id = br.id
+  LEFT JOIN (SELECT DISTINCT ON (entity_id) entity_id, details FROM audit_log
+             WHERE entity = 'booking_request' AND action = 'request.from_phone' AND details ? 'confirmed' ORDER BY entity_id, id DESC) told ON told.entity_id = br.id
+  LEFT JOIN village tv ON tv.id = (told.details ->> 'villageId')::int
   LEFT JOIN (${callsSql}) calls ON calls.entity_id = br.id
 `;
 
@@ -208,7 +213,8 @@ export async function getRequestById(db: Db, id: number): Promise<RequestItem | 
 export async function logRequest(
   tx: Tx,
   input: RequestCreateInput,
-  actor: Actor,
+  // Nobody, when the phone line took the call.
+  actor: { id: number | null },
 ): Promise<{ id: number; merged: boolean }> {
   const receivedAt = resolveCallTime(input.calledAt);
 

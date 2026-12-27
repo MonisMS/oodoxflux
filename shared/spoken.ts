@@ -69,7 +69,7 @@ const SERVICES: [RegExp, NonNullable<Spoken["serviceCode"]>][] = [
 const DAY_WORDS = /(^| )(आज|कल|परसों|परसो|तारीख|अगले|हफ्ते|सप्ताह|महीने|बाद|नरसों)( |$)|\b(today|tomorrow|next|week|after|date|january|february|march|april|june|july|august|september|october|november|december)\b/;
 
 /** The parts of a form that were spoken about but that the rules could not read. */
-export type Open = "service" | "crop" | "day" | "quantity" | "field" | "village" | "name";
+export type Open = "service" | "machines" | "crop" | "day" | "time" | "quantity" | "field" | "village" | "name";
 /**
  * What is worth paying an AI for. Something that was simply not said is not in here: no AI can know it either.
  */
@@ -119,6 +119,53 @@ export function worksIn(said: string): { serviceCode: NonNullable<Spoken["servic
     ...works.map(([pattern, serviceCode]) => ({ serviceCode, machines: count(pattern) ?? (serviceCode === "combine_harvester" ? undefined : count(tractors)) ?? 1 })),
     ...TOOLS.filter(([pattern]) => pattern.test(text)).map(([pattern, toolKind]) => ({ serviceCode: "small_tools" as const, toolKind, machines: count(pattern) ?? 1 })),
   ];
+}
+
+/** The part of the day that suits the farmer. Not an hour: the office sets that when it plans the day. */
+export const DAY_PARTS = ["morning", "afternoon", "evening", "any"] as const;
+export type DayPart = (typeof DAY_PARTS)[number];
+const PARTS: [string, DayPart][] = [["सुबह|सवेरे|सबेरे|सवेरा|morning", "morning"], ["दोपहर|दुपहर|दोपहरी|दुपहरी|afternoon|noon", "afternoon"], ["शाम|सांझ|सायंकाल|evening", "evening"]];
+const CLOCK = new RegExp(`(?<!\\S)(\\d{1,2}|${Object.keys(NUMBERS).join("|")})(?:[:.]\\d\\d)? ?(बजे|बजकर|बजके|o ?clock|am|pm)(?!\\S)`, "g");
+
+/** "9 in the morning" is the morning. A bare 6 or 7 could be either end of the day, so it stays open. */
+export function dayPartIn(said: string): DayPart | undefined {
+  // "Not in the morning, in the evening" names two and means one.
+  const text = PARTS.reduce((left, [words]) => left.replace(new RegExp(`(?<!\\S)(?:not (?:in the )?(?:${words})|(?:${words})(?: को| में| का| के)?(?: समय| टाइम)? (?:नहीं?|ना|मत))(?!\\S)`, "g"), " "), plain(said));
+  if (/(?<!\S)(कभी भी|(किसी|कोई|कौनसे|कौन से) भी (समय|टाइम|वक्त)|(पूरे|पूरा|सारा) दिन|दिन ?भर|any ?time)(?!\S)/.test(text)) return "any";
+  const named = PARTS.filter(([words]) => new RegExp(`(?<!\\S)(?:${words})(?!\\S)`).test(text)).map(([, part]) => part);
+  if (named.length > 0) return named.length === 1 ? named[0] : "any";
+  if (/(?<!\S)(रात|रात्रि|night)(?!\S)/.test(text)) return undefined;
+  const clock = [...text.matchAll(CLOCK)].map(([, number, kind]): DayPart | undefined => {
+    const hour = NUMBERS[number!] ?? Number(number);
+    if (kind === "am") return "morning";
+    if (hour === 12 || (hour >= 1 && hour <= 3)) return "afternoon";
+    if (hour >= 4 && hour <= (kind === "pm" ? 11 : 5)) return "evening";
+    return hour >= 8 && hour <= 11 ? "morning" : undefined;
+  });
+  const parts = new Set(clock);
+  return parts.size === 1 ? clock[0] : undefined;
+}
+
+const TRACTOR = "ट्रैक्टर\\S*|ट्रेक्टर\\S*|tractors?";
+/** What each kind of machine is called when it is counted. The first name that has a number decides. */
+const COUNTED: Record<string, string[]> = {
+  tractor_rotavator: [TRACTOR, "रोटावेटर\\S*|rotavators?"], seed_drill: ["सीड ?ड्रिल|seed ?drills?", TRACTOR], straw_reaper: ["रीपर|reapers?", TRACTOR],
+  combine_harvester: ["हार्वेस्टर\\S*|हारवेस्टर\\S*|कंबाइन|harvesters?|combines?"], battery_sprayer: ["स्प्रेयर|स्प्रे|sprayers?"], water_pump: ["पंप|पम्प|pumps?"],
+};
+/**
+ * How many machines were asked for: "दो ट्रैक्टर", "हार्वेस्टर दो चाहिए". `kind` is the service, or the kind of tool.
+ * "पाँच बीघा" and "नौ बजे" are other numbers, so only a number right next to the machine counts.
+ */
+export function machinesIn(said: string, kind: string | undefined): number | undefined {
+  const text = plain(said);
+  const number = `(\\d{1,2}|${Object.keys(NUMBERS).join("|")})`;
+  for (const name of [...(kind ? (COUNTED[kind] ?? []) : Object.values(COUNTED).flat()), "मशीन\\S*|machines?"]) {
+    const before = new RegExp(`(?<!\\S)${number} (?:(?:बडे|बडा|बडी|छोटे|छोटा|छोटी|नए|ठो|नग|पीस|बैटरी|वाले|पानी|के|का|स्ट्रॉ|battery|water|straw|big|small) )*(?:${name})(?!\\S)(?! (?:नहीं?|ना|मत)(?!\\S))`, "g");
+    const after = new RegExp(`(?<!\\S)(?:${name}) ${number}(?= (?:चाहिए|चाहिये|चाहिएं|नग|पीस|ठो|भेज\\S*|लगेंगे|लगेगे|दे|दीजिए|दो)(?!\\S)|$)`, "g");
+    const counts = new Set([...text.matchAll(before), ...text.matchAll(after)].map(([, count]) => NUMBERS[count!] ?? Number(count)).filter((count) => Number.isInteger(count) && count >= 1 && count <= 50));
+    if (counts.size > 0) return counts.size === 1 ? [...counts][0] : undefined;
+  }
+  return undefined;
 }
 
 /** Letters to change to turn one word into the other, up to 2. */
@@ -192,6 +239,7 @@ export function understand(said: string, villages: Place[], fields: { id: number
     }
     return amount !== undefined && amount > 0 && amount <= 500 ? [{ amount, unit }] : [];
   });
-  if (amounts.length === 1) result.quantity = amounts[0]!;
+  // The same size said twice is still one size.
+  if (new Set(amounts.map(({ amount, unit }) => `${amount} ${unit}`)).size === 1) result.quantity = amounts[0]!;
   return result;
 }

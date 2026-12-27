@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   // Every screen is behind a login and must show the latest data, so no page caching.
   cacheComponents: false,
   partialPrefetching: false,
+  // The recorded sentences of the phone line are read from disk.
+  outputFileTracingIncludes: { "/api/phone": ["./server/phone/voice/*.wav"], "/api/phone/turn": ["./server/phone/voice/*.wav"] },
   headers: () => [
     {
       source: "/:path*",

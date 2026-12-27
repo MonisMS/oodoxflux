@@ -34,6 +34,9 @@
     "test:year": "node --env-file=.env.local scripts/test-year.mjs",
     "test:corrections": "node --env-file=.env.local scripts/test-corrections.mjs",
     "test:offline": "node --experimental-transform-types --no-warnings scripts/test-offline.mjs",
+    "phone": "node --env-file=.env.local --no-warnings scripts/phone.mjs",
+    "phone:voice": "node --env-file=.env.local --no-warnings scripts/phone-voice.mjs",
+    "test:phone": "node --env-file=.env.local --no-warnings scripts/test-phone.mjs",
     "test:locales": "node scripts/test-locales.mjs",
     "test:pure": "node scripts/test-phase5.mjs",
     "test:all": "npm run test:locales && npm run test:pure && npm run test:offline && npm run test:access && npm run test:booking && npm run test:replan && npm run test:breakdown && npm run test:jobs && npm run test:tools && npm run test:machines && npm run test:business && npm run test:rates && npm run test:reminders && npm run test:spec && npm run test:corrections && npm run test:accounts && npm run test:flow && npm run test:fixes && npm run test:fleet && npm run test:desk"
@@ -49,6 +52,7 @@
     "@radix-ui/react-tabs": "^1.2.7",
     "@tanstack/react-query": "^5.108.10",
     "@vercel/blob": "^3.0.1",
+    "@vercel/functions": "^4.0.8",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
@@ -70,6 +74,7 @@
     "react-i18next": "^18.0.5",
     "react-leaflet": "^5.0.0",
     "server-only": "^0.0.1",
+    "ws": "^8.23.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -79,6 +84,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/ws": "^8.18.2",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",

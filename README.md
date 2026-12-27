@@ -54,6 +54,16 @@ The operator's jobs work without signal: `lib/offline/` keeps today's and tomorr
 - Facts a farmer needs go in the message itself: see `server/messages/details.ts`.
 - `sw.js` does not run under `npm run dev`. Test with `npm run build` and `npm start`.
 
+## The phone line
+
+Farmers call an Exotel number, answer in Hindi, and the request appears under Office > Requests. Exotel carries the call and Sarvam writes down what was said.
+
+- In Exotel the flow is **Voicebot > Passthru > Hangup**. Voicebot gets `wss://<site>/api/phone?token=<PHONE_LINE_SECRET>`, Passthru gets `https://<site>/api/phone/ended?token=<PHONE_LINE_SECRET>`.
+- On Vercel, set `PHONE_LINE_SECRET` and `SARVAM_API_KEY`. Nothing else has to run. Exotel sends the token in its first message and not in the address, so it is checked there.
+- On a laptop, `next dev` cannot take calls: run `npm run phone` next to it (needs `cloudflared`). It writes both addresses to `.local-uploads/phone-address.txt`. They change at every start.
+- What is asked is in `shared/phone-talk.ts`. After changing a sentence, run `npm run phone:voice`.
+- `npm run test:phone` is free. With the app's address it also checks what is saved.
+
 ## Send your work
 
 1. `git checkout main && git pull`

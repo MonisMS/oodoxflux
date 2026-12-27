@@ -6,7 +6,7 @@ import { AppError } from "../errors";
 import { indiaDay } from "@/shared/dates";
 import type { Listened } from "@/shared/schemas/desk";
 import { MAX_VOICE_NOTE_BYTES } from "@/shared/schemas/requests";
-import { hideSpokenPhone, leftOpen, plain, understand, type Open } from "@/shared/spoken";
+import { DAY_PARTS, hideSpokenPhone, leftOpen, plain, understand, type Open } from "@/shared/spoken";
 import { audit } from "../scheduling/bookings";
 import { detectAudioMime } from "./voice-note";
 
@@ -36,6 +36,8 @@ const answerSchema = {
     amount: { type: "number", description: "The size or length of the work" },
     unit: { type: "string", enum: ["hour", "acre", "day", "bigha"] },
     phone: text("A 10 digit Indian mobile number, if one was said"),
+    machines: { type: "integer", description: "How many machines were asked for. Never the size of the field" },
+    time: { type: "string", enum: DAY_PARTS, description: "The part of the day that suits the farmer. any = they said any time is fine" },
     fullName: text("The farmer's own name, if it was said, in English letters"),
   },
 };
@@ -51,6 +53,8 @@ const answer = z.object({
   amount: maybe(z.number().positive().max(500)),
   unit: maybe(z.enum(["hour", "acre", "day", "bigha"])),
   phone: maybe(z.string().regex(/^[6-9]\d{9}$/)),
+  machines: maybe(z.number().int().min(1).max(50)),
+  time: maybe(z.enum(DAY_PARTS)),
   fullName: maybe(z.string().trim().min(1).max(100)),
 });
 const reply = z.object({ steps: z.array(z.object({ type: z.string(), content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional() })) });
@@ -73,13 +77,13 @@ const remember = (id: string, words: string) => {
 };
 
 /** Sarvam's words for a recording. `null` when it cannot do it now and Gemini may still try. */
-async function write(audio: Uint8Array<ArrayBuffer>, type: string, names: string[], again = true): Promise<string | null> {
+async function write(audio: Uint8Array<ArrayBuffer>, type: string, names: string[], again = true, language = "unknown"): Promise<string | null> {
   const form = new FormData();
   form.append("file", new Blob([audio], { type }), "voice");
   form.append("model", "saaras:v4");
   form.append("mode", "transcribe");
   // Told "Hindi", it bends English speech into Hindi words. Left to choose, it gets both right.
-  form.append("language_code", "unknown");
+  form.append("language_code", language);
   form.append("keyterms", JSON.stringify([...new Set([...WORK_WORDS, ...names.map((name) => name.trim().slice(0, 64)).filter(Boolean)])].slice(0, 50)));
   try {
     const response = await fetch(process.env.SARVAM_URL || "https://api.sarvam.ai/speech-to-text", {
@@ -93,7 +97,7 @@ async function write(audio: Uint8Array<ArrayBuffer>, type: string, names: string
     // Only a passing problem is worth a second try. No credit or a wrong key will not get better by asking again.
     if (again && (response.status >= 500 || (response.status === 429 && !problem.includes("seat_budget")))) {
       await new Promise((done) => setTimeout(done, 700));
-      return write(audio, type, names, false);
+      return write(audio, type, names, false, language);
     }
   } catch (error) {
     if (error instanceof AppError) throw error;
@@ -151,6 +155,7 @@ async function ask(input: Part[], wanted: (keyof typeof answerSchema.properties)
 
 const ASKS: Record<Open, (keyof typeof answerSchema.properties)[]> = {
   service: ["serviceCode", "toolKind"], crop: ["crop"], day: ["day"], quantity: ["amount", "unit"], field: ["fieldId"], village: ["villageId"], name: ["fullName"],
+  machines: ["machines"], time: ["time"],
 };
 
 /** `farmerId` adds that farmer's own fields, so "the canal field" can be found. `null` is for staff, who also say who called. */
@@ -178,7 +183,8 @@ export async function listen(db: Db, audio: Uint8Array<ArrayBuffer>, farmerId: n
   if (words === null) {
     if (!process.env.GEMINI_API_KEY) throw failed();
     try {
-      const all = Object.keys(answerSchema.properties) as (keyof typeof answerSchema.properties)[];
+      // The number of machines and the time of day are only asked on the phone line.
+      const all = (Object.keys(answerSchema.properties) as (keyof typeof answerSchema.properties)[]).filter((name) => name !== "machines" && name !== "time");
       const sound: Part = { type: "audio", data: Buffer.from(audio).toString("base64"), mime_type: type === "audio/mp4" ? "audio/m4a" : type };
       const found = await ask([{ type: "text", text: "Write down this recording and fill in the form." }, sound],
         farmerId === null ? all.filter((name) => name !== "fieldId") : all.filter((name) => !["villageId", "phone", "fullName"].includes(name)), villages, fields, 25_000);
@@ -210,6 +216,18 @@ export async function listen(db: Db, audio: Uint8Array<ArrayBuffer>, farmerId: n
     return { heard, ...found };
   }
 }
+
+/** For the phone line: the words of one answer. Farmers speak Hindi there, and one short word is too little to tell a language by. */
+export async function wordsOf(audio: Uint8Array<ArrayBuffer>, names: string[]): Promise<string> {
+  const words = process.env.SARVAM_API_KEY ? await write(audio, "audio/wav", names, true, "hi-IN") : null;
+  if (words !== null) return words;
+  if (!process.env.GEMINI_API_KEY) throw failed();
+  const sound: Part = { type: "audio", data: Buffer.from(audio).toString("base64"), mime_type: "audio/wav" };
+  return (await ask([{ type: "text", text: "Write down this recording." }, sound], ["heard"], [], [], 10_000)).heard ?? "";
+}
+/** For the phone line: what the free rules left open. The farmer is waiting on the line, so it has to be quick. */
+export const fillGaps = (said: string, open: Open[], villages: Place[]) =>
+  process.env.GEMINI_API_KEY && open.length > 0 ? ask([{ type: "text", text: JSON.stringify(hideSpokenPhone(said)) }], open.flatMap((one) => ASKS[one]), villages, [], 5_000) : Promise.resolve({});
 
 const isFarmer = async (db: Db, phone: string) => (await rows(db, sql`SELECT 1 FROM farmer WHERE phone = ${phone}`)).length > 0;
 

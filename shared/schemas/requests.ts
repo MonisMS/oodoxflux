@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { bookingCreateSchema, idSchema } from "./bookings";
 import { phoneSchema } from "./farmers";
+import type { DayPart } from "../spoken";
 
 export const REQUEST_CHANNELS = [
   "call",
@@ -146,6 +147,24 @@ export interface ServiceOption {
   mostTools: Record<string, number>;
 }
 
+/** What the farmer told the phone line. Whatever is missing was not clear. */
+export interface PhoneAnswers {
+  /** They heard it all read back and said yes. */
+  confirmed: boolean;
+  fullName?: string;
+  serviceCode?: string;
+  toolKind?: "battery_sprayer" | "water_pump";
+  crop?: "soybean" | "wheat" | "other";
+  villageId?: number;
+  /** The village as they said it, when it is not in the list. */
+  villageSaid?: string;
+  day?: string;
+  machines?: number;
+  /** When it suits them. The office decides the hour. */
+  time?: DayPart;
+  quantity?: { amount: number; unit: "hour" | "acre" | "day" | "bigha" };
+}
+
 export interface RequestFieldSummary {
   id: number;
   label: string;
@@ -171,6 +190,8 @@ export interface RequestItem {
   serviceNameHi: string | null;
   /** Set when the farmer sent it from their own link. */
   asked: LinkRequest | null;
+  /** Set when the phone line took the call. */
+  told: (PhoneAnswers & { villageName: string | null; villageNameHi: string | null }) | null;
   note: string | null;
   hasVoiceNote: boolean;
   receivedAt: string;

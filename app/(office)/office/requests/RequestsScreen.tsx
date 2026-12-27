@@ -235,17 +235,24 @@ function RequestRow({ item, open, onPick }: { item: RequestItem; open: boolean; 
 /** Everything known about one request, and the two things staff do next. */
 function RequestDetails({ item, sound, onOpen }: { item: RequestItem; sound: number; onOpen: (kind: "called" | "decline" | "voice") => void }) {
   const { t, i18n } = useTranslation();
-  const { asked, lastCall } = item;
+  const { asked, told, lastCall } = item;
+  const toldVillage = told && (i18n.language === "hi" ? told.villageNameHi : told.villageName);
   const work = workOf(item, i18n);
   const lines: [string, ReactNode][] = [
     ["auth.phone", <a key="phone" href={`tel:+91${item.callerPhone}`} className="tabular-nums hover:underline">{item.callerPhone}</a>],
     ["farmers.village", villageOf(item, i18n)],
     ["requests.group", item.groupName],
     ["requests.work", work ? <>{work}{asked?.machines && <> · {t("ask.part", { machine: asked.machine, machines: asked.machines })}</>}</> : <span className="font-normal text-muted-foreground">{t("requests.askWork")}</span>],
-    ["requests.toolKind", asked?.toolKind && t(`board.tool.${asked.toolKind}`)],
+    ["requests.toolKind", (asked ?? told)?.toolKind && t(`board.tool.${(asked ?? told)!.toolKind}`)],
+    [told?.toolKind ? "desk.tools" : "desk.machines", told?.machines],
+    ["requests.toldName", told?.fullName],
+    ["requests.toldVillage", toldVillage ? told.villageId !== item.farmerVillageId && toldVillage : told?.villageSaid && t("requests.unknownVillage", { name: told.villageSaid })],
+    ["requests.toldSize", told?.quantity && t(`requests.sizes.${told.quantity.unit}`, { count: told.quantity.amount })],
     ["requests.field", asked && !asked.toolKind && (item.fields.find((field) => field.id === asked.fieldId)?.label ?? t("requests.askField"))],
-    ["requests.crop", asked?.crop && t(`requests.crops.${asked.crop}`)],
-    ["requests.preferredDate", asked && <CalendarDate day={asked.preferredDate} />],
+    ["requests.crop", (asked ?? told)?.crop && t(`requests.crops.${(asked ?? told)!.crop}`)],
+    ["requests.preferredDate", (asked?.preferredDate ?? told?.day) && <CalendarDate day={(asked?.preferredDate ?? told?.day)!} />],
+    ["requests.toldTime", told?.time && t(`requests.times.${told.time}`)],
+    ["requests.checked", told && (told.confirmed ? t("requests.saidYes") : <span className="text-danger">{t("requests.noYes")}</span>)],
     ["requests.asked", <When key="asked" at={item.receivedAt} />],
     ["requests.wait", isOpen(item) && waitText(t, item.waitedSeconds)],
     ["requests.lastCall", isOpen(item) && lastCall && (
@@ -267,7 +274,7 @@ function RequestDetails({ item, sound, onOpen }: { item: RequestItem; sound: num
             <h2 className="font-sans text-xl font-semibold">{item.farmerName ? <Link href={`/office/farmers/${item.farmerId}`} className="hover:underline">{item.farmerName}</Link> : item.callerPhone}</h2>
             {!item.farmerName && <p className="text-sm text-muted-foreground">{t("requests.newNumber")}</p>}
           </div>
-          <Badge variant="secondary">{t(`requests.channels.${asked ? "link" : item.channel}`)}</Badge>
+          <Badge variant="secondary">{t(`requests.channels.${asked ? "link" : told ? "phone_line" : item.channel}`)}</Badge>
         </div>
         <dl className="mt-3 divide-y divide-border border-t border-border">
           {lines.filter(([, value]) => value).map(([label, value]) => (

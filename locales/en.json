@@ -359,7 +359,8 @@
       "group": "Group",
       "system_followup": "Straw reaper follow-up",
       "all": "All ways",
-      "link": "Farmer's page"
+      "link": "Farmer's page",
+      "phone_line": "Phone line"
     },
     "statuses": {
       "new": "To call",
@@ -465,7 +466,31 @@
     "bookingIs": {
       "queued": "In the waiting list",
       "cancelled": "Booking cancelled later"
-    }
+    },
+    "toldName": "Name they gave",
+    "toldVillage": "Field is in",
+    "unknownVillage": "{{name}} (not in our list)",
+    "toldSize": "Size",
+    "toldTime": "Preferred time",
+    "times": {
+      "morning": "Morning",
+      "afternoon": "Afternoon",
+      "evening": "Evening",
+      "any": "Any time"
+    },
+    "sizes": {
+      "hour_one": "{{count}} hour",
+      "hour_other": "{{count}} hours",
+      "acre_one": "{{count}} acre",
+      "acre_other": "{{count}} acres",
+      "day_one": "{{count}} day",
+      "day_other": "{{count}} days",
+      "bigha_one": "{{count}} bigha",
+      "bigha_other": "{{count}} bigha"
+    },
+    "checked": "Read back to the farmer",
+    "saidYes": "They said yes",
+    "noYes": "Not confirmed: please check"
   },
   "rain": {
     "intro": "Track rainfall since 1 June for each village. Soybean sowing waits until a village reaches 100 mm.",

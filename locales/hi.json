@@ -359,7 +359,8 @@
       "group": "समूह",
       "system_followup": "स्ट्रॉ रीपर सुझाव",
       "all": "सभी तरीके",
-      "link": "किसान का पेज"
+      "link": "किसान का पेज",
+      "phone_line": "फ़ोन लाइन"
     },
     "statuses": {
       "new": "कॉल करना है",
@@ -465,7 +466,31 @@
     "bookingIs": {
       "queued": "कतार में",
       "cancelled": "बुकिंग बाद में रद्द हुई"
-    }
+    },
+    "toldName": "बताया गया नाम",
+    "toldVillage": "खेत का गाँव",
+    "unknownVillage": "{{name}} (हमारी सूची में नहीं)",
+    "toldSize": "नाप",
+    "toldTime": "पसंद का समय",
+    "times": {
+      "morning": "सुबह",
+      "afternoon": "दोपहर",
+      "evening": "शाम",
+      "any": "कभी भी"
+    },
+    "sizes": {
+      "hour_one": "{{count}} घंटा",
+      "hour_other": "{{count}} घंटे",
+      "acre_one": "{{count}} एकड़",
+      "acre_other": "{{count}} एकड़",
+      "day_one": "{{count}} दिन",
+      "day_other": "{{count}} दिन",
+      "bigha_one": "{{count}} बीघा",
+      "bigha_other": "{{count}} बीघा"
+    },
+    "checked": "किसान को पढ़कर सुनाया",
+    "saidYes": "उन्होंने हाँ कहा",
+    "noYes": "पक्का नहीं हुआ: कृपया पूछ लें"
   },
   "rain": {
     "intro": "1 जून से हर गाँव की कुल बारिश यहाँ लिखें। 100 mm होने तक सोयाबीन बुवाई रुकी रहती है।",
