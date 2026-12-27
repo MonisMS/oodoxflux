@@ -35,9 +35,6 @@ export const farmerCreateSchema = z.object({
   preferredLanguage: z.enum(LANGUAGE_CODES).default("hi"),
 });
 
-/** What a farmer may change on their own page. */
-export const farmerNameSchema = farmerCreateSchema.pick({ fullName: true });
-
 export const farmerUpdateSchema = z
   .object({
     fullName: farmerCreateSchema.shape.fullName.optional(),

@@ -3,6 +3,7 @@ import { fleetSize, toolCounts } from "../scheduling/fleet";
 import "server-only";
 import { rows, sql, type Db, type Tx } from "../db";
 import { AppError } from "../errors";
+import { updateFarmer } from "../farmers";
 import { audit } from "../scheduling/bookings";
 import { indiaDay } from "@/shared/dates";
 import { MOST_MACHINES, type LinkAsk, type LinkRequest } from "@/shared/schemas/requests";
@@ -34,10 +35,11 @@ export async function askFromLink(tx: Tx, farmerId: number, input: LinkAsk): Pro
   if (input.preferredDate < today || input.preferredDate > indiaDay(Date.now() + MOST_DAYS * 86_400_000))
     throw new AppError(400, "PAST_DATE", "Choose today or a later day.", { preferredDate: "fieldErrors.today" });
   // Two taps wait for each other, and so does a call being logged for the same phone.
-  const [farmer] = await rows<{ phone: string }>(tx, sql`SELECT phone FROM farmer WHERE id = ${farmerId}`);
+  const [farmer] = await rows<{ phone: string; name: string }>(tx, sql`SELECT phone, full_name AS name FROM farmer WHERE id = ${farmerId}`);
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`booking_request:${farmer!.phone}`}))`);
   const saved: { id: number; again: boolean }[] = [];
   for (const work of input.works) saved.push(...(await askForWork(tx, farmerId, farmer!.phone, input, work)));
+  if (input.fullName && input.fullName !== farmer!.name) await updateFarmer(tx, farmerId, { fullName: input.fullName }, { id: null });
   if (saved.length === 0) throw new AppError(409, "ALREADY_BOOKED", "You already have this booking.");
   return { id: saved[0]!.id, ids: saved.map(({ id }) => id), again: saved.every(({ again }) => again) };
 }

@@ -19,7 +19,6 @@ import { newTimesFor } from "@/server/scheduling/replan";
 import { indiaDay } from "@/shared/dates";
 import { AskForMachine } from "./AskForMachine";
 import { CheckJobs } from "./CheckJobs";
-import { FarmerName } from "./FarmerName";
 import { FarmerPortalContent } from "./FarmerPortalContent";
 import { NewTimes } from "./NewTimes";
 import { ReadAloud } from "./ReadAloud";
@@ -60,13 +59,13 @@ export default async function FarmerLinkPage({ params }: PageProps<"/f/[token]">
         </div>
       </header>
       <main className="mx-auto grid max-w-xl gap-6 px-4 pt-6 pb-16 [--side:max(1rem,calc(50vw-17rem))] [--top:1.5rem] lg:max-w-6xl lg:[--side:max(1rem,calc(50vw-35rem))]">
-        <PageHeader title={<FarmerName token={token} name={farmer.fullName} />} note={<Village name={portalData.farmer.villageName} nameHi={portalData.farmer.villageNameHi} />} actions={<ReadAloud name={farmer.fullName} data={portalData} newTimes={times.filter((time) => time.answer === "waiting").length} toAnswer={jobs.filter((job) => !job.disputed).length} />} />
+        <PageHeader title={farmer.fullName} note={<Village name={portalData.farmer.villageName} nameHi={portalData.farmer.villageNameHi} />} actions={<ReadAloud name={farmer.fullName} data={portalData} newTimes={times.filter((time) => time.answer === "waiting").length} toAnswer={jobs.filter((job) => !job.disputed).length} />} />
         <SavedCopy madeAt={new Date().getTime()} paths={[`/f/${token}`, ...portalData.invoices.slice(0, BILLS_TO_SAVE).map((bill) => `/f/${token}/bill/${bill.id}`)]} />
         <div className="grid gap-6 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start lg:gap-10">
           <div className="grid min-w-0 gap-6">
             <NewTimes token={token} times={times} />
             <CheckJobs token={token} jobs={jobs} bookings={portalData.bookings} />
-            <AskForMachine token={token} options={options} listens={canListen()} waiting={portalData.asks.length > 0} busy={busy} />
+            <AskForMachine token={token} name={farmer.fullName} options={options} listens={canListen()} waiting={portalData.asks.length > 0} busy={busy} />
           </div>
           <FarmerPortalContent data={portalData} token={token} farmerId={farmer.id} today={today} toCheck={jobs.map((job) => job.id)} upi={upiAccount()} online={onlinePay()} />
         </div>
