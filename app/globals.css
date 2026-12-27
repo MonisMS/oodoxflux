@@ -519,9 +519,9 @@ dialog::backdrop {
 .stats > div {
   --tint: var(--color-surface);
   --deep: var(--color-ink);
-  --edge: color-mix(in srgb, var(--color-brand-600) 45%, var(--tint));
+  --edge: var(--deep);
   padding: 1rem 1.125rem;
-  border: 1.5px solid var(--edge);
+  border: 2px solid var(--edge);
   border-radius: 0.875rem;
   background: var(--tint);
   box-shadow: 0 6px 20px -10px #1f361b26;
@@ -529,7 +529,6 @@ dialog::backdrop {
 .stats > div[data-tone="bad"] {
   --tint: var(--color-danger-50);
   --deep: var(--color-danger);
-  --edge: color-mix(in srgb, var(--color-danger) 50%, var(--tint));
 }
 .stats > div[data-tone="good"] {
   --tint: var(--color-brand-600);
@@ -543,7 +542,8 @@ dialog::backdrop {
   box-shadow: 0 8px 24px -8px #1f361b59;
 }
 .stats > div:has(button[aria-pressed="true"]) {
-  box-shadow: 0 0 0 2px var(--deep), 0 6px 20px -8px #1f361b33;
+  /* Every card has a border, so the chosen one is also filled. */
+  --tint: var(--color-brand-100);
 }
 .stats dt {
   font-size: 0.875rem;
