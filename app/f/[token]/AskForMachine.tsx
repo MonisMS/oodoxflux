@@ -1,4 +1,5 @@
 "use client";
+import { splitWork } from "@/shared/split-work";
 import { Mic, Minus, Pencil, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -43,7 +44,7 @@ export function AskForMachine({ token, options, listens, waiting, busy: working 
   // Each tool is a choice of its own, next to the machines.
   const choices = options.services.flatMap((service): { key: string; service: AskOptions["services"][number]; toolKind?: (typeof TOOLS)[number]; name: string }[] =>
     service.isTakeHome
-      ? TOOLS.map((toolKind) => ({ key: toolKind, service, toolKind, name: t(`board.tool.${toolKind}`) }))
+      ? TOOLS.map((toolKind) => ({ key: toolKind, service: { ...service, most: Math.min(service.most, service.tools[toolKind] ?? 0) }, toolKind, name: t(`board.tool.${toolKind}`) }))
       : [{ key: service.code, service, name: (i18n.language === "hi" && service.nameHi) || service.name }],
   );
   const chosen = choices.filter(({ key }) => form?.picked[key]);
@@ -74,7 +75,7 @@ export function AskForMachine({ token, options, listens, waiting, busy: working 
     open({
       picked: Object.fromEntries(choices.flatMap(({ key, service, toolKind }) => {
         const work = works.find((one) => one.serviceCode === service.code && one.toolKind === toolKind);
-        return work ? [[key, { machines: Math.min(work.machines, service.most), amount: amountIn(said.quantity, service.billingUnit, field?.acresPerBigha) ?? "" }]] : [];
+        return work && service.most > 0 ? [[key, { machines: Math.min(work.machines, service.most), amount: amountIn(said.quantity, service.billingUnit, field?.acresPerBigha) ?? "" }]] : [];
       })),
       fieldId: String(field?.id ?? ""),
       crop: said.crop ?? "",
@@ -97,9 +98,10 @@ export function AskForMachine({ token, options, listens, waiting, busy: working 
     setFields({});
     const missing = (["crop", "preferredDate"] as const).filter((field) => (field !== "crop" || inField) && !body[field]).map((field) => [field, t(`ask.need.${field}`)]);
     if (chosen.length === 0) missing.push(["works", t("ask.need.serviceId")]);
-    for (const { key } of chosen) {
+    for (const { key, service } of chosen) {
       const amount = picked[key]!.amount.trim();
       if (amount && !(Number(amount) > 0 && Number(amount) <= 500)) missing.push([key, t("ask.need.estimatedQuantity")]);
+      else if (amount && !service.isTakeHome && !splitWork(Number(amount), picked[key]!.machines).length) missing.push([key, t("fieldErrors.splitWork")]);
     }
     if (missing.length > 0) return setFields(Object.fromEntries(missing));
     setBusy(true);
@@ -154,9 +156,9 @@ export function AskForMachine({ token, options, listens, waiting, busy: working 
                 return (
                   <li key={key} className={`rounded-lg border ${mine ? "col-span-2 border-brand-600 bg-brand-50" : "border-line-strong bg-surface"}`}>
                     <label className={`flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 font-medium ${mine ? "" : "h-full"}`}>
-                      <input type="checkbox" name="works" value={key} checked={Boolean(mine)} className="size-5 shrink-0 accent-brand-600"
+                      <input type="checkbox" name="works" disabled={service.most < 1} value={key} checked={Boolean(mine)} className="size-5 shrink-0 accent-brand-600"
                         onChange={(event) => (event.target.checked ? change({}) : setForm({ ...form, picked: Object.fromEntries(Object.entries(form.picked).filter(([other]) => other !== key)) }))} />
-                      {name}
+                      {name}{service.most < 1 && <span className="text-xs text-muted">{t("desk.unavailable")}</span>}
                     </label>
                     {mine && (
                       <div className="grid gap-3 px-3 pb-3 sm:grid-cols-2">

@@ -24,6 +24,8 @@ check("three machines finish sooner than one", three.found.hours < single.data.h
 const job = three.found.slots.find((slot) => slot.job).job;
 check("each machine has its own tractor, rotavator and operator", job.crews.length === 3 && new Set(job.crews.flatMap((c) => c.machineIds)).size === 6 && new Set(job.crews.map((c) => c.operatorId)).size === 3, job.crews);
 check("a crew is one tractor and one rotavator", job.crews.every((c) => c.machines.some((m) => m.startsWith("TR-")) && c.machines.some((m) => m.startsWith("RV-"))), job.crews);
+const incomplete = await save(withSlot(three.body, three.found, { ...job, crews: job.crews.slice(0, 2) }));
+check("a missing crew cannot silently change the agreed assignment", incomplete.status === 400 && code(incomplete) === "CHECK_FORM", incomplete.data);
 const saved = await save(withSlot(three.body, three.found, job));
 check("one step makes three bookings", saved.status === 200 && saved.data.ids.length === 3, saved.data);
 const bookings = await q(`SELECT b.id::int, b.estimated_quantity::float8 AS size, b.status, b.booking_request_id AS request, b.queued_at::text AS at, os.operator_id::int AS operator,
@@ -52,9 +54,20 @@ const late = await save(withSlot(rush.body, rush.found, free));
 check("when one of the two is taken meanwhile, neither is booked", late.status === 409 && (await count(rush.who.farmerId)) === 0, late.data);
 
 const alone = await ask(nextDay(), "Rau", 1, 2);
-const { machines: _one, ...plain } = alone.body;
+const plain = { ...alone.body };
+delete plain.machines;
 const usual = await save(plain);
 check("a booking without a number is still one booking", usual.status === 200 && usual.data.ids.length === 1, usual.data);
+
+const tiny = await ask(nextDay(), "Rau", 3, 0.02);
+check("a quantity too small to divide never offers a slot", tiny.status === 400 && tiny.found.error.fields.quantity === "fieldErrors.splitWork", tiny.found.error);
+const beforeTiny = await count(tiny.who.farmerId);
+const invalid = await save(tiny.body);
+check("a share below one hundredth is refused before any booking", invalid.status === 400 && (await count(tiny.who.farmerId)) === beforeTiny, invalid.data);
+const six = await ask(nextDay(), "Rau", 6, 0.09);
+const divided = await save(six.body);
+const parts = await q("SELECT estimated_quantity::float8 AS qty FROM booking WHERE id = ANY($1)", [divided.data.ids ?? []]);
+check("nine hundredths split over six machines stays nine hundredths", parts.length === 6 && parts.filter(p => p.qty === 0.01).length === 3 && parts.filter(p => p.qty === 0.02).length === 3, divided.data);
 
 for (const id of made) await send("POST", `/api/bookings/${id}/cancel`, { reason: "Made by the fleet test" });
 check("everything made here is cancelled", (await one("SELECT count(*)::int AS n FROM booking WHERE id = ANY($1) AND status <> 'cancelled'", [made])).n === 0, made);
