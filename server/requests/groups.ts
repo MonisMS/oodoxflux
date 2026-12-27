@@ -168,13 +168,18 @@ export async function bookGroup(
   }
 
   // The sarpanch's call keeps its place in the queue for every family, as one farmer's call does.
-  const asked = await rows<{ at: string }>(
+  // One booking answers one request: the one staff opened, or else the oldest that fits. The group's others stay open.
+  const [asked] = request ? [] : await rows<{ at: string }>(
     tx,
     sql`UPDATE booking_request SET status = 'booked', handled_by = ${actor.id}, handled_at = now()
-        WHERE farmer_group_id = ${groupId} AND channel = 'group' AND status IN ('new', 'called_back')
-          AND (rental_service_id IS NULL OR rental_service_id = ${input.serviceId}) RETURNING received_at AS at`,
+        WHERE id = (SELECT id FROM booking_request
+                    WHERE farmer_group_id = ${groupId} AND channel = 'group' AND status IN ('new', 'called_back')
+                      AND (rental_service_id IS NULL OR rental_service_id = ${input.serviceId})
+                    ORDER BY rental_service_id NULLS LAST, received_at, id LIMIT 1 FOR UPDATE)
+        RETURNING received_at AS at`,
   );
-  const firstAsked = [...asked.map((row) => row.at), ...(request ? [request.receivedAt] : [])].map((at) => new Date(at).toISOString()).sort()[0];
+  const askedAt = request?.receivedAt ?? asked?.at;
+  const firstAsked = askedAt && new Date(askedAt).toISOString();
   const bookings: GroupBookingResult["bookings"] = [];
   for (let i = 0; i < input.rows.length; i++) {
     const row = input.rows[i]!;

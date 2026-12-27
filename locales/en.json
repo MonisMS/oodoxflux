@@ -321,6 +321,8 @@
       "bigha": "Bigha",
       "acre": "Acre"
     },
+    "fixSize": "Correct the size",
+    "saveSize": "Save size",
     "saveField": "Save field",
     "bighaPreview": "{{entered}} bigha = {{acres}} acres ({{district}}: 1 bigha = {{factor}} acre)",
     "acrePreview": "Saved as {{acres}} acres",
@@ -1524,7 +1526,7 @@
       "tool": "Choose a tool",
       "days": "Enter 1 to 30 days",
       "condition": "Choose the condition",
-      "damage": "Enter the damage in rupees",
+      "damage": "Enter the damage in rupees, or 0 if there is nothing to pay",
       "note": "Write what is damaged",
       "inspectionNote": "Explain the issue on this item",
       "lostConfirm": "Confirm before returning the deposit for a lost tool"

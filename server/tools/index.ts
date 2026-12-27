@@ -134,7 +134,7 @@ export async function takeBack(tx: Tx, id: number, input: TakeBackInput, actor: 
   if (!out) throw notFound();
   if (out.returned) throw new AppError(409, "ALREADY_RETURNED", "This tool is already back.");
   const depositPaise = toPaise(out.deposit);
-  const damagePaise = toPaise(String(input.damageCharge));
+  const damagePaise = toPaise(String(input.damageCharge ?? 0));
   const refundPaise = depositPaise > damagePaise ? depositPaise - damagePaise : BigInt(0);
   const refund = fromPaise(refundPaise);
   if (refundPaise > BigInt(0) && input.method === "upi" && !/^[A-Z0-9]{6,35}$/.test(input.reference ?? ""))

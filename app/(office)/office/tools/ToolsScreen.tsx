@@ -255,8 +255,9 @@ function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) =>
   const [checks, setChecks] = useState(allFine);
   const depositPaise = toPaise(row.deposit);
   // Until the amount can be read, nothing is worked out from it.
-  const damageValid = damage.trim() === "" || /^\d{1,7}(\.\d{1,2})?$/.test(damage.trim());
-  const damageError = errorOf("damageCharge") ?? (damageValid ? undefined : t("tools.errors.damage"));
+  const needsDamage = condition === "damaged" || condition === "lost";
+  const damageValid = (damage.trim() === "" && !needsDamage) || /^\d{1,7}(\.\d{1,2})?$/.test(damage.trim());
+  const damageError = errorOf("damageCharge") ?? (damageValid || damage.trim() === "" ? undefined : t("tools.errors.damage"));
   const damagePaise = damageValid ? toPaise(damage) : BigInt(0);
   const fromDepositPaise = damagePaise < depositPaise ? damagePaise : depositPaise;
   const extraDamagePaise = damagePaise > depositPaise ? damagePaise - depositPaise : BigInt(0);
@@ -269,7 +270,7 @@ function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) =>
     void run(() => call<Settlement>(`/api/tool-checkouts/${row.id}/return`, {
       body: {
         condition,
-        damageCharge: damage || 0,
+        damageCharge: damage.trim() || undefined,
         damageNote: text("damageNote"),
         confirmLostRefund: condition === "lost" && damagePaise === BigInt(0) ? confirmLostRefund : undefined,
         method,

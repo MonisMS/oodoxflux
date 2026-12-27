@@ -1,5 +1,5 @@
 "use client";
-import { CalendarPlus, Wallet, Plus, Smartphone } from "lucide-react";
+import { CalendarPlus, Pencil, Wallet, Plus, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -40,6 +40,7 @@ export function FarmerProfileScreen({
   const { t, i18n } = useTranslation();
   const [profile, setProfile] = useState(initialProfile);
   const [editing, setEditing] = useState(false);
+  const [resizing, setResizing] = useState<FieldItem | null>(null);
   const [addingField, setAddingField] = useState(false);
   const [fullName, setFullName] = useState(profile.fullName);
   const [phone, setPhone] = useState(profile.phone);
@@ -91,12 +92,13 @@ export function FarmerProfileScreen({
     }
   }
 
-  function handleFieldCreated(field: FieldItem) {
+  function handleFieldSaved(field: FieldItem) {
     setProfile((prev) => ({
       ...prev,
-      fields: [...prev.fields, field].sort((a, b) => a.label.localeCompare(b.label)),
+      fields: [...prev.fields.filter((each) => each.id !== field.id), field].sort((a, b) => a.label.localeCompare(b.label)),
     }));
     setAddingField(false);
+    setResizing(null);
   }
 
   const village = (of: { villageName: string; villageNameHi: string | null }) => villageLabel({ name: of.villageName, nameHi: of.villageNameHi }, i18n.language);
@@ -216,8 +218,11 @@ export function FarmerProfileScreen({
           farmerId={profile.id}
           villages={villages}
           defaultVillageId={profile.villageId}
-          onCreated={handleFieldCreated}
+          onSaved={handleFieldSaved}
         />
+      </Sheet>
+      <Sheet title={t("farmers.fixSize")} note={resizing?.label} open={resizing !== null} onClose={() => setResizing(null)}>
+        {resizing && <FieldForm key={resizing.id} farmerId={profile.id} villages={villages} defaultVillageId={resizing.villageId} field={resizing} onSaved={handleFieldSaved} />}
       </Sheet>
 
       <Stats
@@ -251,10 +256,13 @@ export function FarmerProfileScreen({
                         <p className="font-medium">{field.label}</p>
                         <p className="text-sm text-muted">{village(field)}, {field.districtName}</p>
                       </div>
-                      <p className="shrink-0 text-right">
+                      <div className="flex shrink-0 items-start gap-3">
+                      <p className="text-right">
                         {formatAcres(field.areaAcres)} {t("farmers.units.acre")}
                         {field.enteredUnit === "bigha" && <span className="block text-sm text-muted">{formatAcres(field.enteredArea)} {t("farmers.units.bigha")}</span>}
                       </p>
+                      <button type="button" className={`${ui.quiet} w-9 px-0! pointer-coarse:w-11`} title={t("farmers.fixSize")} aria-label={`${t("farmers.fixSize")}: ${field.label}`} aria-haspopup="dialog" onClick={() => setResizing(field)}><Pencil size={15} aria-hidden /></button>
+                      </div>
                     </li>
                   ))}
                 </ul>
