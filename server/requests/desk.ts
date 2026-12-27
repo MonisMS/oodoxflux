@@ -1,3 +1,4 @@
+import { splitWork } from "@/shared/split-work";
 import "server-only";
 import { rows, sql, type Tx } from "../db";
 import { AppError } from "../errors";
@@ -32,9 +33,11 @@ export async function bookAtDesk(tx: Tx, input: DeskBooking, actor: Actor): Prom
     tx,
     sql`SELECT is_take_home AS home, ${fleetSize} AS most, ${toolCounts} AS tools FROM rental_service WHERE id = ${input.serviceId}`,
   );
-  const most = service && (service.home ? service.tools[input.toolKind ?? ""] : service.most);
-  if (machines > 1 && machines > (most ?? 1)) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { machines: "fieldErrors.fleet" });
+  const most = service?.home && input.toolKind ? (service.tools[input.toolKind] ?? 0) : service?.most;
+  if (most != null && machines > most) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { machines: "fieldErrors.fleet" });
   if (machines > 1 && input.estimatedQuantity === undefined) throw new AppError(400, "CHECK_FORM", "Check the form and try again.", { estimatedQuantity: "fieldErrors.quantity" });
+  const portions = service?.home || input.estimatedQuantity === undefined ? null : splitWork(input.estimatedQuantity, machines);
+  if (portions?.length === 0) throw new AppError(400, "CHECK_FORM", "Check the work quantity.", { estimatedQuantity: "fieldErrors.splitWork" });
   const farmerId = input.farmerId ?? (await createFarmer(tx, { ...newFarmer!, farmerGroupId: null, preferredLanguage: "hi" }, actor)).id;
   const [farmer] = await rows<{ phone: string; version: number }>(tx, sql`SELECT phone, link_version AS version FROM farmer WHERE id = ${farmerId}`);
   if (!farmer) throw new AppError(404, "NOT_FOUND", "That farmer does not exist.", { farmerId: "Choose a farmer" });
@@ -48,12 +51,10 @@ export async function bookAtDesk(tx: Tx, input: DeskBooking, actor: Actor): Prom
     (await logRequest(tx, { channel, callerPhone: farmer.phone, rentalServiceId: input.serviceId, calledAt: new Date(Date.now() - startedAgo * 1000).toISOString(), note: words }, actor)).id;
   // One booking for each machine, so each has its own operator, hours and bill line. All of them are saved, or none.
   const { estimatedQuantity: total } = booking;
-  const share = total === undefined || service?.home ? total : Math.max(Math.round((total / machines) * 100) / 100, 0.01);
   const made: BookingResult[] = [];
   let receivedAt = "";
   for (let i = 0; i < machines; i++) {
-    // The last machine takes what rounding left over.
-    const estimatedQuantity = i > 0 && i === machines - 1 && !service?.home ? Math.max(Math.round((total! - share! * i) * 100) / 100, 0.01) : share;
+    const estimatedQuantity = portions?.[i] ?? total;
     const slot = booking.slot && { ...(i === 0 ? booking.slot : { startsAt: booking.slot.startsAt, hours: booking.slot.hours }), ...crews?.[i] };
     const one = { ...booking, farmerId, fieldId, estimatedQuantity, slot };
     made.push(i === 0 ? await createBooking(tx, { ...one, requestId }, actor) : await createBooking(tx, { ...one, requestId: undefined }, actor, { requestId, receivedAt, nth: i + 1 }));

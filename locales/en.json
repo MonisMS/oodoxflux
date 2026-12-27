@@ -84,6 +84,24 @@
     "tagline": "Farm machines, on time",
     "signOut": "Sign out",
     "install": "Install the app",
+    "offlineError": "Offline access could not be set up. Stay connected while you work.",
+    "retryInstall": "Retry",
+    "installFailed": "The install prompt failed. Try the browser menu below or reload this page.",
+    "installManual": "Use your browser menu. If the option is missing, check whether Dharti is already installed or try a regular browser window.",
+    "devices": {
+      "apple": {
+        "title": "iPhone or iPad",
+        "steps": "Open in Safari. Tap Share, then Add to Home Screen and Add."
+      },
+      "android": {
+        "title": "Android",
+        "steps": "Open in Chrome. Tap ⋮ and choose Add to Home screen or Install app."
+      },
+      "desktop": {
+        "title": "Computer",
+        "steps": "Open in Chrome or Edge. Look for the install icon in the address bar or the install option in the browser menu."
+      }
+    },
     "installShort": "Install",
     "otherLanguage": "हिंदी",
     "menu": "Menu"
@@ -2149,6 +2167,8 @@
     "loginTitle": "Login"
   },
   "fieldErrors": {
+    "crews": "Choose a time again to assign every machine.",
+    "splitWork": "Allow at least 0.01 hours or acres per machine.",
     "fleet": "We do not have that many available",
     "machines": "Choose a number we have, up to 3",
     "phone": "Enter a 10-digit mobile number starting with 6 to 9",
@@ -2364,6 +2384,7 @@
     "machines": "Machines",
     "tools": "Tools",
     "most": "{{count}} available",
+    "unavailable": "Unavailable",
     "eachDoes": "{{amount}} {{unit}} each",
     "machineCount_one": "{{count}} machine",
     "machineCount_other": "{{count}} machines",

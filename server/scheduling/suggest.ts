@@ -1,3 +1,4 @@
+import { splitWork } from "@/shared/split-work";
 import "server-only";
 import { rows, sql, type Db } from "../db";
 import { AppError } from "../errors";
@@ -23,7 +24,8 @@ async function sizeOf(db: Db, input: Pick<Suggest, "serviceId" | "villageId" | "
   if (!service) throw new AppError(404, "NOT_FOUND", "That service does not exist.", { serviceId: "Choose a service" });
   if (service.home) throw new AppError(400, "TOOLS_ARE_LENT", "Tools are handed out from the Tools screen, not scheduled.");
   // The same hours as the waiting list shows: steps of half an hour, 12 at most.
-  const each = input.quantity / (input.machines ?? 1);
+  const each = splitWork(input.quantity, input.machines ?? 1)[0];
+  if (!each) throw new AppError(400, "CHECK_FORM", "Check the work quantity.", { quantity: "fieldErrors.splitWork" });
   const needed = service.unit === "acre" ? each * (service.speed ?? 1) : each;
   const hours = Math.min(Math.max(Math.ceil(needed * 2) / 2, 0.5), 12);
   const mm = service.code === "seed_drill" && input.crop === "soybean" ? await rainTotal(db, input.villageId, indiaDay(new Date())) : null;

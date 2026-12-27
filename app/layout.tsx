@@ -23,8 +23,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang={language} className="antialiased">
       <body>
-        <InstallApp />
-        <Providers language={language}>{children}</Providers>
+        <Providers language={language}>
+          <InstallApp />
+          {children}
+        </Providers>
       </body>
     </html>
   );
