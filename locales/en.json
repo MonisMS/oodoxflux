@@ -2345,6 +2345,7 @@
     "worked": "Work done",
     "billed": "Bill",
     "paid": "Paid",
+    "working": "Working now",
     "done": "done",
     "request": "Machine request",
     "askedOn": "Asked on",
@@ -2355,6 +2356,23 @@
     "newHelp": "The office will check this and call you.",
     "called_backHelp": "The office has called. It is not booked yet.",
     "declinedHelp": "The office could not take this one. Call the office to know why."
+  },
+  "live": {
+    "waiting": "Machine is coming at its time",
+    "waitingLeft": "in {{time}}",
+    "coming": "Machine should be on the way",
+    "comingLeft": "reaches in {{time}}",
+    "late": "Work has not started yet",
+    "lateLeft": "{{time}} late",
+    "working": "Work is going on",
+    "workingLeft": "about {{time}} left",
+    "finishing": "Work should finish soon",
+    "leaves": "Sets off",
+    "reaches": "Reaches you",
+    "started": "Started",
+    "ends": "Finishes",
+    "hours": "{{h}} h {{m}} min",
+    "minutes": "{{m}} min"
   },
   "desk": {
     "minimum": "minimum charge {{amount}}",

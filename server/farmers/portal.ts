@@ -72,6 +72,8 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       status: PortalBooking["status"];
       startsAt: string | null;
       endsAt: string | null;
+      leavesAt: string | null;
+      startedAt: string | null;
       machines: string[];
       operatorName: string | null;
       operatorPhone: string | null;
@@ -105,6 +107,10 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
                  (SELECT to_char(max(ms.ends_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                   FROM machine_schedule ms
                   WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled) AS "endsAt",
+                 (SELECT to_char(min(ms.starts_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+                  FROM machine_schedule ms
+                  WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled) AS "leavesAt",
+                 to_char(jc.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "startedAt",
                  coalesce((SELECT array_agg(m.code ORDER BY m.id)
                   FROM machine_schedule ms JOIN machine m ON m.id = ms.machine_id
                   WHERE ms.booking_id = b.id AND ms.kind = 'job' AND NOT ms.is_cancelled), '{}'::text[]) AS machines,
@@ -254,6 +260,8 @@ export async function getFarmerPortalData(db: Db, farmerId: number): Promise<Far
       status: row.status,
       startsAt: row.startsAt,
       endsAt: row.endsAt,
+      leavesAt: row.leavesAt,
+      startedAt: row.startedAt,
       machines: row.machines ?? [],
       operatorName: row.operatorName,
       operatorPhone: row.operatorPhone,
