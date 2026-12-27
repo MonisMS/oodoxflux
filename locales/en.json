@@ -1483,7 +1483,7 @@
     "wait": "Writing down what was said. This takes a few seconds.",
     "tap": "Tap and speak",
     "recording": "Recording. Speak now",
-    "tapStop": "Tap the red button when you are done."
+    "tapStop": "Tap the square when you are done."
   },
   "tools": {
     "title": "Tools",

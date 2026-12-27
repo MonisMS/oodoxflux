@@ -224,23 +224,22 @@ export function SpeakButton({ help, name, villages, listenAt, big = false, onHea
       {big ? (
         <>
           {/* One button throughout, so it keeps the keyboard's place when it turns into the end of the bar. */}
-          <div className={state === "listening" ? "flex w-full max-w-sm items-center gap-3 rounded-full bg-brand-800 p-2 pl-5 text-white ring-8 ring-brand-100" : ""}>
+          <div className={state === "listening" ? "flex w-full max-w-sm items-center gap-3 rounded-full bg-brand-50 p-2 pl-6 text-brand-600" : ""}>
             {state === "listening" && (
               <>
-                <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-[#ff6b57] motion-safe:animate-pulse" />
                 <span aria-hidden className="w-9 shrink-0 text-left font-semibold tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>
                 <SoundBars stream={sound} className="h-12 flex-1 justify-center" />
               </>
             )}
             <button type="button" onClick={press} disabled={state === "thinking"} aria-label={label}
-              className={`grid shrink-0 place-items-center rounded-full text-white ${state === "listening" ? "size-16 bg-danger" : "size-24 bg-brand-600 ring-8 ring-brand-100 hover:bg-brand-700"}`}>
-              <Icon aria-hidden size={state === "listening" ? 24 : 40} className={state === "listening" ? "fill-current" : state === "thinking" ? "animate-spin" : ""} />
+              className={`grid shrink-0 place-items-center rounded-full text-white ${state === "listening" ? "size-14 bg-brand-600 hover:bg-brand-700" : "size-24 bg-brand-600 ring-8 ring-brand-100 hover:bg-brand-700"}`}>
+              <Icon aria-hidden size={state === "listening" ? 18 : 40} className={state === "listening" ? "fill-current" : state === "thinking" ? "animate-spin" : ""} />
             </button>
           </div>
           <p className="mt-2 text-lg font-semibold">{t(state === "ready" ? "speak.tap" : state === "listening" ? "speak.recording" : "speak.thinking")}</p>
         </>
       ) : (
-        <button type="button" className={state === "listening" ? ui.danger : ui.secondary} onClick={press} disabled={state === "thinking"}>
+        <button type="button" className={ui.secondary} onClick={press} disabled={state === "thinking"}>
           <Icon aria-hidden size={state === "listening" ? 14 : 17} className={state === "listening" ? "fill-current" : state === "thinking" ? "animate-spin" : ""} /> {label}
           {state === "listening" && <SoundBars stream={sound} />}
         </button>
