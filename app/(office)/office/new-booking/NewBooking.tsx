@@ -1,5 +1,6 @@
 "use client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { splitWork } from "@/shared/split-work";
 import { CalendarCheck, FileAudio, MessageSquare, Minus, Phone, Plus, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -151,10 +152,13 @@ function Form({ draft, ready: inBrowser, kept: keptNow, request, work: startWork
   const goodAmount = amount > 0 && amount <= 500;
 
   // One of several machines from the farmer's own page is already a request of its own.
-  const most = asked?.machines ? 1 : Math.max(1, (isTool ? service?.mostTools[values.toolKind] : service?.mostMachines) ?? 1);
+  const capacity = isTool && values.toolKind ? (service?.mostTools[values.toolKind] ?? 0) : service?.mostMachines;
+  const unavailable = capacity === 0;
+  const most = asked?.machines ? 1 : Math.min(50, Math.max(1, capacity ?? 1));
   // A form kept from before has no number yet.
-  const machines = Math.min(Math.max(Number(values.machines) || 1, 1), most);
+  const machines = Math.min(Math.max(Math.floor(Number(values.machines)) || 1, 1), most);
 
+  const portions = isTool ? Array.from({ length: machines }, () => amount) : splitWork(amount, machines);
   // Free times show from the start, like any booking page. Each detail that is filled in makes them exact.
   const job = {
     ...(service && { serviceId: String(service.id) }), ...(workVillage && { villageId: String(workVillage) }),
@@ -299,6 +303,8 @@ function Form({ draft, ready: inBrowser, kept: keptNow, request, work: startWork
     ].filter((each): each is keyof Values => Boolean(each));
     for (const each of missing) form.setError(each, { message: t(`desk.need.${each}`) });
     if (missing.length > 0) return setError(t("desk.needAll"));
+    if (unavailable) return setError(t("fieldErrors.fleet"));
+    if (!portions.length) return setError(t("fieldErrors.splitWork"));
     if (how === "approve" && (!chosen || times?.rough)) {
       // On a phone the times are above, out of sight.
       when.current?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -319,7 +325,8 @@ function Form({ draft, ready: inBrowser, kept: keptNow, request, work: startWork
       setDone({ ...saved, slot, name: farmer?.fullName ?? values.fullName, phone: values.phone, price: total, work: [service && label(service), t("desk.sum.amount", { amount, unit: t(`khata.unit.${service!.billingUnit}`, { count: amount }) })].join(", "), place: [!isTool && (savedField?.label ?? values.label.trim()), place && label(place)].filter(Boolean).join(", ") });
     } catch (problem) {
       if (!(problem instanceof ApiError)) throw problem;
-      setError(problemText(problem));
+      const issue = problem.fields.crews ?? problem.fields.machines;
+      setError(issue ? t(issue) : problemText(problem));
       for (const [name, text] of Object.entries(problem.fields)) {
         const field = name.split(".").pop()!;
         if (field in values) form.setError(field as keyof Values, { message: t(text) });
@@ -370,8 +377,8 @@ function Form({ draft, ready: inBrowser, kept: keptNow, request, work: startWork
     acreWork && acres ? { help: t("desk.wholeField", { acres: formatAcres(acres) }) } : usualHours && acres ? { help: t("desk.usualHours", { hours: usualHours, acres: formatAcres(acres) }) } : {});
   // Each machine has a booking and a bill line of its own, and a small one costs the minimum.
   const minimum = Number(price.data?.minimum ?? 0);
-  const each = Number(rate) * (isTool ? amount : amount / machines);
-  const total = rate && goodAmount ? formatMoney((Math.max(each, minimum) * machines).toFixed(2)) : null;
+  const estimate = portions.reduce((sum, part) => sum + Math.max(Number(rate) * part, minimum), 0);
+  const total = rate && goodAmount && portions.length ? formatMoney(estimate.toFixed(2)) : null;
   const askField = !isTool || !farmer;
   const start = chosen ?? null;
   const few = (names: string[]) => names.slice(0, 2).join(", ") + (names.length > 2 ? ` +${names.length - 2}` : "");
@@ -388,12 +395,12 @@ function Form({ draft, ready: inBrowser, kept: keptNow, request, work: startWork
   ];
 
   const mainButton = isTool
-    ? <Button type="submit" size="lg" disabled={busy !== ""}>{t(busy === "wait" ? "auth.wait" : "desk.saveTool")}</Button>
-    : <Button type="submit" size="lg" disabled={busy !== "" || best.isPlaceholderData}><CalendarCheck aria-hidden /> {t(busy === "approve" ? "auth.wait" : "desk.approve")}</Button>;
+    ? <Button type="submit" size="lg" disabled={unavailable || busy !== ""}>{t(busy === "wait" ? "auth.wait" : "desk.saveTool")}</Button>
+    : <Button type="submit" size="lg" disabled={unavailable || busy !== "" || best.isPlaceholderData}><CalendarCheck aria-hidden /> {t(busy === "approve" ? "auth.wait" : "desk.approve")}</Button>;
   const otherButtons = (
     <>
       {!request && <Button type="button" variant="ghost" size="lg" className="text-muted-foreground" disabled={busy !== ""} onClick={() => void saveForLater()}>{t(busy === "later" ? "auth.wait" : "desk.saveLater")}</Button>}
-      {!isTool && <Button type="button" variant="outline" size="lg" className="border-input" disabled={busy !== ""} onClick={() => void save("wait")}>{t(busy === "wait" ? "auth.wait" : "desk.wait")}</Button>}
+      {!isTool && <Button type="button" variant="outline" size="lg" className="border-input" disabled={unavailable || busy !== ""} onClick={() => void save("wait")}>{t(busy === "wait" ? "auth.wait" : "desk.wait")}</Button>}
     </>
   );
   const problem = error && <Notice tone="bad" role="alert">{error}</Notice>;
@@ -457,6 +464,7 @@ function Form({ draft, ready: inBrowser, kept: keptNow, request, work: startWork
               ? list("toolKind", t("requests.toolKind"), (["battery_sprayer", "water_pump"] as const).map((each) => ({ value: each, label: t(`requests.tools.${each}`) })))
               : list("crop", t("requests.crop"), (["soybean", "wheat", "other"] as const).map((each) => ({ value: each, label: t(`requests.crops.${each}`) })))}
             {isTool && amountBox}
+            {unavailable && <p role="status" className="text-sm text-muted sm:col-span-2">{t("fieldErrors.fleet")}</p>}
             {service && most > 1 && (
               <div role="group" aria-label={t(isTool ? "desk.tools" : "desk.machines")} className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:col-span-2">
                 <span className="text-sm font-medium">{t(isTool ? "desk.tools" : "desk.machines")}</span>
@@ -465,7 +473,7 @@ function Form({ draft, ready: inBrowser, kept: keptNow, request, work: startWork
                   <output aria-live="polite" className="w-8 text-center font-semibold tabular-nums">{machines}</output>
                   <Button type="button" variant="ghost" size="icon" className="size-9 pointer-coarse:size-11" aria-label={t("ask.more")} disabled={machines >= most} onClick={() => { setValue("machines", String(machines + 1)); setError(""); }}><Plus aria-hidden /></Button>
                 </span>
-                <span className="text-sm text-muted">{t("desk.most", { count: most })}{machines > 1 && !isTool && goodAmount && <> · {t("desk.eachDoes", { amount: Math.round((amount / machines) * 100) / 100, unit: t(`khata.unit.${service.billingUnit}`) })}</>}</span>
+                <span className="text-sm text-muted">{t("desk.most", { count: most })}{machines > 1 && !isTool && goodAmount && portions.length > 0 && <> · {t("desk.eachDoes", { amount: [...new Set(portions)].reverse().join("–"), unit: t(`khata.unit.${service.billingUnit}`) })}</>}</span>
               </div>
             )}
           </Step>
@@ -530,7 +538,7 @@ function Form({ draft, ready: inBrowser, kept: keptNow, request, work: startWork
           {problem}
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-lg leading-tight font-semibold tabular-nums">{total ?? "–"} {rate && service && <span className="text-xs font-normal text-muted-foreground">{goodAmount && each < minimum ? t("desk.minimum", { amount: formatMoney(minimum.toFixed(2)) }) : t(`desk.rate.${service.billingUnit}`, { rate: formatMoney(rate) })}</span>}</p>
+              <p className="text-lg leading-tight font-semibold tabular-nums">{total ?? "–"} {rate && service && <span className="text-xs font-normal text-muted-foreground">{goodAmount && portions.some((part) => Number(rate) * part < minimum) ? t("desk.minimum", { amount: formatMoney(minimum.toFixed(2)) }) : t(`desk.rate.${service.billingUnit}`, { rate: formatMoney(rate) })}</span>}</p>
               <p className="truncate text-xs text-muted-foreground">{service && price.data && !rate ? t("desk.noPrice") : start && !isTool ? `${dateText(new Date(start.startsAt), i18n.language)}, ${timeText(new Date(start.startsAt), i18n.language, clock)}` : t("desk.price")}</p>
             </div>
             <div className="flex flex-wrap justify-end gap-2">

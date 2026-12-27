@@ -89,6 +89,9 @@ export const deskBookingSchema = bookingFields
   })
   .refine((input) => (input.farmerId === undefined) !== (input.newFarmer === undefined), { error: "Choose the farmer", path: ["farmerId"] })
   .refine((input) => input.fieldId === undefined || input.newField === undefined, { error: "Choose one field", path: ["fieldId"] })
+  .refine((input) => !input.crews || (input.slot !== undefined && input.crews.length === input.machines), {
+    error: "fieldErrors.crews", path: ["crews"],
+  })
   .refine(requireBookedByName, BOOKED_BY_NAME_REQUIRED);
 export type DeskBooking = z.infer<typeof deskBookingSchema>;
 

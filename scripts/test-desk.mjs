@@ -227,6 +227,12 @@ check("office home shows how long it took", /speed/.test(await (await fetch(`${b
   check("3 harvesters are refused, because we own 2", is(await sendAll({ preferredDate: nextDay(), works: [{ ...works[1], machines: 3 }] }), 400, "CHECK_FORM") && (await count()) === had);
   check("when one part is wrong, none is saved", is(await sendAll({ preferredDate: nextDay(), works: [works[0], { serviceId: services.small_tools }] }), 400, "CHECK_FORM") && (await count()) === had);
 }
+{
+  const ask = (works) => send("POST", `/api/f/${token}/requests`, { fieldId: field.id, crop: "wheat", preferredDate: nextDay(), works }, "");
+  const split = await ask([{ serviceId: services.tractor_rotavator, machines: 3, estimatedQuantity: 1 }]);
+  const parts = await q("SELECT (details->>'estimatedQuantity')::numeric AS part FROM audit_log WHERE action = 'request.from_link' AND entity_id = ANY($1)", [split.data.ids ?? []]);
+  check("farmer requests preserve the full hour across three machines", parts.map(p => Number(p.part)).sort().join() === "0.33,0.33,0.34", parts);
+}
 // 7. A sarpanch's request is for the whole group
 {
   const phone = newPhone();
