@@ -1631,7 +1631,8 @@
     "costs": {
       "diesel": "diesel",
       "repairs": "repairs",
-      "other": "other"
+      "other": "other",
+      "partner": "partner's share"
     },
     "tools": "Small tools",
     "otherIncome": "Other bills",
@@ -1680,7 +1681,8 @@
     "emiOpen": "See the EMIs",
     "workingNow": "Working now",
     "idleToday_one": "{{count}} machine has not worked yet today",
-    "idleToday_other": "{{count}} machines have not worked yet today"
+    "idleToday_other": "{{count}} machines have not worked yet today",
+    "ofPartner": "partner's"
   },
   "accounts": {
     "requests": "Payment requests",
@@ -2059,7 +2061,8 @@
     "paid": "Paid (Rs)",
     "due": "Still to pay (Rs)",
     "overdue": "Late since",
-    "promised": "Will pay on"
+    "promised": "Will pay on",
+    "partner": "Partner's share (Rs)"
   },
   "notFound": {
     "page": "This page is not here",
@@ -2295,7 +2298,8 @@
       "type_seed_drill": "Seed drills",
       "type_combine_harvester": "Combine harvesters",
       "type_straw_reaper": "Straw reapers",
-      "costs": "All costs"
+      "costs": "All costs",
+      "partners": "Partners' share"
     },
     "filters": "Filters",
     "longest": "Waiting longest",

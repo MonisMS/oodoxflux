@@ -23,7 +23,7 @@ const [GREEN, GOLD, BLUE, CLAY, VIOLET, TEAL, RED, SAND, STONE] = ["#4d7230", "#
 /** A colour means the same thing on every chart: green is done or earned, gold waits, red is lost. Anything else is plain. */
 const COLORS: Record<string, string> = {
   booked: GREEN, billed: GREEN, open: GOLD, declined: RED, new: GOLD, called_back: GOLD, queued: GOLD, scheduled: BLUE, working: TEAL, check: VIOLET, to_bill: VIOLET, disputed: CLAY, cancelled: RED,
-  diesel: GOLD, pay: VIOLET, repairs: CLAY, other: TEAL, left: GREEN, short: RED,
+  diesel: GOLD, pay: VIOLET, partners: BLUE, repairs: CLAY, other: TEAL, left: GREEN, short: RED,
   paid: GREEN, owed: GOLD, cash: GREEN, upi: VIOLET, bank_transfer: BLUE, not_due: GOLD, late: RED,
   worked: GREEN, driving: BLUE, in_service: VIOLET, broken: RED, idle: SAND,
 };

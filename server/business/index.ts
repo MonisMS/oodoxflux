@@ -6,6 +6,8 @@ import type { BusinessReport, MachineMoney, Period } from "@/shared/schemas/busi
 
 // Income is what was billed, on the day the work was done. Money received is a different number: farmers often pay months later.
 // A deposit is never income. Costs of one machine are on that machine; pay and shared costs are on their own lines.
+// A partner's machine earns its partner the agreed percent of the bill, before diesel and pay. The database works that out (partner_wallet_line):
+// a job done by a tractor and a drill counts half for each. It is a cost of the machine that has the job's income, so both stand in one row.
 
 /** From the first day of the period to today, on India days. A week starts on Monday. */
 export async function range(db: Db, period: Period): Promise<{ from: string; to: string; season: string | null }> {
@@ -61,14 +63,21 @@ export async function businessReport(db: Db, period: Period): Promise<BusinessRe
         ),
         maint_sum AS (
           SELECT machine_id, coalesce(sum(cost), 0)::text AS repair_cost FROM maint GROUP BY machine_id
+        ),
+        partners AS (
+          SELECT jc.machine_id, sum(w.partner_amount) AS amount
+          FROM partner_wallet_line w JOIN invoice_line il ON il.id = w.invoice_line_id JOIN job_card jc ON jc.id = il.job_card_id
+          WHERE ${within(sql`coalesce(jc.ended_at, jc.started_at)`)}
+          GROUP BY jc.machine_id
         )
-        SELECT p.code, mt.name AS type, m.status, NOT mt.has_engine AS pulled,
+        SELECT p.code, mt.name AS type, m.status, NOT mt.has_engine AS pulled, m.partner_equipment_id IS NOT NULL AS "ofPartner",
                p.income::text,
                p.diesel_cost::text AS diesel,
                (coalesce(ms.repair_cost::numeric, 0) + coalesce(ex.exp_repairs::numeric, 0))::text AS repairs,
                coalesce(ex.exp_emi, '0.00') AS emi,
                coalesce(ex.exp_other, '0.00') AS other,
-               (p.income - p.diesel_cost - coalesce(ms.repair_cost::numeric, 0) - coalesce(ex.exp_repairs::numeric, 0) - coalesce(ex.exp_other::numeric, 0))::text AS left,
+               coalesce(pa.amount, 0)::numeric(12,2)::text AS partner,
+               (p.income - p.diesel_cost - coalesce(ms.repair_cost::numeric, 0) - coalesce(ex.exp_repairs::numeric, 0) - coalesce(ex.exp_other::numeric, 0) - coalesce(pa.amount, 0))::text AS left,
                coalesce(w.days_worked, 0)::int AS "daysWorked",
                coalesce(w.meter_hours, 0)::float8 AS hours,
                coalesce(w.jobs, 0)::int AS jobs,
@@ -80,6 +89,7 @@ export async function businessReport(db: Db, period: Period): Promise<BusinessRe
         LEFT JOIN worked w ON w.machine_id = m.id
         LEFT JOIN exp ex ON ex.machine_id = m.id
         LEFT JOIN maint_sum ms ON ms.machine_id = m.id
+        LEFT JOIN partners pa ON pa.machine_id = m.id
         WHERE m.status <> 'retired' OR p.income <> 0 OR p.profit <> 0
         ORDER BY p.income DESC, coalesce(w.meter_hours, 0) DESC, p.code`,
   );
@@ -105,7 +115,7 @@ export async function businessReport(db: Db, period: Period): Promise<BusinessRe
         FROM dues_by_village d JOIN village v ON v.id = d.village_id WHERE d.amount_owed > 0 ORDER BY d.amount_owed DESC, d.village_name`,
   );
   const machineIncome = add(machines.map((machine) => machine.income));
-  const machineCost = add(machines.flatMap((machine) => [machine.diesel, machine.repairs, machine.other]));
+  const machineCost = add(machines.flatMap((machine) => [machine.diesel, machine.repairs, machine.other, machine.partner]));
   const emiCost = add(machines.map((machine) => machine.emi));
   const income = add([machineIncome, money!.tools, money!.other]);
   const cost = add([machineCost, money!.pay, money!.shared]);
