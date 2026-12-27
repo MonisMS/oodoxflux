@@ -1,7 +1,7 @@
 "use client";
 import { Command as CommandPrimitive } from "cmdk";
 import { Check, ChevronDown, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { ui } from "@/lib/ui";
@@ -13,6 +13,9 @@ export function VillagesPicker({ villages, value, invalid, onChange }: { village
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  // On a small screen the whole list comes into view when it opens.
+  useEffect(() => { if (open) list.current?.scrollIntoView({ block: "nearest" }); }, [open]);
   const label = (village: Village) => (i18n.language === "hi" && village.nameHi) || village.name;
   const toggle = (id: number) => onChange(value.includes(id) ? value.filter((each) => each !== id) : [...value, id]);
   const chosen = villages.filter((village) => value.includes(village.id));
@@ -28,7 +31,7 @@ export function VillagesPicker({ villages, value, invalid, onChange }: { village
         <ChevronDown aria-hidden size={17} className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted" />
         {open && (
           // The box keeps the cursor while villages are tapped, so the list stays open for the next one.
-          <CommandList onMouseDown={(event) => event.preventDefault()} className="absolute top-full left-0 z-30 mt-1 max-h-72 w-full rounded-lg border border-border bg-popover shadow-md">
+          <CommandList ref={list} style={{ maxHeight: "13.5rem", overflowY: "auto" }} onMouseDown={(event) => event.preventDefault()} className="absolute top-full left-0 z-30 mt-1 w-full overscroll-contain rounded-lg border border-border bg-popover shadow-md">
             <CommandEmpty>{t("replan.noVillage")}</CommandEmpty>
             <CommandGroup>
               {villages.map((village) => {
