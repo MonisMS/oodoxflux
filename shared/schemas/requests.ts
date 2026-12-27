@@ -140,6 +140,10 @@ export interface ServiceOption {
   isTakeHome: boolean;
   /** For work billed by the hour: how long an acre took in finished jobs. Null until there are enough of them. */
   hoursPerAcre: number | null;
+  /** How many can work at the same time. Null for take-home tools. */
+  mostMachines: number | null;
+  /** How many tools of each kind can be lent. */
+  mostTools: Record<string, number>;
 }
 
 export interface RequestFieldSummary {

@@ -12,18 +12,21 @@ export function FieldForm({
   farmerId,
   villages,
   defaultVillageId,
-  onCreated,
+  field,
+  onSaved,
 }: {
   farmerId: number;
   villages: VillageItem[];
   defaultVillageId: number;
-  onCreated: (field: FieldItem) => void;
+  /** Only corrects the size of this one. */
+  field?: FieldItem;
+  onSaved: (field: FieldItem) => void;
 }) {
   const { t } = useTranslation();
   const [label, setLabel] = useState("");
   const [villageId, setVillageId] = useState<number | "">(defaultVillageId);
-  const [enteredArea, setEnteredArea] = useState("");
-  const [enteredUnit, setEnteredUnit] = useState<AreaUnit>("bigha");
+  const [enteredArea, setEnteredArea] = useState(field ? String(Number(field.enteredArea)) : "");
+  const [enteredUnit, setEnteredUnit] = useState<AreaUnit>(field?.enteredUnit ?? "bigha");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -41,12 +44,12 @@ export function FieldForm({
     }
     setBusy(true);
     try {
-      const created = await call<FieldItem>(`/api/farmers/${farmerId}/fields`, {
-        body: { villageId, label, enteredArea, enteredUnit },
-      });
+      const saved = field
+        ? await call<FieldItem>(`/api/farmers/${farmerId}/fields/${field.id}`, { method: "PATCH", body: { enteredArea, enteredUnit } })
+        : await call<FieldItem>(`/api/farmers/${farmerId}/fields`, { body: { villageId, label, enteredArea, enteredUnit } });
       setLabel("");
       setEnteredArea("");
-      onCreated(created);
+      onSaved(saved);
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
       setError(err.status === 0 ? t("errors.noConnection") : t(`api.${err.code}`, err.message));
@@ -63,7 +66,7 @@ export function FieldForm({
           {error}
         </p>
       )}
-      <div className="grid gap-4">
+      {!field && <div className="grid gap-4">
         <label className="block text-sm font-medium">
           <span className="mb-1.5 block">{t("farmers.fieldName")}</span>
           <input name="label" autoComplete="off"
@@ -89,7 +92,7 @@ export function FieldForm({
           />
           {fields.villageId && <span className="mt-1 block text-danger">{t(fields.villageId)}</span>}
         </div>
-      </div>
+      </div>}
 
       <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
         <label className="block text-sm font-medium">
@@ -134,7 +137,7 @@ export function FieldForm({
       )}
 
       <button type="submit" disabled={busy} className={`${ui.primary} justify-self-start`}>
-        {busy ? t("auth.wait") : t("farmers.saveField")}
+        {busy ? t("auth.wait") : t(field ? "farmers.saveSize" : "farmers.saveField")}
       </button>
     </form>
   );

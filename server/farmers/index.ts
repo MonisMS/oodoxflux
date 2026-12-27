@@ -8,6 +8,7 @@ import { moneyOf } from "../billing";
 import { farmerLink } from "./link";
 import { isUniqueViolation } from "./pg-errors";
 import { audit, type Actor } from "../scheduling/bookings";
+import { lockSchedule } from "../scheduling/calendar";
 import { toAcres } from "@/shared/format";
 import {
   MAX_FIELD_ACRES,
@@ -23,6 +24,7 @@ import {
   type FarmerUpdateInput,
   type FieldCreateInput,
   type FieldItem,
+  type FieldSizeInput,
   type GroupOption,
   type VillageItem,
 } from "@/shared/schemas/farmers";
@@ -350,12 +352,30 @@ export async function updateFarmer(tx: Tx, id: number, input: FarmerUpdateInput,
     await tx.execute(sql`UPDATE notification_outbox
       SET to_phone = ${input.phone}, body = replace(body, ${farmerLink(id, current.linkVersion)}, ${farmerLink(id, current.linkVersion + 1)})
       WHERE to_phone = ${current.phone} AND status = 'queued' AND template_code NOT IN ('breakdown_alert', 'mechanic_alert')`);
+    // Their open requests too, or staff would call the old number and could not book them.
+    await tx.execute(sql`UPDATE booking_request SET caller_phone = ${input.phone}
+      WHERE farmer_id = ${id} AND caller_phone = ${current.phone} AND status IN ('new', 'called_back')`);
   }
 
   const changed = Object.entries(input)
     .filter(([, value]) => value !== undefined)
     .map(([key]) => key);
   await audit(tx, actor, "farmer.updated", "farmer", id, { changed, linkRotated: phoneChanged });
+}
+
+function acresOf(input: FieldSizeInput, acresPerBigha: string): string {
+  let areaAcres: string;
+  try {
+    areaAcres = toAcres(input.enteredArea, input.enteredUnit, acresPerBigha);
+  } catch (error) {
+    const message = error instanceof RangeError ? error.message : "Check the field size.";
+    throw new AppError(400, "BAD_AREA", message, { enteredArea: message });
+  }
+  if (Number(areaAcres) > MAX_FIELD_ACRES) {
+    const message = `A field can be at most ${MAX_FIELD_ACRES} acres.`;
+    throw new AppError(400, "BAD_AREA", message, { enteredArea: message });
+  }
+  return areaAcres;
 }
 
 export async function addField(tx: Tx, farmerId: number, input: FieldCreateInput, actor: Actor): Promise<FieldItem> {
@@ -380,17 +400,7 @@ export async function addField(tx: Tx, farmerId: number, input: FieldCreateInput
     throw new AppError(400, "BAD_VILLAGE", "Choose a village from the list.", { villageId: "fieldErrors.choose" });
   }
 
-  let areaAcres: string;
-  try {
-    areaAcres = toAcres(input.enteredArea, input.enteredUnit, village.acresPerBigha);
-  } catch (error) {
-    const message = error instanceof RangeError ? error.message : "Check the field size.";
-    throw new AppError(400, "BAD_AREA", message, { enteredArea: message });
-  }
-  if (Number(areaAcres) > MAX_FIELD_ACRES) {
-    const message = `A field can be at most ${MAX_FIELD_ACRES} acres.`;
-    throw new AppError(400, "BAD_AREA", message, { enteredArea: message });
-  }
+  const areaAcres = acresOf(input, village.acresPerBigha);
 
   const [dup] = await rows<{ id: number }>(
     tx,
@@ -449,4 +459,23 @@ export async function addField(tx: Tx, farmerId: number, input: FieldCreateInput
     villageNameHi: village.nameHi,
     districtName: village.districtName,
   };
+}
+
+/** Corrects a size typed wrong. Jobs still waiting for a time follow it. A job with a time keeps the hours that were promised. */
+export async function correctFieldSize(tx: Tx, farmerId: number, fieldId: number, input: FieldSizeInput, actor: Actor): Promise<FieldItem> {
+  await lockSchedule(tx);
+  const [field] = await rows<{ areaAcres: string; acresPerBigha: string }>(
+    tx,
+    sql`SELECT fl.area_acres::text AS "areaAcres", d.acres_per_bigha::text AS "acresPerBigha"
+        FROM field fl JOIN village v ON v.id = fl.village_id JOIN district d ON d.id = v.district_id
+        WHERE fl.id = ${fieldId} AND fl.farmer_id = ${farmerId} FOR UPDATE OF fl`,
+  );
+  if (!field) throw new AppError(404, "NOT_FOUND", "Field not found.");
+  const areaAcres = acresOf(input, field.acresPerBigha);
+  await tx.execute(sql`UPDATE field SET area_acres = ${areaAcres}, entered_area = ${input.enteredArea}, entered_unit = ${input.enteredUnit}::area_unit WHERE id = ${fieldId}`);
+  // Only those booked for the whole field: a part of it was typed on purpose.
+  await tx.execute(sql`UPDATE booking b SET estimated_quantity = ${areaAcres}::numeric FROM rental_service rs
+    WHERE rs.id = b.rental_service_id AND rs.billing_unit = 'acre' AND b.field_id = ${fieldId} AND b.status = 'queued' AND b.estimated_quantity = ${field.areaAcres}::numeric`);
+  await audit(tx, actor, "field.resized", "field", fieldId, { from: field.areaAcres, to: areaAcres, enteredArea: input.enteredArea, enteredUnit: input.enteredUnit });
+  return (await listFields(tx, farmerId)).find((each) => each.id === fieldId)!;
 }

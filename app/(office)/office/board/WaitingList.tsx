@@ -1,9 +1,10 @@
 "use client";
-import { Search } from "lucide-react";
+import { ArrowUp, Ellipsis, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Empty, Notice, Section, Segments, Sheet, Paged } from "@/components/kit";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { ui } from "@/lib/ui";
 import { indiaDay } from "@/shared/dates";
@@ -12,8 +13,6 @@ import { Day } from "../khata/parts";
 import { QueuePlan } from "./QueuePlan";
 import { OnlyOne, ReasonForm, useName } from "./parts";
 import { SlotForm } from "./SlotForm";
-
-const ACTION = "px-3! md:min-h-9!";
 
 /** Farmers waiting for a machine, first asked first, for each service. */
 export function WaitingList({ rows, linked = null, onBooked, onPlanned }: { rows: QueueRow[]; /** Show only this booking, while it still waits. */ linked?: number | null; onBooked: (day: string, farmer: string) => void; onPlanned: (day: string) => void }) {
@@ -66,11 +65,11 @@ export function WaitingList({ rows, linked = null, onBooked, onPlanned }: { rows
             <table className="data md:table-fixed">
               <thead>
                 <tr>
-                  <th className="md:w-[25%]">{t("home.farmer")}</th>
+                  <th className="md:w-[30%]">{t("home.farmer")}</th>
                   <th className="md:w-[13%]">{t("auth.phone")}</th>
                   <th>{t("board.work")}</th>
                   <th className="md:w-[12%]">{t("board.queue.wants")}</th>
-                  <th className="md:w-[34%]"><span className="sr-only">{t("replan.action")}</span></th>
+                  <th className="md:w-[22%]"><span className="sr-only">{t("replan.action")}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -94,10 +93,15 @@ export function WaitingList({ rows, linked = null, onBooked, onPlanned }: { rows
                     <td className="wide-only"><span className={row.preferredDate < today ? "text-gold-700" : ""}><Day day={row.preferredDate} /></span></td>
                     <td className="max-md:pl-8!">
                       <span className="flex flex-wrap items-center gap-1.5 max-md:mt-2 md:justify-end">
-                        {row.suggestedHours === null && <Link href={`/office/tools?booking=${row.bookingId}`} className={`${ui.ghost} ${ACTION}`}>{t("tools.handOut")}</Link>}
-                        {row.suggestedHours !== null && <button type="button" className={`${ui.ghost} ${ACTION}`} onClick={ask(row, "time")}>{t("board.queue.give")}</button>}
-                        {row.position > 1 && row.priority < 9 && <button type="button" className={`${ui.quiet} ${ACTION}`} onClick={ask(row, "up")}>{t("board.queue.up")}</button>}
-                        <button type="button" className={`${ui.quiet} ${ACTION} hover:bg-danger-50! hover:text-danger!`} onClick={ask(row, "cancel")}>{t("board.queue.cancel")}</button>
+                        {row.suggestedHours === null && <Link href={`/office/tools?booking=${row.bookingId}`} className={ui.ghost}>{t("tools.handOut")}</Link>}
+                        {row.suggestedHours !== null && <button type="button" className={ui.ghost} onClick={ask(row, "time")}>{t("board.queue.give")}</button>}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild><button type="button" className={`${ui.quiet} w-9 px-0! pointer-coarse:w-11`} aria-label={t("requests.more", { name: row.farmerName })}><Ellipsis aria-hidden size={17} /></button></DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="border-border">
+                            {row.position > 1 && row.priority < 9 && <DropdownMenuItem className="pointer-coarse:min-h-11" onSelect={ask(row, "up")}><ArrowUp aria-hidden /> {t("board.queue.up")}</DropdownMenuItem>}
+                            <DropdownMenuItem className="pointer-coarse:min-h-11" variant="destructive" onSelect={ask(row, "cancel")}><X aria-hidden /> {t("board.cancel")}</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </span>
                     </td>
                   </tr>

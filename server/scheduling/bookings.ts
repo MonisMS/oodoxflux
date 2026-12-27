@@ -51,7 +51,7 @@ export async function placeInSlot(
         WHERE r.cause = 'rain' AND rv.village_id = ${job.villageId} AND coalesce(r.ended_at, r.ends_at) > r.starts_at
           AND r.starts_at < ${end.toISOString()}::timestamptz AND coalesce(r.ended_at, r.ends_at) > ${start.toISOString()}::timestamptz`,
   );
-  if (wet) throw new AppError(409, "TOO_WET", "This village is marked too wet then. Choose a later time, or open it again on the Re-plan screen.");
+  if (wet) throw new AppError(409, "TOO_WET", "The soil in this village is marked wet at that time. Choose a later time, or open it again on the Re-plan screen.");
   if (job.serviceCode === "seed_drill" && job.crop === "soybean") {
     const mm = await rainTotal(tx, job.villageId, indiaDay(start));
     if (mm < SOWING_RAIN_MM)
@@ -159,12 +159,15 @@ async function rateFor(tx: Db, serviceId: number, groupId: number | null, day: s
 }
 
 /** What a booking would cost per acre, hour or day, to tell the farmer before it is made. Null when no price is set. */
-export async function priceFor(db: Db, input: { serviceId: number; farmerId?: number | undefined; day: string }): Promise<{ rate: string | null }> {
+export async function priceFor(db: Db, input: { serviceId: number; farmerId?: number | undefined; day: string }): Promise<{ rate: string | null; minimum: string }> {
   const [farmer] = input.farmerId === undefined ? [] : await rows<{ group: number | null }>(db, sql`SELECT farmer_group_id AS "group" FROM farmer WHERE id = ${input.farmerId}`);
+  // A small job is billed at least this much, so staff must say the same price as the bill.
+  const [service] = await rows<{ minimum: string }>(db, sql`SELECT coalesce(minimum_charge, 0)::text AS minimum FROM rental_service WHERE id = ${input.serviceId}`);
+  const minimum = service?.minimum ?? "0";
   try {
-    return { rate: await rateFor(db, input.serviceId, farmer?.group ?? null, input.day) };
+    return { rate: await rateFor(db, input.serviceId, farmer?.group ?? null, input.day), minimum };
   } catch (error) {
-    if (error instanceof AppError && error.code === "NO_RATE") return { rate: null };
+    if (error instanceof AppError && error.code === "NO_RATE") return { rate: null, minimum };
     throw error;
   }
 }
@@ -218,8 +221,9 @@ export interface BookingResult {
 /**
  * Adds a booking to the queue or, when a slot is given, books it. The farmer's message is saved with it.
  * `group` is the request a whole group shares: already taken, and every family keeps its time.
+ * With `nth` it is the second, third... machine for one farmer, so the same booking may be there already.
  */
-export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor, group?: { requestId: number | null; receivedAt: string }): Promise<BookingResult> {
+export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor, group?: { requestId: number | null; receivedAt: string; nth?: number }): Promise<BookingResult> {
   await lockSchedule(tx);
   const [farmer] = await rows<{ village_id: number; farmer_group_id: number | null }>(
     tx,
@@ -273,7 +277,7 @@ export async function createBooking(tx: Tx, input: BookingCreate, actor: Actor, 
           AND preferred_date = ${input.preferredDate}::date AND status IN ('queued', 'scheduled')
           AND field_id IS NOT DISTINCT FROM ${fieldId}::bigint AND tool_kind IS NOT DISTINCT FROM ${toolKind}::tool_kind`,
   );
-  if (same.length >= (wanted?.machines ?? 1)) throw new AppError(409, "SAME_BOOKING", `This is already saved as booking #${same[0]!.id}.`);
+  if (same.length >= Math.max(wanted?.machines ?? 1, group?.nth ?? 1)) throw new AppError(409, "SAME_BOOKING", `This is already saved as booking #${same[0]!.id}.`);
 
   const rate = await rateFor(tx, input.serviceId, farmer.farmer_group_id, input.preferredDate);
   const seasonId = await seasonFor(tx, input.preferredDate);

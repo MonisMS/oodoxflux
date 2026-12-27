@@ -47,6 +47,22 @@ export const farmerUpdateSchema = z
     error: "fieldErrors.noChange",
   });
 
+const fieldSize = {
+  enteredArea: z.preprocess(
+    (value) => (typeof value === "number" ? String(value) : value),
+    z
+      .string({ error: "fieldErrors.area" })
+      .trim()
+      .regex(AREA_PATTERN, { error: "fieldErrors.areaNumber" })
+      .refine((area) => Number(area) > 0, { error: "fieldErrors.areaZero" })
+      .refine((area) => Number(area) <= MAX_ENTERED_AREA, { error: "fieldErrors.tooLarge" }),
+  ),
+  enteredUnit: z.enum(AREA_UNITS, { error: "fieldErrors.unit" }),
+};
+const sizeOk = (field: { enteredArea: string; enteredUnit: string }) => field.enteredUnit !== "acre" || Number(field.enteredArea) <= MAX_FIELD_ACRES;
+const sizeError = { error: `A field can be at most ${MAX_FIELD_ACRES} acres`, path: ["enteredArea"] };
+export const fieldSizeSchema = z.object(fieldSize).refine(sizeOk, sizeError);
+
 export const fieldCreateSchema = z
   .object({
     villageId: idSchema,
@@ -55,21 +71,9 @@ export const fieldCreateSchema = z
       .trim()
       .min(1, { error: "fieldErrors.fieldName" })
       .max(60, { error: "fieldErrors.fieldNameLong" }),
-    enteredArea: z.preprocess(
-      (value) => (typeof value === "number" ? String(value) : value),
-      z
-        .string({ error: "fieldErrors.area" })
-        .trim()
-        .regex(AREA_PATTERN, { error: "fieldErrors.areaNumber" })
-        .refine((area) => Number(area) > 0, { error: "fieldErrors.areaZero" })
-        .refine((area) => Number(area) <= MAX_ENTERED_AREA, { error: "fieldErrors.tooLarge" }),
-    ),
-    enteredUnit: z.enum(AREA_UNITS, { error: "fieldErrors.unit" }),
+    ...fieldSize,
   })
-  .refine((field) => field.enteredUnit !== "acre" || Number(field.enteredArea) <= MAX_FIELD_ACRES, {
-    error: `A field can be at most ${MAX_FIELD_ACRES} acres`,
-    path: ["enteredArea"],
-  });
+  .refine(sizeOk, sizeError);
 
 export const FARMERS_PER_PAGE = 10;
 export const farmerListQuerySchema = z.object({
@@ -86,6 +90,7 @@ export const farmerLookupQuerySchema = z.object({
 
 export type FarmerCreateInput = z.infer<typeof farmerCreateSchema>;
 export type FarmerUpdateInput = z.infer<typeof farmerUpdateSchema>;
+export type FieldSizeInput = z.infer<typeof fieldSizeSchema>;
 export type FieldCreateInput = z.infer<typeof fieldCreateSchema>;
 export type FarmerListQuery = z.infer<typeof farmerListQuerySchema>;
 

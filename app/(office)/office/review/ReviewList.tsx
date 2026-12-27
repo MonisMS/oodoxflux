@@ -6,6 +6,7 @@ import { useUrlTab } from "@/lib/useUrlTab";
 import { Empty, PageHeader, Tabs, Paged } from "@/components/kit";
 import { When } from "@/components/When";
 import { call } from "@/lib/api-client";
+import { ui } from "@/lib/ui";
 import type { ReviewRow, ReviewState } from "@/shared/schemas/review";
 import { useName } from "../board/parts";
 import { Problem, useErrorText } from "../khata/parts";
@@ -72,8 +73,8 @@ export function ReviewList() {
                   )}
                   <td className="num end whitespace-nowrap text-sm font-semibold">
                     {job.state === "agreed" && job.complete
-                      ? <Link href={`/office/khata/${job.farmerId}`} className="relative z-10 inline-flex items-center text-brand-700 hover:underline pointer-coarse:min-h-11">{t("review.toBill")}</Link>
-                      : <span className="text-brand-700">{t(job.state === "disputed" ? "review.settle" : "review.open")}</span>}
+                      ? <Link href={`/office/khata/${job.farmerId}`} className={`${ui.ghost} relative z-10`}>{t("review.toBill")}</Link>
+                      : <span className={ui.ghost}>{t(job.state === "disputed" ? "review.settle" : "review.open")}</span>}
                   </td>
                 </tr>
               ))}

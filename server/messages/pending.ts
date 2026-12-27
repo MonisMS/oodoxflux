@@ -56,7 +56,7 @@ export async function pendingMessages(db: Db, id?: number) {
         WHEN o.template_code IN ('new_time','job_continues')
           THEN o.id = o.latest_id AND b.status = 'scheduled' AND b.farmer_id = f.id
         WHEN o.template_code = 'breakdown_delay'
-          THEN b.status = 'scheduled' AND b.farmer_id = f.id
+          THEN o.id = o.latest_id AND b.status = 'scheduled' AND b.farmer_id = f.id
         WHEN o.template_code IN ('booking_queued','back_in_queue','job_waits')
           THEN o.id = o.latest_id AND b.status = 'queued' AND b.farmer_id = f.id
         WHEN o.template_code = 'bill_ready' THEN NOT i.is_void AND i.farmer_id = f.id

@@ -1,16 +1,17 @@
 "use client";
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Problem } from "@/app/(office)/office/khata/parts";
 import { Field } from "@/components/Field";
 import { Badge, Section, Sheet, type Tone, Paged } from "@/components/kit";
+import { RowMenu } from "@/components/RowMenu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { call } from "@/lib/api-client";
 import { ui } from "@/lib/ui";
 import { useAction } from "@/lib/use-action";
 import { rupees } from "@/shared/money";
 import type { Claim, ClaimStatus, Loan, RatesBoard } from "@/shared/schemas/rates";
-import { rowButton } from "./row";
 
 const KEY = "rates";
 
@@ -72,8 +73,10 @@ function LoanLine({ loan }: { loan: Loan }) {
       <td>{loan.dueOn ? <Badge tone={loan.late ? "bad" : "neutral"}>{t(loan.late ? "rates.late" : "rates.due")} <span className="ml-1"><FullDay day={loan.dueOn} /></span></Badge> : <Badge tone="good">{t("rates.allPaid")}</Badge>}</td>
       <td className="num end font-semibold">{rupees(loan.emi)}</td>
       <td className="num">
-        {loan.dueOn && <button type="button" className={rowButton} disabled={busy} onClick={() => window.confirm(t("rates.sure", { amount: rupees(loan.emi), name: loan.lender })) && void run(() => call(`/api/loans/${loan.id}/pay`, { body: { dueOn: loan.dueOn } }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>}
-        {loan.untouched && <button type="button" className={`${rowButton} text-danger! hover:bg-danger-50 ml-2`} disabled={busy} onClick={() => window.confirm(t("rates.removeLoanSure", { lender: loan.lender })) && void run(() => call(`/api/loans/${loan.id}`, { method: "DELETE" }))}>{t("rates.remove")}</button>}
+        <div className="flex flex-wrap items-center gap-1.5 max-md:mt-2 md:-my-1 md:justify-end">
+          {loan.dueOn && <button type="button" className={ui.ghost} disabled={busy} onClick={() => window.confirm(t("rates.sure", { amount: rupees(loan.emi), name: loan.lender })) && void run(() => call(`/api/loans/${loan.id}/pay`, { body: { dueOn: loan.dueOn } }))}>{busy ? t("auth.wait") : t("rates.markPaid")}</button>}
+          {loan.untouched && <RowMenu label={t("rates.more", { name: loan.machine })} disabled={busy}><DropdownMenuItem variant="destructive" className="pointer-coarse:min-h-11" onSelect={() => window.confirm(t("rates.removeLoanSure", { lender: loan.lender })) && void run(() => call(`/api/loans/${loan.id}`, { method: "DELETE" }))}><X aria-hidden /> {t("rates.remove")}</DropdownMenuItem></RowMenu>}
+        </div>
         <Problem text={problem} />
       </td>
     </tr>
@@ -99,12 +102,17 @@ function ClaimLine({ claim }: { claim: Claim }) {
       <td><Badge tone={TONE[claim.status]}>{t(`rates.claim.${claim.status}`)}{date && claim.status !== "rejected" && <span className="ml-1"><FullDay day={date} /></span>}</Badge></td>
       <td className="num end font-semibold">{rupees(claim.received ?? claim.amount)}</td>
       <td className="num">
-        <div className="flex flex-wrap gap-x-2 md:justify-end">
-          {claim.status === "draft" && <button type="button" className={rowButton} disabled={busy} onClick={() => sure("submitted")}>{t("rates.move.submitted")}</button>}
-          {claim.status === "submitted" && <button type="button" className={rowButton} disabled={busy} onClick={() => sure("approved")}>{t("rates.move.approved")}</button>}
-          {claim.status === "approved" && <button type="button" className={rowButton} disabled={busy} aria-haspopup="dialog" onClick={() => setReceiving(true)}>{t("rates.move.received")}</button>}
-          {(claim.status === "submitted" || claim.status === "approved") && <button type="button" className={`${rowButton} text-danger! hover:bg-danger-50`} disabled={busy} onClick={() => sure("rejected")}>{t("rates.move.rejected")}</button>}
-          {claim.status === "draft" && <button type="button" className={`${rowButton} text-danger! hover:bg-danger-50`} disabled={busy} onClick={() => window.confirm(t("rates.removeClaimSure", { scheme: claim.scheme })) && void run(() => call(`/api/claims/${claim.id}`, { method: "DELETE" }))}>{t("rates.remove")}</button>}
+        <div className="flex flex-wrap items-center gap-1.5 max-md:mt-2 md:-my-1 md:justify-end">
+          {claim.status === "draft" && <button type="button" className={ui.ghost} disabled={busy} onClick={() => sure("submitted")}>{t("rates.move.submitted")}</button>}
+          {claim.status === "submitted" && <button type="button" className={ui.ghost} disabled={busy} onClick={() => sure("approved")}>{t("rates.move.approved")}</button>}
+          {claim.status === "approved" && <button type="button" className={ui.ghost} disabled={busy} aria-haspopup="dialog" onClick={() => setReceiving(true)}>{t("rates.move.received")}</button>}
+          {(claim.status === "submitted" || claim.status === "approved" || claim.status === "draft") && (
+            <RowMenu label={t("rates.more", { name: claim.machine })} disabled={busy}>
+              {claim.status === "draft"
+                ? <DropdownMenuItem variant="destructive" className="pointer-coarse:min-h-11" onSelect={() => window.confirm(t("rates.removeClaimSure", { scheme: claim.scheme })) && void run(() => call(`/api/claims/${claim.id}`, { method: "DELETE" }))}><X aria-hidden /> {t("rates.remove")}</DropdownMenuItem>
+                : <DropdownMenuItem variant="destructive" className="pointer-coarse:min-h-11" onSelect={() => sure("rejected")}><X aria-hidden /> {t("rates.move.rejected")}</DropdownMenuItem>}
+            </RowMenu>
+          )}
         </div>
         {!receiving && <Problem text={problem} />}
         <Sheet title={t("rates.move.received")} note={`${claim.machine}, ${claim.scheme}`} open={receiving} onClose={() => setReceiving(false)}>

@@ -35,6 +35,27 @@
     "skip": "Skip to the page"
   },
   "messages": {
+    "read": "Read the message to {{name}}",
+    "kindLabel": "Kind of message",
+    "allKinds": "All messages",
+    "kind": {
+      "bill_ready": "Bill ready",
+      "booking_confirmed": "Booking confirmed",
+      "job_completed": "Job finished",
+      "request_received": "Call received",
+      "booking_queued": "In the waiting list",
+      "back_in_queue": "In the waiting list",
+      "new_time": "New time",
+      "job_continues": "New time",
+      "job_waits": "In the waiting list",
+      "breakdown_delay": "Machine breakdown",
+      "breakdown_alert": "Machine breakdown",
+      "mechanic_alert": "For the mechanic",
+      "dues_reminder": "Payment reminder",
+      "tool_overdue": "Tool is late",
+      "straw_reaper_offer": "Straw reaper offer",
+      "other": "Message"
+    },
     "noLongerPending": "This message is no longer pending. The list has been refreshed.",
     "empty": "No messages waiting to be sent.",
     "emptySent": "No sent messages yet.",
@@ -43,12 +64,11 @@
     "retry": "Try again",
     "retryError": "Could not queue the message again. Try again.",
     "saveError": "Could not mark the message as sent. Try again.",
-    "open": "Open WhatsApp",
+    "open": "WhatsApp",
     "mark": "Mark as sent",
-    "openSms": "Open SMS",
+    "openSms": "Send by SMS",
     "smsText_one": "Short SMS text ({{count}} SMS)",
     "smsText_other": "Short SMS text ({{count}} SMS)",
-    "smsHelp": "For a farmer without WhatsApp, open this page on a phone with a SIM and use SMS. Your mobile plan decides if an SMS costs money.",
     "confirm": "Have you sent this message? How?",
     "sentBy": {
       "whatsapp": "Sent on WhatsApp",
@@ -100,7 +120,7 @@
     "farmers": "Farmers",
     "machines": "Service and parts",
     "messages": "Messages",
-    "flow": "Where things stand",
+    "flow": "Insights",
     "newBooking": "New booking"
   },
   "auth": {
@@ -191,7 +211,7 @@
     "NOT_ENOUGH_PARTS": "There are not that many of this part in the store.",
     "SERVICE_SAVED": "A service at this reading is already saved.",
     "PART_EXISTS": "A part with this number is already saved.",
-    "SLOT_NOT_FREE": "That machine or operator is not free at this time. Choose another time.",
+    "SLOT_NOT_FREE": "That machine or operator is unavailable at this time. Choose another time.",
     "NOT_BROKEN": "That machine is not under repair.",
     "PRICE_PLANNED": "A price already starts on that day or later. Remove it, or choose a later day.",
     "PRICE_STARTED": "This price has already started. Set a new price instead.",
@@ -245,7 +265,7 @@
     "SERVICE_DUE": "That machine needs its service first. Choose another machine.",
     "TIME_CHANGED": "This time has changed again. Open the page once more.",
     "TOOLS_ARE_LENT": "Tools are handed out from the Tools screen.",
-    "TOO_WET": "This village is too wet then. Choose a later time.",
+    "TOO_WET": "The soil in this village is wet at that time. Choose a later time.",
     "TRY_AGAIN": "Someone else changed this at the same moment. Try again.",
     "USE_RESCHEDULE": "This booking already has a time. Move it instead.",
     "WAITING_FOR_RAIN": "Soybean sowing waits until 100 mm of rain. This village has not reached it yet. The booking will stay in the queue.",
@@ -301,6 +321,8 @@
       "bigha": "Bigha",
       "acre": "Acre"
     },
+    "fixSize": "Correct the size",
+    "saveSize": "Save size",
     "saveField": "Save field",
     "bighaPreview": "{{entered}} bigha = {{acres}} acres ({{district}}: 1 bigha = {{factor}} acre)",
     "acrePreview": "Saved as {{acres}} acres",
@@ -429,7 +451,7 @@
   },
   "rain": {
     "intro": "Track rainfall since 1 June for each village. Soybean sowing waits until a village reaches 100 mm.",
-    "tooWetLink": "Field too wet today? Open Re-plan.",
+    "tooWetLink": "Wet soil today? Open Re-plan.",
     "logTitle": "Enter rainfall",
     "date": "Date",
     "mm": "Rainfall (mm)",
@@ -473,7 +495,7 @@
       "get": "Get a time",
       "miss": "Miss out",
       "days": "Sowing days:",
-      "wetDay": "Fields are too wet on the day of the rain, so work starts the day after.",
+      "wetDay": "The soil is wet on the day of the rain, so work starts the day after.",
       "around": "Farmers are planned in queue order, around everything already booked.",
       "everyone": "Everyone gets a time. Nothing more is needed.",
       "choices": "What would help?",
@@ -585,9 +607,9 @@
     "title": "Your bookings and bills",
     "newTime": "New time for your booking",
     "why": {
-      "rain": "The field is too wet.",
+      "rain": "The soil is wet.",
       "breakdown": "The machine broke down.",
-      "leave": "The operator is away."
+      "leave": "The operator is unavailable."
     },
     "before": "Before",
     "now": "New time",
@@ -660,16 +682,29 @@
     "seeQueue": "See the queue"
   },
   "replan": {
+    "findVillage": "Search or choose villages",
+    "noVillage": "No village with this name.",
+    "isChosen": "chosen",
+    "leaveOut": "Remove {{name}}",
+    "clear": "Clear all",
+    "allDone": "Nothing is blocked, and nobody needs a call.",
+    "past_one": "{{count}} past re-plan",
+    "past_other": "{{count}} past re-plans",
+    "until": "until",
+    "callsLeft_one": "{{calls}} of {{count}} farmer to call",
+    "callsLeft_other": "{{calls}} of {{count}} farmers to call",
+    "noCall_one": "{{count}} farmer, no call needed",
+    "noCall_other": "{{count}} farmers, no call needed",
     "title": "Re-plan",
     "intro": "Rain, a breakdown or leave? See new times first. Nothing changes until you approve.",
     "cause": {
-      "rain": "Too wet",
-      "breakdown": "Machine broke down",
-      "leave": "Operator away"
+      "rain": "Wet soil",
+      "breakdown": "Machine breakdown",
+      "leave": "Operator unavailable"
     },
-    "villages": "Which villages are too wet?",
+    "villages": "Which villages have wet soil?",
     "machine": "Which machine?",
-    "operator": "Who is away?",
+    "operator": "Which operator is unavailable?",
     "choose": "Choose",
     "from": "From",
     "to": "Until",
@@ -695,9 +730,8 @@
     "changed": "{{count}} had changed and were left alone.",
     "recent": "Recent re-plans",
     "noRecent": "No re-plans yet.",
-    "open": "Still blocked",
     "end": {
-      "rain": "Dry now, open again",
+      "rain": "Soil is dry, open again",
       "breakdown": "Repaired, open again",
       "leave": "Back now, open again"
     },
@@ -720,8 +754,6 @@
     "sameTimeKept": "Same time, other machine or operator",
     "jobs_one": "{{count}} job",
     "jobs_other": "{{count}} jobs",
-    "toCall_one": "{{count}} to call",
-    "toCall_other": "{{count}} to call",
     "send": "Send the messages",
     "sum": {
       "move_one": "{{count}} gets a new time",
@@ -759,7 +791,7 @@
       "acresDone": "Enter 0 or more, and less than the whole field.",
       "note": "Say what went wrong."
     },
-    "broken": "Broken in the field",
+    "broken": "Field breakdowns",
     "rest": "Rest of the field",
     "waiting": "waiting in the queue",
     "later_one": "{{count}} later job needs another machine",
@@ -1201,7 +1233,6 @@
       "upSave": "Move to the front",
       "saved": "{{name}} is booked. The message is ready to send.",
       "see": "See on the board",
-      "cancel": "Cancel",
       "wantsShort": "wants",
       "maxPriority": "This farmer is already as high as they can go: number {{position}}.",
       "onlyOne": "Only {{name}} is shown.",
@@ -1495,7 +1526,7 @@
       "tool": "Choose a tool",
       "days": "Enter 1 to 30 days",
       "condition": "Choose the condition",
-      "damage": "Enter the damage in rupees",
+      "damage": "Enter the damage in rupees, or 0 if there is nothing to pay",
       "note": "Write what is damaged",
       "inspectionNote": "Explain the issue on this item",
       "lostConfirm": "Confirm before returning the deposit for a lost tool"
@@ -1530,7 +1561,6 @@
     "broken": "Under repair",
     "service": "Service by engine hours",
     "serviceHelp": "A machine past its service cannot be booked until the service is done.",
-    "noEngine": "No engine, so no service by hours:",
     "note": "What was done?",
     "labour": "Labour in rupees",
     "part": "Part used",
@@ -1771,6 +1801,7 @@
     "saved": "Saved. This account is settled."
   },
   "rates": {
+    "more": "More for {{name}}",
     "sure": "Mark {{amount}} to {{name}} as paid?",
     "title": "Rates and pay",
     "intro": "Prices, operator pay, EMIs, subsidies and the size of a bigha.",
@@ -1808,7 +1839,7 @@
     "noWork": "Nobody worked on these days.",
     "sum": "{{hours}} h × {{wage}}",
     "hours": "{{hours}} h",
-    "markPaid": "Mark as paid",
+    "markPaid": "Mark paid",
     "paid": "Paid",
     "payState": {
       "paid": "Some of these days are already in a payout",
@@ -1841,9 +1872,9 @@
       "rejected": "Rejected"
     },
     "move": {
-      "submitted": "Mark as submitted",
-      "approved": "Mark as approved",
-      "received": "Mark as received",
+      "submitted": "Submit",
+      "approved": "Approve",
+      "received": "Received",
       "rejected": "Mark as rejected"
     },
     "receivedAmount": "Amount received (₹)",
@@ -2118,6 +2149,7 @@
     "loginTitle": "Login"
   },
   "fieldErrors": {
+    "fleet": "We do not have that many available",
     "machines": "Choose a number we have, up to 3",
     "phone": "Enter a 10-digit mobile number starting with 6 to 9",
     "farmerName": "Enter the farmer's name",
@@ -2177,7 +2209,7 @@
     "empty": "Nothing was recorded. Try again."
   },
   "flow": {
-    "title": "Where things stand",
+    "title": "Insights",
     "note": "Tap any part of the chart to see who is behind it.",
     "tabs": {
       "requests": "Requests",
@@ -2325,6 +2357,18 @@
     "declinedHelp": "The office could not take this one. Call the office to know why."
   },
   "desk": {
+    "minimum": "minimum charge {{amount}}",
+    "doneNote": "{{name}} has a time. Send the message to tell them.",
+    "waitNote": "{{name}} is in the queue and gets a time when a machine is free.",
+    "inList": "Waiting for a time",
+    "machines": "Machines",
+    "tools": "Tools",
+    "most": "{{count}} available",
+    "eachDoes": "{{amount}} {{unit}} each",
+    "machineCount_one": "{{count}} machine",
+    "machineCount_other": "{{count}} machines",
+    "toolCount_one": "{{count}} tool",
+    "toolCount_other": "{{count}} tools",
     "title": "New booking",
     "note": "Fill in the details, pick a time, and confirm.",
     "checkTitle": "Check and confirm",
@@ -2363,8 +2407,8 @@
       "estimatedQuantity": "Enter a number up to 500",
       "preferredDate": "Choose today or a later day"
     },
-    "doneTitle": "{{name}} has a time",
-    "waitTitle": "{{name}} is in the waiting list",
+    "doneTitle": "Booking confirmed",
+    "waitTitle": "Added to the waiting list",
     "number": "Booking #{{id}}",
     "time": "Work starts",
     "machine": "Machine",
@@ -2432,7 +2476,6 @@
       "operator": "Operator",
       "amount": "{{amount}} {{unit}}"
     },
-    "cutShort": "Can't finish now?",
     "saveLater": "Save for later",
     "noteForOperator": "Note for the operator (optional)",
     "owes": "Owes {{amount}}.",

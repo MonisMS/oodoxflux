@@ -187,7 +187,7 @@ function OutList({ out }: { out: ToolOut[] }) {
                   <td className="num end">
                     <span className="flex flex-wrap justify-end gap-1.5">
                       {row.lateDays > 0 && <button type="button" className={ui.quiet} aria-haspopup="dialog" onClick={() => setCalling(row.id)}>{t("tools.logCall")}</button>}
-                      <button type="button" className={ui.secondary} aria-haspopup="dialog" onClick={() => setOpen(row.id)}>{t("tools.takeBack")}</button>
+                      <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen(row.id)}>{t("tools.takeBack")}</button>
                     </span>
                   </td>
                 </tr>
@@ -255,8 +255,9 @@ function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) =>
   const [checks, setChecks] = useState(allFine);
   const depositPaise = toPaise(row.deposit);
   // Until the amount can be read, nothing is worked out from it.
-  const damageValid = damage.trim() === "" || /^\d{1,7}(\.\d{1,2})?$/.test(damage.trim());
-  const damageError = errorOf("damageCharge") ?? (damageValid ? undefined : t("tools.errors.damage"));
+  const needsDamage = condition === "damaged" || condition === "lost";
+  const damageValid = (damage.trim() === "" && !needsDamage) || /^\d{1,7}(\.\d{1,2})?$/.test(damage.trim());
+  const damageError = errorOf("damageCharge") ?? (damageValid || damage.trim() === "" ? undefined : t("tools.errors.damage"));
   const damagePaise = damageValid ? toPaise(damage) : BigInt(0);
   const fromDepositPaise = damagePaise < depositPaise ? damagePaise : depositPaise;
   const extraDamagePaise = damagePaise > depositPaise ? damagePaise - depositPaise : BigInt(0);
@@ -269,7 +270,7 @@ function ReturnForm({ row, done }: { row: ToolOut; done: (result: Settlement) =>
     void run(() => call<Settlement>(`/api/tool-checkouts/${row.id}/return`, {
       body: {
         condition,
-        damageCharge: damage || 0,
+        damageCharge: damage.trim() || undefined,
         damageNote: text("damageNote"),
         confirmLostRefund: condition === "lost" && damagePaise === BigInt(0) ? confirmLostRefund : undefined,
         method,
@@ -382,7 +383,7 @@ function WaitingList({ board }: { board: ToolBoard }) {
                   <td className="wide-only">{t("tools.days", { count: row.days })}</td>
                   <td className="num end">
                     {row.ready
-                      ? <button type="button" className={ui.secondary} aria-haspopup="dialog" onClick={() => setOpen(row.bookingId)}>{t("tools.handOut")}</button>
+                      ? <button type="button" className={ui.ghost} aria-haspopup="dialog" onClick={() => setOpen(row.bookingId)}>{t("tools.handOut")}</button>
                       : <span className="text-sm text-muted">{t("tools.waits")}</span>}
                   </td>
                 </tr>
@@ -499,7 +500,7 @@ function Unbilled({ rows, onSettled }: { rows: ToolBoard["unbilled"]; onSettled:
           {page.map((row) => (
             <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <span><span className="font-medium">{row.code}</span> · {row.farmerName}</span>
-              <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call<Settlement>(`/api/tool-checkouts/${row.id}/bill`, { method: "POST" }), (result) => onSettled(`${row.code}, ${row.farmerName}`, result))}>{t("tools.makeBill")}</button>
+              <button type="button" className={ui.ghost} disabled={busy} onClick={() => void run(() => call<Settlement>(`/api/tool-checkouts/${row.id}/bill`, { method: "POST" }), (result) => onSettled(`${row.code}, ${row.farmerName}`, result))}>{t("tools.makeBill")}</button>
             </li>
           ))}
         </ul>
@@ -523,7 +524,7 @@ function Store({ store }: { store: StoreTool[] }) {
               {page.map((tool) => (
                 <li key={tool.id} className="flex items-center justify-between gap-3 py-3">
                   <span><span className="font-medium">{tool.code}</span><span className="block text-sm text-muted">{t(`tools.kind.${tool.kind}`)}</span></span>
-                  <button type="button" className={ui.secondary} disabled={busy} onClick={() => void run(() => call(`/api/tools/${tool.id}/repaired`, { method: "POST" }))}>{t("tools.repaired")}</button>
+                  <button type="button" className={ui.ghost} disabled={busy} onClick={() => void run(() => call(`/api/tools/${tool.id}/repaired`, { method: "POST" }))}>{t("tools.repaired")}</button>
                 </li>
               ))}
             </ul>

@@ -46,7 +46,7 @@ export const handOutSchema = z
 export const takeBackSchema = z
   .object({
     condition: z.enum(["good", "worn", "damaged", "lost"], { error: "tools.errors.condition" }),
-    damageCharge: z.preprocess(parseStrictNumber, z.number({ error: "tools.errors.damage" }).min(0, { error: "tools.errors.damage" }).max(50_000, { error: "tools.errors.damage" }).multipleOf(0.01, { error: "tools.errors.damage" }).default(0)),
+    damageCharge: z.preprocess(parseStrictNumber, z.number({ error: "tools.errors.damage" }).min(0, { error: "tools.errors.damage" }).max(50_000, { error: "tools.errors.damage" }).multipleOf(0.01, { error: "tools.errors.damage" }).optional()),
     damageNote: z.string().trim().max(200, { error: "tools.errors.note" }).optional(),
     /** Explicit confirmation required before returning the full deposit for a lost tool. */
     confirmLostRefund: z.boolean().optional(),
@@ -56,7 +56,11 @@ export const takeBackSchema = z
     inspection: uniqueInspection,
   })
   .superRefine((input, ctx) => {
-    const needsNote = input.damageCharge > 0 || input.condition === "damaged" || input.condition === "lost";
+    // Left empty it would give the whole deposit back, so nothing to pay is typed as 0.
+    if ((input.condition === "damaged" || input.condition === "lost") && input.damageCharge === undefined) {
+      ctx.addIssue({ code: "custom", path: ["damageCharge"], message: "tools.errors.damage" });
+    }
+    const needsNote = (input.damageCharge ?? 0) > 0 || input.condition === "damaged" || input.condition === "lost";
     if (needsNote && (input.damageNote ?? "").length < 3) {
       ctx.addIssue({ code: "custom", path: ["damageNote"], message: "tools.errors.note" });
     }

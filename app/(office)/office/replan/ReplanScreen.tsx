@@ -10,6 +10,7 @@ import { ApiError, call } from "@/lib/api-client";
 import { machineType } from "@/lib/machine-text";
 import { ui } from "@/lib/ui";
 import { replanPreviewSchema, type ReplanApply, type ReplanEvent, type ReplanJob, type ReplanResult } from "@/shared/schemas/replan";
+import { VillagesPicker } from "./VillagesPicker";
 
 const CAUSES = [
   { value: "rain", icon: CloudRain },
@@ -116,15 +117,7 @@ export function ReplanScreen({ villages, machines, operators, from, to, broken, 
                 <legend className="mb-1.5 text-sm font-medium">
                   {t("replan.villages")}{form.villageIds.length > 0 && <span className="font-normal text-muted"> ({form.villageIds.length})</span>}
                 </legend>
-                <div className="grid grid-cols-2 gap-x-4 overflow-y-auto border-y border-line py-2 max-sm:max-h-72 sm:grid-cols-4">
-                  {villages.map((v) => (
-                    <label key={v.id} className="flex min-h-8 items-center gap-2.5 text-sm pointer-coarse:min-h-11 has-checked:font-medium">
-                      <input name="choice" type="checkbox" className="size-4 shrink-0 pointer-coarse:size-5" checked={form.villageIds.includes(v.id)}
-                        onChange={(e) => set({ villageIds: e.target.checked ? [...form.villageIds, v.id] : form.villageIds.filter((id) => id !== v.id) })} />
-                      {(i18n.language === "hi" && v.nameHi) || v.name}
-                    </label>
-                  ))}
-                </div>
+                <VillagesPicker villages={villages} value={form.villageIds} invalid={Boolean(errors.villageIds)} onChange={(villageIds) => set({ villageIds })} />
                 <Problem text={errors.villageIds} />
               </fieldset>
             )}
@@ -213,7 +206,7 @@ export function ReplanScreen({ villages, machines, operators, from, to, broken, 
             )}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
               <button type="button" className={ui.primary} disabled={busy} onClick={approve}>{t(busy ? "replan.working" : "replan.approve")}</button>
-              <button type="button" className={ui.secondary} disabled={busy} onClick={() => { setPreview(null); setProblem(""); }}>{t("replan.back")}</button>
+              <button type="button" className={ui.plain} disabled={busy} onClick={() => { setPreview(null); setProblem(""); }}>{t("replan.back")}</button>
               <p className="flex-[1_1_20rem] text-sm text-muted">{t("replan.after")}</p>
             </div>
           </div>

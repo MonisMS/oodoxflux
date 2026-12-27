@@ -85,7 +85,7 @@ function Payments({ payments }: { payments: FarmerKhata["payments"] }) {
                   </td>
                   <td className="num end">
                     <span className={`whitespace-nowrap font-semibold ${payment.cancelReason ? "text-muted line-through" : ""}`}>{rupees(payment.amount)}</span>
-                    {!payment.cancelReason && <button type="button" className={`${ui.quiet} mt-1 ml-auto flex! py-1 whitespace-normal! text-danger`} onClick={() => setWrong(payment)}>{t("khata.pay.wrong")}</button>}
+                    {!payment.cancelReason && <button type="button" className={`${ui.remove} mt-1 ml-auto flex! py-1 whitespace-normal!`} onClick={() => setWrong(payment)}>{t("khata.pay.wrong")}</button>}
                   </td>
                 </tr>
               ))}
