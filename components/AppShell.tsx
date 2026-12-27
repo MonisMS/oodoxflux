@@ -33,7 +33,7 @@ import { useNavigationBusy } from "@/lib/useNavigationBusy";
 import { forgetDrafts } from "@/lib/draft";
 import { forgetFarmerPages } from "@/lib/offline/pages";
 import { forgetJobs, waitingCount } from "@/lib/offline/store";
-import { MENU, type Role } from "@/shared/roles";
+import { HOME, MENU, type Role } from "@/shared/roles";
 import { AccountsWaiting } from "./AccountsWaiting";
 import { FindFarmer } from "./FindFarmer";
 import { LanguageToggle, quiet } from "./LanguageToggle";
@@ -148,7 +148,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
   );
   const rail = (
     <aside className="rail" aria-label={t("app.name")}>
-      <div className="px-2.5"><Logo /></div>
+      <div className="px-2.5"><Logo href={HOME[role]} /></div>
       {role !== "operator" && <FindFarmer pages={items} />}
       <nav aria-label={t("design.menu")}>{sections}</nav>
       {account}
@@ -161,7 +161,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
         {rail}
         <div className="min-w-0 overflow-x-clip">
           <header className="flex items-center justify-between gap-2 bar px-4 py-2.5 lg:hidden">
-            <Logo />
+            <Logo href={HOME[role]} />
             <div className="flex shrink-0 items-center">
               <LanguageToggle />
               <button type="button" className={quiet} onClick={signOut} disabled={leaving} aria-label={t("app.signOut")}>
@@ -179,7 +179,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
       {rail}
       <div className="min-w-0 overflow-x-clip">
         <header className="flex items-center justify-between gap-2 bar px-4 py-2 lg:hidden">
-          <Logo />
+          <Logo href={HOME[role]} />
           <div className="flex items-center">
           <FindFarmer pages={items} phone />
           <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -190,7 +190,7 @@ export function AppShell({ role, name, children }: { role: Role; name: string; c
               <Dialog.Overlay className="sheet-shade" />
               <Dialog.Content aria-describedby={undefined} className="rail fixed inset-y-0 left-0 z-50 w-[min(84vw,19rem)]">
                 <div className="flex items-center justify-between pl-2.5">
-                  <Dialog.Title><Logo /></Dialog.Title>
+                  <Dialog.Title><Logo href={HOME[role]} onClick={() => setOpen(false)} /></Dialog.Title>
                   <Dialog.Close aria-label={t("design.close")} className="grid size-11 place-items-center rounded-lg">
                     <X size={20} />
                   </Dialog.Close>

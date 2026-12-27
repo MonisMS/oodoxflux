@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useTranslation } from "react-i18next";
 
 /** Three leaves over ploughed rows. */
@@ -13,12 +14,15 @@ export function LogoMark({ className = "size-9" }: { className?: string }) {
   );
 }
 
-export function Logo() {
+/** With href the mark and the name together are one link. */
+export function Logo({ href, onClick }: { href?: string; onClick?: () => void }) {
   const { t } = useTranslation();
-  return (
-    <span className="flex items-center gap-2.5">
+  const look = "flex items-center gap-2.5";
+  const inside = (
+    <>
       <LogoMark />
       <span translate="no" className="font-serif text-[1.0625rem] leading-tight font-semibold tracking-tight">{t("app.name")}</span>
-    </span>
+    </>
   );
+  return href ? <Link href={href} onClick={onClick} className={`${look} min-h-11 rounded-lg`}>{inside}</Link> : <span className={look}>{inside}</span>;
 }
