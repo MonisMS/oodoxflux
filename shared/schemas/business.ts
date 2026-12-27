@@ -10,7 +10,10 @@ export type MachineMoney = {
   code: string; type: string; status: "available" | "under_repair" | "retired";
   /** A rotavator or drill works behind a tractor, and its income is counted there, once. */
   pulled: boolean;
-  income: string; diesel: string; repairs: string; emi: string; other: string; left: string;
+  /** Lent by a partner, who gets a share of what it bills. */
+  ofPartner: boolean;
+  /** partner: what partners earn from the jobs billed on this machine. */
+  income: string; diesel: string; repairs: string; emi: string; other: string; partner: string; left: string;
   daysWorked: number; hours: number; jobs: number;
   /** A job started in this period is still going on. */
   working: boolean;

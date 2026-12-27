@@ -26,12 +26,13 @@ export function BusinessView({ report, path, actions, toCheck, own = false }: { 
   const earning = report.machines.filter((machine) => Number(machine.income) !== 0 || Number(machine.left) !== 0);
   const some = earning.length > 0 && earning.length < report.machines.length;
   const machines = allMachines || earning.length === 0 ? report.machines : earning;
-  const sum = (key: "diesel" | "repairs" | "other") => report.machines.reduce((total, machine) => total + Math.round(Number(machine[key]) * 100), 0) / 100;
+  const sum = (key: "diesel" | "repairs" | "other" | "partner") => report.machines.reduce((total, machine) => total + Math.round(Number(machine[key]) * 100), 0) / 100;
   const spent = [
     { label: t("business.costs.diesel"), amount: sum("diesel"), fill: "bg-gold" },
     { label: t("business.pay"), amount: Number(report.operatorPay), fill: "bg-brand-600" },
+    { label: t("business.costs.partner"), amount: sum("partner"), fill: "bg-info" },
     { label: t("business.costs.repairs"), amount: sum("repairs"), fill: "bg-clay" },
-    { label: t("business.costs.other"), amount: sum("other") + Number(report.otherCost), fill: "bg-info" },
+    { label: t("business.costs.other"), amount: sum("other") + Number(report.otherCost), fill: "bg-muted" },
   ].filter((part) => part.amount > 0);
   return (
     <div className="grid gap-10">
@@ -65,7 +66,7 @@ export function BusinessView({ report, path, actions, toCheck, own = false }: { 
           <div aria-hidden className="flex h-7 gap-0.5 overflow-hidden rounded-lg">
             {spent.map((part) => <span key={part.label} className={part.fill} style={{ width: `${(part.amount / Number(report.cost)) * 100}%` }} />)}
           </div>
-          <ul className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
+          <ul className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
             {spent.map((part) => (
               <li key={part.label} className="flex gap-2.5">
                 <span aria-hidden className={`mt-1.5 size-3 shrink-0 rounded-sm ${part.fill}`} />
@@ -163,11 +164,11 @@ const Split = ({ share, left }: { share: number; left: number }) => (
 function MachineRow({ machine, highest, days }: { machine: MachineMoney; highest: number; days: number }) {
   const { t } = useTranslation();
   const income = Number(machine.income);
-  const parts = ([["diesel", machine.diesel], ["repairs", machine.repairs], ["other", machine.other]] as const).filter(([, amount]) => toPaise(amount) > BigInt(0));
+  const parts = ([["diesel", machine.diesel], ["repairs", machine.repairs], ["other", machine.other], ["partner", machine.partner]] as const).filter(([, amount]) => toPaise(amount) > BigInt(0));
   const cost = fromPaise(parts.reduce((sum, [, amount]) => sum + toPaise(amount), BigInt(0)));
   return (
     <tr>
-      <td><span className="font-medium">{machine.code}</span><span className="text-sm text-muted max-md:ml-1.5 md:block">{t(`machineType.${machine.type.toLowerCase().replaceAll(" ", "_")}`, machine.type)}</span></td>
+      <td><span className="font-medium">{machine.code}</span><span className="text-sm text-muted max-md:ml-1.5 md:block">{t(`machineType.${machine.type.toLowerCase().replaceAll(" ", "_")}`, machine.type)}{machine.ofPartner && ` (${t("business.ofPartner")})`}</span></td>
       <td className="md:pr-10!">{machine.pulled && income === 0 ? <span className="text-muted">{t("business.onTractor")}</span> : <><span className="text-muted md:hidden">{t("business.income")}: </span>{whole(income)}{income > 0 && <Split share={income / highest} left={Number(machine.left) / income} />}</>}</td>
       <td data-label={t("business.cost")} className="num">{whole(cost)}<span className="text-sm text-muted before:content-['_·_'] empty:hidden md:block md:before:content-none">{parts.map(([name, amount]) => t(`business.costs.${name}`) + (parts.length > 1 ? ` ${whole(amount)}` : "")).join(", ")}</span></td>
       <td className={`num end font-semibold ${Number(machine.left) < 0 ? "text-danger!" : ""}`}>{whole(machine.left)}<span className="block text-xs font-normal text-muted md:hidden">{t("business.left")}</span></td>

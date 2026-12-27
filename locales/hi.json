@@ -1659,7 +1659,8 @@
     "costs": {
       "diesel": "डीज़ल",
       "repairs": "मरम्मत",
-      "other": "दूसरे खर्च"
+      "other": "दूसरे खर्च",
+      "partner": "पार्टनर का हिस्सा"
     },
     "tools": "छोटे औज़ार",
     "otherIncome": "दूसरे बिल",
@@ -1708,7 +1709,8 @@
     "emiOpen": "किस्तें देखें",
     "workingNow": "अभी काम पर",
     "idleToday_one": "{{count}} मशीन आज अभी तक नहीं चली",
-    "idleToday_other": "{{count}} मशीनें आज अभी तक नहीं चलीं"
+    "idleToday_other": "{{count}} मशीनें आज अभी तक नहीं चलीं",
+    "ofPartner": "पार्टनर की"
   },
   "accounts": {
     "requests": "पैसों के अनुरोध",
@@ -2088,7 +2090,8 @@
     "paid": "भुगतान (रु)",
     "due": "बाकी (रु)",
     "overdue": "कब से देर",
-    "promised": "भुगतान का दिन"
+    "promised": "भुगतान का दिन",
+    "partner": "पार्टनर का हिस्सा (रु)"
   },
   "notFound": {
     "page": "यह पेज यहाँ नहीं है",
@@ -2325,7 +2328,8 @@
       "type_seed_drill": "सीड ड्रिल",
       "type_combine_harvester": "कंबाइन हार्वेस्टर",
       "type_straw_reaper": "स्ट्रॉ रीपर",
-      "costs": "कुल खर्च"
+      "costs": "कुल खर्च",
+      "partners": "पार्टनर का हिस्सा"
     },
     "filters": "फ़िल्टर",
     "longest": "सबसे ज़्यादा इंतज़ार",

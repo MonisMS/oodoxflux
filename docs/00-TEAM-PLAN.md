@@ -39,31 +39,15 @@ Everything else is less important than this story.
 
 **Why `node-postgres`:** it runs full transactions, and the same code works with Neon and with a normal database on the demo laptop. We earlier said `neon-serverless`; use this instead. Never use `neon-http`: it can't run the re-plan preview.
 
-## 3. What we reuse
+## 3. What we leave out
 
-Source: `odoo-makeaton/agri-rental-mgmt`, commit `053fc5d`.
+Partner login, partner wallet, farmer login, sign-up approvals, payment claims, live event stream.
 
-| Take | From | Work needed |
-|---|---|---|
-| Database rules | `db/migrations/`, `db/seeds/` | Almost none |
-| Input checks | `packages/shared/src/schemas/` | Copy, fix imports |
-| Screens | `apps/web/src/features/` | Fix page links and data calls |
-| Shared UI | `apps/web/src/components/`, `lib/ui.ts`, `locales/` | Copy, fix imports |
-| Business logic | `apps/api/src/modules/*/*.service.ts` and `*.queries.ts` | Kysely to Drizzle |
-| API routes | `*.routes.ts` | Rewrite as `route.ts` files |
-
-Leave out: partners, wallet, farmer login, sign-up approvals, payment claims, live event stream.
-
-**Moving a query.** Most booking code is plain SQL, so it changes very little:
+**Writing a query.** Most booking code is plain SQL through Drizzle:
 
 ```ts
-// Before (Kysely)
-const rows = (await sql<Row>`SELECT * FROM booking WHERE id = ${id}`.execute(trx)).rows;
-// After (Drizzle)
 const rows = (await trx.execute(sql`SELECT * FROM booking WHERE id = ${id}`)).rows;
 ```
-
-Queries written as `db.selectFrom(...)` must be rewritten, either in Drizzle or as plain SQL.
 
 ## 4. Folders and owners
 
@@ -176,7 +160,7 @@ If a judge asks about an assumption, say it is ours and show that it can be chan
 
 ## 8. New database tables
 
-Monis adds these on top of the existing tables, in one migration.
+Monis adds these in one migration.
 
 | Change | Used for |
 |---|---|
@@ -190,7 +174,7 @@ Monis adds these on top of the existing tables, in one migration.
 | `booking.tool_kind` | Separate waiting lists for sprayers and pumps |
 | `login_attempt` | Counts wrong PINs |
 
-Already in the old database: `rental_service.engine_hours_per_acre` (suggests how long a job takes) and a unique rule for UPI references.
+Already in the database: `rental_service.engine_hours_per_acre` (suggests how long a job takes) and a unique rule for UPI references.
 
 Need another column? Ask Monis. Don't add it yourself.
 
@@ -276,6 +260,5 @@ In test 6, make sure the 4 and 6 acres are at ₹2,000 per acre.
 **If something fails:** mobile hotspot, then the laptop copy, then the video.
 
 **Be honest with judges**
-- We started from an existing project and added re-planning, farmer replies and mid-field breakdown.
 - The app writes each message. Staff send it with one tap on a WhatsApp button; it isn't automatic.
 - Staff type in missed calls.

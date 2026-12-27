@@ -17,11 +17,9 @@ Read `00-TEAM-PLAN.md` first.
 
 ### Requests: `/office/requests`
 
-Copy from `features/requests/` and `modules/requests/`.
-
 - Sources: call, missed call, WhatsApp voice note, walk-in, group.
 - A missed call needs only a phone number. Staff fill in the rest after calling back.
-- **Voice note:** staff attach the audio file to the request and play it while filling in the form. Save it in Vercel Blob, under 4.5 MB. The old table already has a `voice_note_path` column.
+- **Voice note:** staff attach the audio file to the request and play it while filling in the form. Save it in Vercel Blob, under 4.5 MB. The table already has a `voice_note_path` column.
 - If the phone number is known, show the farmer and their saved fields.
 - States: new → called back → booked, or declined.
 - **Book** sends the form to `/api/bookings` with the request's id, so the farmer keeps the time they first asked.
@@ -29,8 +27,6 @@ Copy from `features/requests/` and `modules/requests/`.
 Every machine booking needs: farmer, field, **crop**, service and preferred date. The API returns a message for each missing one in `error.fields`.
 
 ### Farmers and fields: `/office/farmers`
-
-Copy from `features/farmers/`: `FarmersPage`, `FarmerProfilePage`, `FieldForm`, `VillagePicker`.
 
 - Staff enter bigha or acres. The app saves acres **and** what was said.
 - Show the result straight away: "12 bigha = 3.3 acres".
@@ -82,7 +78,7 @@ For "the sarpanch wants machines for twenty families".
 
 ## Only if time remains: AI voice
 
-The PDF doesn't ask for this. Send the voice note to our server, which calls Gemini and fills in the form. Check every value against our lists, leave anything unclear empty, and let staff confirm. It never books by itself. Look at `ai/ai.py` in KhetSaathi for the prompt.
+The PDF doesn't ask for this. Send the voice note to our server, which calls Gemini and fills in the form. Check every value against our lists, leave anything unclear empty, and let staff confirm. It never books by itself.
 
 ## Done when
 

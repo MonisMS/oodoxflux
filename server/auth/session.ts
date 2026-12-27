@@ -57,7 +57,7 @@ export const getUser = cache(async (): Promise<User | null> => {
     sql`SELECT u.id, u.full_name, u.role FROM app_user u
         WHERE u.id = ${userId} AND u.is_active AND u.session_version = ${sessionVersion}`,
   );
-  // The old schema also has partner and farmer logins. This app has neither.
+  // The database also allows partner and farmer logins. This app has neither.
   if (!row || !ROLES.includes(row.role as Role)) return null;
   return { id: row.id, fullName: row.full_name, role: row.role as Role };
 });

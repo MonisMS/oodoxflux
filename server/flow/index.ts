@@ -29,7 +29,7 @@ const ORDER = [
   "call", "missed_call", "whatsapp_voice", "walk_in", "group", "system_followup", "direct", "short",
   "booked", "queued", "open", "declined", "paid", "owed", "worked", "driving", "in_service", "broken", "idle",
   "billed", "to_bill", "check", "disputed", "working", "scheduled", "cancelled", "called_back", "new",
-  "diesel", "pay", "repairs", "other", "left", "cash", "upi", "bank_transfer", "not_due", "late",
+  "diesel", "pay", "partners", "repairs", "other", "left", "cash", "upi", "bank_transfer", "not_due", "late",
 ];
 
 const onDay = (at: ReturnType<typeof sql>) => sql`(${at} AT TIME ZONE 'Asia/Kolkata')::date`;
@@ -148,6 +148,12 @@ async function money(db: Db, { from, to }: Span, filter: FlowFilter): Promise<Ma
           FROM maintenance_event me JOIN machine m ON m.id = me.machine_id
           CROSS JOIN LATERAL (SELECT me.labour_cost + coalesce(sum(-p.quantity * p.unit_cost), 0) AS amount FROM spare_part_movement p WHERE p.maintenance_event_id = me.id AND p.kind = 'used') cost
           WHERE cost.amount <> 0 AND ${within(onDay(sql`me.reported_at`))} AND ${type}
+          UNION ALL
+          -- The day of the job, like its income, and on the machine that has that income.
+          SELECT 'w' || w.invoice_line_id || '-' || w.machine_id, 'partners', w.partner_amount::text, w.machine_code, ${none}, w.invoice_no || ', ' || trim_scale(w.partner_share_percent)::text || '%',
+                 ${onDay(sql`coalesce(jc.ended_at, jc.started_at)`)}::text, NULL, NULL
+          FROM partner_wallet_line w JOIN invoice_line il ON il.id = w.invoice_line_id JOIN job_card jc ON jc.id = il.job_card_id JOIN machine m ON m.id = jc.machine_id
+          WHERE w.partner_amount > 0 AND ${within(onDay(sql`coalesce(jc.ended_at, jc.started_at)`))} AND ${type}
           UNION ALL
           SELECT 'p' || op.id, 'pay', op.amount::text, u.full_name, ${none}, trim_scale(op.hours)::text || ' h', ${onDay(sql`op.paid_at`)}::text, NULL, NULL
           FROM operator_payout op JOIN app_user u ON u.id = op.operator_id WHERE ${shared} AND op.amount > 0 AND ${within(onDay(sql`op.paid_at`))}`,

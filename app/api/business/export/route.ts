@@ -11,12 +11,15 @@ import { periodSchema } from "@/shared/schemas/business";
 export const GET = api(["owner"], async ({ request }) => {
   const text = (await getLanguage()) === "hi" ? hi.excel : en.excel;
   const report = await businessReport(getDb(), periodSchema.parse(new URL(request.url).searchParams.get("period")));
-  const line = (name: string, income: string, cost: string) => [name, "", null, null, null, Number(income), null, null, null, Number(cost), null];
+  // The partner column is there only when a partner's machine worked.
+  const shared = report.machines.some((m) => Number(m.partner) > 0);
+  const only = <T,>(cell: T) => (shared ? [cell] : []);
+  const line = (name: string, income: string, cost: string) => [name, "", null, null, null, Number(income), null, null, null, ...only(null), Number(cost), null];
   return csvResponse(`dharti-machines-${report.from}-to-${report.to}`, [
-    [text.machine, text.type, text.daysWorked, text.hours, text.jobs, text.income, text.diesel, text.repairs, text.otherCost, text.cost, text.left],
+    [text.machine, text.type, text.daysWorked, text.hours, text.jobs, text.income, text.diesel, text.repairs, text.otherCost, ...only(text.partner), text.cost, text.left],
     ...report.machines.map((m) => {
-      const cost = [m.diesel, m.repairs, m.other].reduce((sum, amount) => sum + Math.round(Number(amount) * 100), 0) / 100;
-      return [m.code, m.type, m.daysWorked, m.hours, m.jobs, Number(m.income), Number(m.diesel), Number(m.repairs), Number(m.other), cost, Number(m.left)];
+      const cost = [m.diesel, m.repairs, m.other, m.partner].reduce((sum, amount) => sum + Math.round(Number(amount) * 100), 0) / 100;
+      return [m.code, m.type, m.daysWorked, m.hours, m.jobs, Number(m.income), Number(m.diesel), Number(m.repairs), Number(m.other), ...only(Number(m.partner)), cost, Number(m.left)];
     }),
     line(text.tools, report.toolIncome, "0"),
     line(text.otherIncome, report.otherIncome, "0"),

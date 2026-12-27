@@ -108,8 +108,6 @@ Work top to bottom. Each checked item means implementation is present. Live veri
 
 ### Tools: `/office/tools`
 
-Copy from `features/tools/` and `modules/tools/`.
-
 - Every sprayer and pump has its own number.
 - **Hand out:** farmer, due date, ₹1,000 deposit, condition.
 - **Take back:** condition again, damage note and amount.
@@ -135,8 +133,6 @@ The deposit is not income. Don't count it on the Business page.
 
 ### Service and spare parts: `/office/machines`
 
-Copy from `features/workshop/` and `features/machines/`, with `modules/maintenance/` and `modules/parts/`.
-
 - **Service:** each machine's engine hours, and hours left before its service. Overdue machines come first. CH-01 starts 80 hours overdue, as in the PDF.
 - **Breakdowns are ready:** a machine that broke in a field has status `under_repair` and an open row in `maintenance_event`. Use `machineRepaired` to put it back to work.
 - Recording a service needs a service block on the machine's calendar. Ask Monis if the database refuses.
@@ -144,8 +140,6 @@ Copy from `features/workshop/` and `features/machines/`, with `modules/maintenan
 - **Before the season:** one list of everything to buy.
 
 ### Business page: `/owner`
-
-Copy from `features/dashboard/` and `modules/dashboard/`.
 
 - Switch between **today, this week and this season**.
 - Income, running cost and what's left, in total and **for each machine**.
@@ -160,7 +154,7 @@ Copy from `features/dashboard/` and `modules/dashboard/`.
 
 The PDF asks for this: "share these numbers when needed".
 
-- The owner makes a read-only link that needs no login. The old `report_share` table and `modules/dashboard/shares.*` do this already.
+- The owner makes a read-only link that needs no login. The `report_share` table is for this.
 - Show totals, machines and money owed by village. Never show farmer names or phone numbers.
 - The owner can switch a link off, and it stops at once.
 
@@ -168,12 +162,12 @@ The PDF asks for this: "share these numbers when needed".
 
 | When | Do this |
 |---|---|
-| Breakdown | Message the **mechanic** with machine, village and problem. The old code tells only the owner and staff |
+| Breakdown | Message the **mechanic** with machine, village and problem. |
 | Harvest job finishes | Create one straw reaper request |
 | Harvest is split in two | Wait until the last part is done |
 
 - The mechanic's name and phone come from `app_settings`.
-- The old server can already create a straw reaper request and avoids duplicates (`modules/requests/requests.service.ts`), but no screen uses it. Call it when the farmer agrees that the harvest is done.
+- Create the straw reaper request, once, when the farmer agrees that the harvest is done.
 - The farmer still has to say yes to the straw reaper.
 
 ### Reminders
@@ -208,10 +202,10 @@ Reuse the seeded fleet, operators, farmers and tools. Base the demo on today's d
 
 - [ ] One command, `npm run demo:reset`, that puts everything back to the start. Never point it at someone else's database.
 - [x] CH-02 can now be booked. CH-01 stays 80 hours overdue, as in the PDF.
-- [ ] The exact fleet from the PDF: 8 tractors, 5 seed drills, 2 combines, 2 straw reapers and 10 operators.
+- [x] The exact fleet from the PDF: 8 tractors, 5 seed drills, 2 combines, 2 straw reapers and 10 operators.
 - [ ] A farmer with a **10-acre** wheat field, for the 4 + 6 acre story.
 - [ ] A busy rain day with several jobs in two villages.
-- [ ] Two drivers on leave.
+- [x] Two drivers on leave.
 - [ ] One village below 100 mm and one above.
 - [ ] One late sprayer, one unpaid bill and one part-paid bill.
 - [ ] Dates that follow today's date, so the board is never empty.

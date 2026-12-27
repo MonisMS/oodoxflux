@@ -5,7 +5,6 @@ Read `00-TEAM-PLAN.md` first.
 
 ## Hour 0–1: before the app is ready
 
-- [ ] Read `modules/job-cards/`, `modules/billing/` and `features/jobs/` in odoo-makeaton.
 - [ ] Agree the inputs and outputs of `createInvoice` and `recordPayment` with Monis.
 - [ ] Sketch the operator job screens for a phone.
 
@@ -13,19 +12,14 @@ Read `00-TEAM-PLAN.md` first.
 
 ### Board and queue: `/office/board`
 
-Copy from `features/bookings/`: `BookingBoardPage`, `DayGrid`, `QueueTable`, `BookingForm`, `BookingActions`.
-
 - One row for each machine and each driver, from 5 am to 8 pm. Work starts at 6 am, so the drive to a 6 am job must show before it.
 - Travel time, repairs and leave each look different.
-- Refresh every 5 seconds with TanStack Query's `refetchInterval`, instead of the old live stream.
+- Refresh every 5 seconds with TanStack Query's `refetchInterval`.
 - Moving someone up the queue needs a reason, and the reason is shown.
 - Fill in the suggested job length. Staff can change it.
 - Use the ready APIs: `/api/schedule?date=`, `/api/queue`, `/api/availability`, `/api/bookings` and its `/reschedule`, `/cancel` and `/move-up`. `/api/queue` already gives `suggestedHours`.
 
 ### Operator job: `/op`
-
-Copy from `features/jobs/`: `JobsPage`, `JobPage`, `StartJobForm`, `FinishJobForm`, `PhotoUploader`, `FuelForm`, `ConfirmPanel`.
-Server logic: `modules/job-cards/` and `modules/fuel/`.
 
 | Step | What is saved |
 |---|---|
@@ -41,14 +35,14 @@ Server logic: `modules/job-cards/` and `modules/fuel/`.
 
 **Photos**
 - Shrink to about 1600 px on the phone. Vercel refuses uploads over 4.5 MB.
-- Save in Vercel Blob. The old code saves to a folder, which doesn't last on Vercel.
+- Save in Vercel Blob. A folder on the server doesn't last on Vercel.
 - Show photos only to staff, that operator, and that farmer through their private link.
 
-**No signal:** the old app keeps drafts on the phone (`features/jobs/offline/`). Move it only if the basics are done by hour 4. Otherwise keep the form filled in and let the operator retry.
+**No signal:** keep drafts on the phone only if the basics are done by hour 4. Otherwise keep the form filled in and let the operator retry.
 
 ### First bill
 
-Copy from `modules/billing/`. Only agreed jobs can be billed, and each job card can be on only one live bill. By hour 4, one normal job must go all the way to a paid bill.
+Only agreed jobs can be billed, and each job card can be on only one live bill. By hour 4, one normal job must go all the way to a paid bill.
 
 ## Hour 4–8: disputes and money
 
@@ -81,7 +75,7 @@ Operator finishes → Farmer agrees ─────────────→ B
 - Payments go to the farmer's account, not to one bill. The old design already does this.
 - Accept cash, UPI and part payments. UPI needs its reference number.
 - [ ] Refuse the same UPI reference twice. The database already blocks this. Show a clear message when it refuses.
-- [ ] Cash taken in the field: the operator records it, and staff mark it as handed over (`modules/field-cash/`).
+- [ ] Cash taken in the field: the operator records it, and staff mark it as handed over.
 
 **Shared rule for double taps:** disable the button, and make the server return the existing result if the job is already finished or billed.
 
