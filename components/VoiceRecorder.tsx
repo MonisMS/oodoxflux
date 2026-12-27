@@ -74,7 +74,7 @@ export function VoiceRecorder({ label, look = ui.secondary, disabled, onRecorded
   return (
     <span className="inline-grid gap-1">
       {running ? (
-        <button type="button" className={`${ui.primary} bg-danger! hover:bg-danger!`} onClick={() => live.current?.stop()}>
+        <button type="button" className={ui.secondary} onClick={() => live.current?.stop()}>
           <Square aria-hidden className="size-4 fill-current" /> {t("record.stop")} {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
           <SoundBars stream={stream} />
         </button>
