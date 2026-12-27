@@ -1,54 +1,24 @@
--- A busy season on top of the story: over 250 more bookings in every state a screen can show, so the whole flow can be demonstrated.
--- The company's own fleet stays as in the brief. The extra machines belong to three partners, with ten more operators,
--- and the office is still two people. The company's own tractors get only a few jobs of yesterday and today, so the story's scenes keep working.
+-- A busy season on top of the story: about 250 more bookings in every state a screen can show, so the whole flow can be demonstrated.
+-- All of it is done by the fleet of the brief: 8 tractors, 5 drills, 2 harvesters, 2 straw reapers and 10 operators.
+-- The story's scenes keep their machines: a job is only added where the machine and its operator are free, and tomorrow is left to the story.
 -- All dates follow now. Names, phones and amounts are made up (ASSUMPTION).
 BEGIN;
 
--- ---------- Partners, their machines, and operators ----------
-
--- The sign-in PIN is the one the seed set, never the local 1234 on an online database.
-INSERT INTO app_user (full_name, phone, role, password_hash, hourly_wage, created_at)
-SELECT u.full_name, u.phone, u.role::user_role, (SELECT password_hash FROM app_user WHERE phone = '9000000030'), u.wage,
-       pg_temp.demo_at(DATE '2026-11-05', TIME '10:00')
-FROM (VALUES
-    ('Balram Choudhary',  '9000000060', 'partner',  NULL), ('Savita Mandloi',   '9000000061', 'partner',  NULL),
-    ('Imran Pathan',      '9000000062', 'partner',  NULL),
-    ('Ganesh Rawat',      '9000000040', 'operator', 140), ('Santosh Bhil',     '9000000041', 'operator', 140),
-    ('Arjun Kushwah',     '9000000042', 'operator', 130), ('Irfan Shaikh',     '9000000043', 'operator', 130),
-    ('Deepak Mandloi',    '9000000044', 'operator', 140), ('Ramlal Barela',    '9000000045', 'operator', 130),
-    ('Suresh Jat',        '9000000046', 'operator', 130), ('Pappu Katara',     '9000000047', 'operator', 130),
-    ('Jagdish Panwar',    '9000000048', 'operator', 180), ('Nandkishor Meena', '9000000049', 'operator', 140)
-) AS u(full_name, phone, role, wage);
-
-INSERT INTO partner (user_id, village_id, upi_id)
-SELECT pg_temp.demo_user(x.phone), v.id, x.upi
-FROM (VALUES ('9000000060', 'Depalpur', 'balram.choudhary@upi'), ('9000000061', 'Sonkatch', 'savita.mandloi@upi'),
-             ('9000000062', 'Dharampuri', 'imran.pathan@upi')) AS x(phone, village, upi)
-JOIN village v ON v.name = x.village;
-
-INSERT INTO partner_equipment (partner_id, machine_type_id, make_model, quantity, purchase_year, condition, status,
-                               partner_share_percent, reviewed_by, reviewed_at, created_at)
-SELECT pg_temp.demo_user(x.phone), mt.id, x.model, x.quantity, x.bought, 'good', 'approved', 70, pg_temp.demo_user('9000000021'),
-       pg_temp.demo_at(DATE '2026-11-10', TIME '12:00'), pg_temp.demo_at(DATE '2026-11-08', TIME '12:00')
-FROM (VALUES
-    ('9000000060', 'tractor',    'Mahindra 575 DI',            3, 2022), ('9000000061', 'tractor',    'Swaraj 744 FE',          3, 2021),
-    ('9000000062', 'tractor',    'Sonalika DI 745',            2, 2023), ('9000000060', 'rotavator',  '6 ft rotavator',         3, 2022),
-    ('9000000061', 'rotavator',  '6 ft rotavator',             3, 2021), ('9000000062', 'rotavator',  '7 ft rotavator',         1, 2023),
-    ('9000000060', 'seed_drill', '9-tyne seed drill',          2, 2022), ('9000000061', 'seed_drill', '11-tyne seed drill',     2, 2023),
-    ('9000000062', 'straw_reaper', 'Tractor-mounted straw reaper', 1, 2023), ('9000000062', 'combine_harvester', '14 ft combine', 1, 2021)
-) AS x(phone, type_code, model, quantity, bought)
-JOIN machine_type mt ON mt.code = x.type_code;
-
--- TR-09 to TR-16, RV-09 to RV-15, SD-06 to SD-09, SR-03 and CH-03. TR-13 is close to its service.
-INSERT INTO machine (code, machine_type_id, make_model, engine_hours, last_service_engine_hours, partner_equipment_id)
-SELECT x.prefix || '-' || lpad((x.first - 1 + row_number() OVER (PARTITION BY x.type_code ORDER BY pe.id, n))::text, 2, '0'), mt.id, pe.make_model,
-       CASE WHEN mt.has_engine THEN 1500 + 37 * row_number() OVER (PARTITION BY x.type_code ORDER BY pe.id, n) ELSE 0 END, 0, pe.id
-FROM (VALUES ('tractor', 'TR', 9), ('rotavator', 'RV', 9), ('seed_drill', 'SD', 6), ('straw_reaper', 'SR', 3), ('combine_harvester', 'CH', 3)) AS x(type_code, prefix, first)
-JOIN machine_type mt ON mt.code = x.type_code
-JOIN partner_equipment pe ON pe.machine_type_id = mt.id AND pe.status = 'approved'
-CROSS JOIN LATERAL generate_series(1, pe.quantity) AS n;
-UPDATE machine SET last_service_engine_hours = engine_hours - CASE code WHEN 'TR-13' THEN 185 ELSE 60 END
-WHERE partner_equipment_id IS NOT NULL AND engine_hours > 0;
+-- ---------- Before the season: every tractor but TR-04 had its service, so it can work through these days ----------
+-- TR-04 is close to its limit, and its service is booked for the day after tomorrow's.
+DO $$
+DECLARE s record;
+BEGIN
+    FOR s IN SELECT m.id, m.code, x.starts, (SELECT max(jc.hour_meter_end) FROM job_card jc WHERE jc.machine_id = m.id AND jc.ended_at < x.starts) AS reading
+             FROM machine m, LATERAL (SELECT pg_temp.demo_at(pg_temp.demo_today() - 11 - right(m.code, 1)::int % 3, TIME '17:30') AS starts) x
+             WHERE m.code LIKE 'TR-%' AND m.code <> 'TR-04' LOOP
+        INSERT INTO machine_schedule (machine_id, kind, starts_at, ends_at, note) VALUES (s.id, 'service', s.starts, s.starts + interval '2 hours', 'Service every 250 hours');
+        INSERT INTO maintenance_event (machine_id, kind, reported_at, reported_by, engine_hours, description, mechanic_contact, resolved_at, labour_cost)
+        VALUES (s.id, 'scheduled_service', s.starts + interval '10 minutes', pg_temp.demo_user('9000000022'), s.reading, '250-hour service: oil, filters, greasing',
+                'Iqbal Mistri, workshop mechanic, 9000000050', s.starts + interval '110 minutes', 1500);
+    END LOOP;
+END
+$$;
 
 INSERT INTO tool (code, kind, rental_service_id)
 SELECT 'PMP-' || lpad(n::text, 2, '0'), 'water_pump', rs.id FROM generate_series(9, 16) AS n, rental_service rs WHERE rs.code = 'small_tools';
@@ -105,21 +75,22 @@ BEGIN
 END
 $$;
 
--- A unit is a tractor with its operator. 1 to 8 are the company's own, 9 to 16 the partners', and 17 is their harvester.
-CREATE FUNCTION pg_temp.more_operator(p_unit integer) RETURNS bigint
-LANGUAGE sql STABLE AS $$ SELECT pg_temp.demo_user('90000000' || p_unit + CASE WHEN p_unit < 9 THEN 29 ELSE 31 END) $$;
+-- A unit is a tractor with its operator, 1 to 8. Unit 9 is the harvester CH-02. The jobs added here are remembered, to tell them from the story's.
+CREATE TEMP TABLE more_job (booking_id bigint PRIMARY KEY, unit integer NOT NULL) ON COMMIT DROP;
 
+CREATE FUNCTION pg_temp.more_operator(p_unit integer) RETURNS bigint
+LANGUAGE sql STABLE AS $$ SELECT pg_temp.demo_user('90000000' || 29 + CASE WHEN p_unit = 9 THEN 10 ELSE p_unit END) $$;
+
+-- SD-05 is in the workshop, so units 1 to 4 pull the other four drills.
 CREATE FUNCTION pg_temp.more_machines(p_unit integer, p_service text) RETURNS text[]
 LANGUAGE sql IMMUTABLE AS $$
-    SELECT CASE p_service
-        WHEN 'combine_harvester' THEN ARRAY['CH-03']
-        WHEN 'straw_reaper'      THEN ARRAY['TR-16', 'SR-03']
-        WHEN 'seed_drill'        THEN ARRAY['TR-' || lpad(p_unit::text, 2, '0'), 'SD-' || lpad((p_unit - 3)::text, 2, '0')]
-        ELSE ARRAY['TR-' || lpad(p_unit::text, 2, '0'), 'RV-' || lpad(p_unit::text, 2, '0')] END
+    SELECT CASE p_service WHEN 'combine_harvester' THEN ARRAY['CH-02']
+                          ELSE ARRAY['TR-0' || p_unit, CASE p_service WHEN 'straw_reaper' THEN 'SR-01' WHEN 'seed_drill' THEN 'SD-0' || p_unit ELSE 'RV-0' || p_unit END] END
 $$;
 
 CREATE FUNCTION pg_temp.more_block(p_booking bigint, p_unit integer, p_service text, p_start timestamptz, p_hours numeric, p_drive integer) RETURNS void
 LANGUAGE sql AS $$
+    INSERT INTO more_job VALUES (p_booking, p_unit);
     INSERT INTO machine_schedule (machine_id, kind, booking_id, starts_at, ends_at, travel_minutes)
     SELECT id, 'job', p_booking, p_start - make_interval(mins => p_drive), p_start + p_hours * interval '1 hour', p_drive
     FROM machine WHERE code = ANY (pg_temp.more_machines(p_unit, p_service));
@@ -134,9 +105,9 @@ DECLARE s record;
 BEGIN
     FOR s IN SELECT d, slot, unit, pg_temp.demo_at(p_from + d, slot) AS start
              FROM generate_series(0, 5) AS d, unnest(ARRAY[TIME '07:30', TIME '11:30', TIME '15:30']) AS slot,
-                  unnest(CASE WHEN p_service = 'seed_drill' THEN ARRAY[9, 10, 11] ELSE ARRAY[15, 13, 12, 11, 10, 9] END) AS unit
+                  unnest(CASE WHEN p_service = 'seed_drill' THEN ARRAY[1, 2, 3] ELSE ARRAY[8, 7, 6, 5, 3, 2, 1] END) AS unit
              ORDER BY d, slot, unit DESC LOOP
-        CONTINUE WHEN s.start < now() + interval '1 hour';
+        CONTINUE WHEN s.start < now() + interval '1 hour' OR p_from + s.d = pg_temp.demo_today() + 1;
         BEGIN
             PERFORM pg_temp.more_block(p_booking, s.unit, p_service, s.start, p_hours, 40);
             UPDATE booking SET status = 'scheduled' WHERE id = p_booking;
@@ -188,8 +159,8 @@ $$;
 
 -- ---------- Ten days of work, today, and the week ahead ----------
 INSERT INTO machine_schedule (machine_id, kind, starts_at, ends_at, note)
-SELECT id, 'service', pg_temp.demo_at(pg_temp.demo_today() + 3, TIME '08:00'), pg_temp.demo_at(pg_temp.demo_today() + 3, TIME '14:00'), 'Service every 250 hours'
-FROM machine WHERE code = 'TR-13';
+SELECT id, 'service', pg_temp.demo_at(pg_temp.demo_today() + 2, TIME '14:00'), pg_temp.demo_at(pg_temp.demo_today() + 2, TIME '17:00'), 'Service every 250 hours'
+FROM machine WHERE code = 'TR-04';
 
 DO $$
 DECLARE
@@ -212,29 +183,33 @@ DECLARE
     v_first   bigint;
     v_next    bigint;
     v_cash    bigint;
+    v_broken  bigint;      -- TR-05's job of yesterday, stopped in the middle
+    v_broken_card bigint;
     k         integer := 0;
 BEGIN
     FOR s IN SELECT d, slot_no, unit, pg_temp.demo_today() + d AS day, (ARRAY[TIME '07:30', TIME '11:30', TIME '15:30'])[slot_no] AS slot
-             FROM generate_series(-10, 6) AS d, generate_series(1, 3) AS slot_no, generate_series(1, 17) AS unit
-             WHERE unit > 8 OR (d IN (-1, 0) AND slot_no = 2 AND unit IN (1, 4, 7, 8))
+             FROM generate_series(-10, 6) AS d, generate_series(1, 3) AS slot_no, generate_series(1, 9) AS unit
              ORDER BY d, slot_no, unit LOOP
-        -- Past days are fairly full, tomorrow is full, and the days after it have more and more room.
-        CONTINUE WHEN s.d < 0 AND s.unit > 8 AND (s.unit + s.d + 30 + s.slot_no * 2) % 7 >= 4 AND NOT (s.d = -5 AND s.unit = 11 AND s.slot_no = 2);
-        CONTINUE WHEN s.d > 1 AND (s.unit * 3 + s.d + s.slot_no) % 6 >= 6 - s.d;
-        CONTINUE WHEN s.unit = 14 AND (s.d >= 0 OR s.d = -1 AND s.slot_no = 3);   -- TR-14 broke down yesterday
-        CONTINUE WHEN s.unit = 17 AND s.slot_no = 3;
+        -- Past days and today are fairly full. Tomorrow belongs to the story, and the days after it have more and more room.
+        CONTINUE WHEN s.d <= 0 AND s.unit < 9 AND (s.unit + s.d + 30 + s.slot_no * 2) % 7 >= 5 AND NOT (s.d = -5 AND s.unit = 3 AND s.slot_no = 2 OR s.d = -4 AND s.unit = 2 AND s.slot_no = 1);
+        CONTINUE WHEN s.d = 1 OR s.d > 1 AND (s.unit * 3 + s.d + s.slot_no) % 8 >= 6 - s.d;
+        CONTINUE WHEN s.unit = 2 AND s.d = 0;                      -- TR-02 is in the story's field all day
+        CONTINUE WHEN s.unit = 5 AND s.d = -1 AND s.slot_no = 3;   -- TR-05 broke down yesterday in its second job
+        -- The harvester had a few days of other crops. It stays free from today, for the breakdown that is shown live.
+        CONTINUE WHEN s.unit = 9 AND NOT (s.d IN (-9, -7, -6, -4, -2) AND s.slot_no = 1);
 
-        v_service := CASE WHEN s.unit = 17 THEN 'combine_harvester' WHEN s.unit = 16 THEN 'straw_reaper'
-                          WHEN s.unit BETWEEN 9 AND 11 AND (s.d + s.slot_no + s.unit) % 2 = 0 THEN 'seed_drill'
-                          WHEN s.unit = 12 AND s.d < -2 AND s.slot_no = 1 THEN 'seed_drill' ELSE 'tractor_rotavator' END;
+        v_service := CASE WHEN s.unit = 9 THEN 'combine_harvester' WHEN s.unit = 8 AND s.slot_no = 1 AND s.d % 2 = 0 THEN 'straw_reaper'
+                          WHEN s.unit BETWEEN 1 AND 3 AND (s.d + s.slot_no + s.unit) % 2 = 0 THEN 'seed_drill'
+                          WHEN s.unit = 4 AND s.d < -2 AND s.slot_no = 1 THEN 'seed_drill' ELSE 'tractor_rotavator' END;
         v_start := pg_temp.demo_at(s.day, s.slot) + ((s.unit % 3) * 45) * interval '1 minute';
-        -- A job of the story may already be there.
-        CONTINUE WHEN EXISTS (SELECT 1 FROM machine_schedule ms JOIN machine m ON m.id = ms.machine_id WHERE NOT ms.is_cancelled AND m.code = ANY (pg_temp.more_machines(s.unit, v_service))
+        -- A job of the story may already be there, the operator may be on leave, or the machine's service comes first.
+        CONTINUE WHEN EXISTS (SELECT 1 FROM machine_service_budget sb WHERE sb.code = ANY (pg_temp.more_machines(s.unit, v_service)) AND sb.hours_left < 7)
+                   OR EXISTS (SELECT 1 FROM machine_schedule ms JOIN machine m ON m.id = ms.machine_id WHERE NOT ms.is_cancelled AND m.code = ANY (pg_temp.more_machines(s.unit, v_service))
                               AND tstzrange(ms.starts_at, ms.ends_at) && tstzrange(v_start - interval '40 minutes', v_start + interval '3 hours'))
                    OR EXISTS (SELECT 1 FROM operator_schedule os WHERE NOT os.is_cancelled AND os.operator_id = pg_temp.more_operator(s.unit)
                               AND tstzrange(os.starts_at, os.ends_at) && tstzrange(v_start - interval '40 minutes', v_start + interval '3 hours'));
         v_first := NULL;
-        IF v_split IS NOT NULL AND s.d = -4 AND s.unit = 10 AND s.slot_no >= 1 THEN
+        IF v_split IS NOT NULL AND s.d = -4 AND s.unit = 2 THEN
             v_first := v_split; v_split := NULL; v_service := 'seed_drill';
             SELECT b.farmer_id, f.phone, v.name, v.district_id, b.field_id, fl.area_acres, true INTO v_f
             FROM booking b JOIN farmer f ON f.id = b.farmer_id JOIN village v ON v.id = f.village_id JOIN field fl ON fl.id = b.field_id WHERE b.id = v_first;
@@ -243,12 +218,12 @@ BEGIN
         END IF;
         v_qty := CASE v_service WHEN 'tractor_rotavator' THEN 1.5 + (v_f.farmer_id % 4) * 0.5
                                 WHEN 'combine_harvester' THEN least(v_f.acres, 6) ELSE least(v_f.acres, 3) END;
-        IF v_first IS NOT NULL THEN v_qty := 1.5; END IF;
+        IF v_first IS NOT NULL OR (s.unit = 5 AND s.d = -1 AND s.slot_no = 2) THEN v_qty := 1.5; END IF;
         v_hours := CASE WHEN v_service = 'combine_harvester' THEN greatest(round(v_qty / 2, 1), 1) ELSE round(v_qty, 1) END;
         v_end := v_start + v_hours * interval '1 hour';
         v_state := CASE WHEN v_end < now() - interval '10 minutes' THEN 'completed' WHEN v_start < now() THEN 'in_progress' ELSE 'scheduled' END;
-        -- TR-15 has not started a job whose time has come, so the office can see that it is late.
-        IF s.unit = 15 AND s.d = 0 AND v_start < now() AND (s.slot_no = 3 OR v_state = 'in_progress') THEN v_state := 'scheduled'; END IF;
+        -- TR-07 has not started a job whose time has come, so the office can see that it is late.
+        IF s.unit = 7 AND s.d = 0 AND v_start < now() AND (s.slot_no = 3 OR v_state = 'in_progress') THEN v_state := 'scheduled'; END IF;
 
         BEGIN
             v_booking := pg_temp.more_book(v_f.farmer_id, v_f.field_id, v_service,
@@ -285,13 +260,20 @@ BEGIN
         SELECT id, finished_field_photo_path, ended_at, operator_id FROM job_card WHERE id = v_card;
         INSERT INTO fuel_log (machine_id, job_card_id, litres, amount, engine_hours_at_fill, filled_at, filled_by)
         SELECT jc.machine_id, jc.id, l.litres, round(l.litres * 94.50, 2), jc.hour_meter_end, jc.ended_at + interval '5 minutes', jc.operator_id
-        FROM job_card jc, LATERAL (SELECT round((jc.hour_meter_end - jc.hour_meter_start) * (CASE WHEN s.unit = 17 THEN 9 ELSE 4 END + (k % 5) * 0.15), 1) AS litres) l WHERE jc.id = v_card;
+        FROM job_card jc, LATERAL (SELECT round((jc.hour_meter_end - jc.hour_meter_start) * (4 + (k % 5) * 0.15), 1) AS litres) l WHERE jc.id = v_card;
 
-        -- A drill broke here five days ago: half the field was done, and TR-10 did the rest the next day.
-        IF s.d = -5 AND s.unit = 11 AND v_split IS NULL AND v_service = 'seed_drill' THEN
+        -- Rain stopped this sowing five days ago: half the field was done, and TR-02 did the rest the next day.
+        IF s.d = -5 AND s.unit = 3 AND v_split IS NULL AND v_service = 'seed_drill' THEN
             UPDATE booking SET estimated_quantity = v_qty + 1.5 WHERE id = v_booking;
             UPDATE job_card SET farmer_confirmed_at = ended_at + interval '10 minutes' WHERE id = v_card;
             v_split := v_booking;
+            CONTINUE;
+        END IF;
+        -- TR-05 broke down in the middle of this field. The done part is agreed, and another tractor comes for the rest.
+        IF s.d = -1 AND s.unit = 5 AND s.slot_no = 2 THEN
+            v_broken := v_booking; v_broken_card := v_card;
+            UPDATE booking SET estimated_quantity = v_qty + 1.5 WHERE id = v_booking;
+            UPDATE job_card SET farmer_confirmed_at = ended_at + interval '15 minutes', area_covered_acres = round(area_covered_acres / 2, 1) WHERE id = v_card;
             CONTINUE;
         END IF;
 
@@ -347,39 +329,28 @@ BEGIN
     END LOOP;
 
     -- Outside working hours nobody would be in a field, so a few jobs are running whenever the demo is loaded.
-    FOR s IN SELECT unit FROM generate_series(9, 13) AS unit
-             WHERE (SELECT count(*) FROM job_card jc JOIN machine m ON m.id = jc.machine_id WHERE jc.ended_at IS NULL AND m.partner_equipment_id IS NOT NULL) < 4 LOOP
+    FOR s IN SELECT unit, x.hours, x.drive FROM (VALUES (2.5, 30), (1.0, 15)) AS x(hours, drive), unnest(ARRAY[7, 1, 3, 6, 8]) WITH ORDINALITY AS u(unit, n) ORDER BY x.hours DESC, n LOOP
+        CONTINUE WHEN (SELECT count(*) FROM job_card WHERE ended_at IS NULL) >= 4;
         v_f := pg_temp.more_pick('Mhow', 2);
-        v_start := now() - make_interval(mins => 25 + s.unit * 5);
+        v_start := now() - make_interval(mins => CASE WHEN s.hours = 1 THEN 25 ELSE 25 + s.unit * 5 END);
         BEGIN
-            v_booking := pg_temp.more_book(v_f.farmer_id, v_f.field_id, 'tractor_rotavator', 'wheat', pg_temp.demo_today(), 2.5, 'in_progress', now() - interval '2 days');
-            PERFORM pg_temp.more_block(v_booking, s.unit, 'tractor_rotavator', v_start, 2.5, 30);
+            v_booking := pg_temp.more_book(v_f.farmer_id, v_f.field_id, 'tractor_rotavator', 'wheat', pg_temp.demo_today(), s.hours, 'in_progress', now() - interval '2 days');
+            PERFORM pg_temp.more_block(v_booking, s.unit, 'tractor_rotavator', v_start, s.hours, s.drive);
             INSERT INTO job_card (booking_id, machine_id, operator_id, started_at, hour_meter_start)
-            SELECT v_booking, id, pg_temp.more_operator(s.unit), v_start, engine_hours FROM machine WHERE code = 'TR-' || lpad(s.unit::text, 2, '0');
+            SELECT v_booking, id, pg_temp.more_operator(s.unit), v_start, engine_hours FROM machine WHERE code = 'TR-0' || s.unit;
         EXCEPTION WHEN exclusion_violation OR check_violation THEN CONTINUE;
         END;
     END LOOP;
 
-    -- TR-14 broke down yesterday in the middle of a field. The done part is agreed, and another machine comes for the rest.
-    SELECT b.id, jc.id INTO v_booking, v_card FROM booking b JOIN job_card jc ON jc.booking_id = b.id JOIN machine m ON m.id = jc.machine_id
-    WHERE m.code = 'TR-14' AND NOT EXISTS (SELECT 1 FROM invoice_line il WHERE il.job_card_id = jc.id) ORDER BY jc.ended_at DESC LIMIT 1;
-    IF v_booking IS NOT NULL THEN
-        UPDATE booking SET estimated_quantity = estimated_quantity + 1.5 WHERE id = v_booking;
-        UPDATE job_card SET farmer_disputed_at = NULL, farmer_dispute_note = NULL, farmer_confirmed_at = ended_at + interval '15 minutes', area_covered_acres = round(area_covered_acres / 2, 1) WHERE id = v_card;
-        DELETE FROM audit_log WHERE entity = 'booking' AND entity_id = v_booking AND action = 'job.disputed';
-        INSERT INTO booking (farmer_id, field_id, rental_service_id, season_id, crop, preferred_date, queued_at, quoted_rate, estimated_quantity, created_by, continues_booking_id)
-        SELECT farmer_id, field_id, rental_service_id, season_id, crop, preferred_date, queued_at, quoted_rate, 1.5, created_by, id FROM booking WHERE id = v_booking RETURNING id INTO v_next;
-        PERFORM pg_temp.more_place(v_next, 'tractor_rotavator', 1.5, pg_temp.demo_today());
-    END IF;
-    UPDATE machine SET status = 'under_repair' WHERE code IN ('TR-14', 'SD-09');
-    INSERT INTO maintenance_event (machine_id, kind, reported_at, reported_by, engine_hours, description, mechanic_contact, job_card_id)
-    SELECT m.id, 'breakdown', pg_temp.demo_at(pg_temp.demo_today() - 1, TIME '15:00'), pg_temp.demo_user('9000000045'), m.engine_hours,
-           'Hydraulic hose burst, the rotavator does not lift', 'Iqbal Mistri, 9000000050', v_card FROM machine m WHERE m.code = 'TR-14';
-    INSERT INTO maintenance_event (machine_id, kind, reported_at, reported_by, engine_hours, description, mechanic_contact)
-    SELECT id, 'repair', pg_temp.demo_at(pg_temp.demo_today() - 2, TIME '09:30'), pg_temp.demo_user('9000000022'), 0, 'Drive chain broken, new one ordered', 'Iqbal Mistri, 9000000050' FROM machine WHERE code = 'SD-09';
+    -- TR-05's hose burst yesterday and was changed the same evening. Its farmer still waits for the other half of the field.
+    INSERT INTO booking (farmer_id, field_id, rental_service_id, season_id, crop, preferred_date, queued_at, quoted_rate, estimated_quantity, created_by, continues_booking_id)
+    SELECT farmer_id, field_id, rental_service_id, season_id, crop, preferred_date, queued_at, quoted_rate, 1.5, created_by, id FROM booking WHERE id = v_broken RETURNING id INTO v_next;
+    PERFORM pg_temp.more_place(v_next, 'tractor_rotavator', 1.5, pg_temp.demo_today());
+    INSERT INTO maintenance_event (machine_id, kind, reported_at, reported_by, engine_hours, description, mechanic_contact, job_card_id, resolved_at, labour_cost)
+    SELECT m.id, 'breakdown', jc.ended_at, jc.operator_id, jc.hour_meter_end, 'Hydraulic hose burst, the rotavator does not lift', 'Iqbal Mistri, workshop mechanic, 9000000050', jc.id,
+           jc.ended_at + interval '4 hours', 600 FROM job_card jc JOIN machine m ON m.id = jc.machine_id WHERE jc.id = v_broken_card;
     INSERT INTO machine_schedule (machine_id, kind, starts_at, ends_at, note)
-    SELECT id, 'breakdown', CASE code WHEN 'TR-14' THEN pg_temp.demo_at(pg_temp.demo_today() - 1, TIME '15:00') ELSE pg_temp.demo_at(pg_temp.demo_today() - 2, TIME '09:30') END,
-           pg_temp.demo_at(pg_temp.demo_today() + 2, TIME '18:00'), 'In the workshop' FROM machine WHERE code IN ('TR-14', 'SD-09');
+    SELECT machine_id, 'breakdown', ended_at, ended_at + interval '4 hours', 'Hydraulic hose burst' FROM job_card WHERE id = v_broken_card;
 END
 $$;
 
@@ -546,17 +517,16 @@ CROSS JOIN (VALUES (12, 0.25), (8, 0.4), (5, 0.35), (1, 0.05)) AS r(d, share)
 WHERE v.name NOT IN ('Hatod', 'Sanwer')
 ON CONFLICT DO NOTHING;   -- rain that was fetched or typed in stays
 
--- ---------- Three re-plans: rain that is over, TR-14's breakdown, and an operator on leave ----------
+-- ---------- Three re-plans: rain that is over, TR-05's breakdown, and an operator on leave ----------
 DO $$
 DECLARE
     v_plan  bigint;
-    v_block bigint;
     s       record;
-    -- Jobs of the coming days on the partners' machines. They stand for the ones that were moved.
-    v_jobs  bigint[] := ARRAY(SELECT b.id FROM booking b JOIN machine_schedule ms ON ms.booking_id = b.id AND NOT ms.is_cancelled JOIN machine m ON m.id = ms.machine_id
-                              WHERE b.status = 'scheduled' AND b.continues_booking_id IS NULL AND m.code BETWEEN 'TR-09' AND 'TR-15' AND ms.starts_at > now() + interval '20 hours' ORDER BY ms.starts_at LIMIT 7);
-    v_old   bigint[] := ARRAY(SELECT b.id FROM booking b JOIN job_card jc ON jc.booking_id = b.id JOIN machine m ON m.id = jc.machine_id
-                              WHERE m.partner_equipment_id IS NOT NULL AND b.status = 'completed' AND jc.ended_at BETWEEN now() - interval '5 days' AND now() - interval '3 days' ORDER BY jc.id LIMIT 5);
+    -- Jobs of the coming days that were added here. They stand for the ones that were moved.
+    v_jobs  bigint[] := ARRAY(SELECT b.id FROM booking b JOIN more_job j ON j.booking_id = b.id JOIN operator_schedule os ON os.booking_id = b.id AND NOT os.is_cancelled
+                              WHERE b.status = 'scheduled' AND b.continues_booking_id IS NULL AND os.starts_at > now() + interval '20 hours' ORDER BY os.starts_at, b.id LIMIT 7);
+    v_old   bigint[] := ARRAY(SELECT b.id FROM booking b JOIN more_job j ON j.booking_id = b.id JOIN job_card jc ON jc.booking_id = b.id
+                              WHERE b.status = 'completed' AND jc.ended_at BETWEEN now() - interval '5 days' AND now() - interval '3 days' ORDER BY jc.id LIMIT 5);
     v_wait  bigint[] := ARRAY(SELECT b.id FROM booking b JOIN rental_service rs ON rs.id = b.rental_service_id
                               WHERE b.status = 'queued' AND rs.code = 'tractor_rotavator' AND b.queue_priority = 0 ORDER BY b.id DESC LIMIT 3);
 BEGIN
@@ -568,26 +538,27 @@ BEGIN
     INSERT INTO replan_item (replan_id, booking_id, old_starts_at, new_starts_at, result, answer, answered_at)
     SELECT v_plan, jc.booking_id, jc.started_at - interval '2 days', jc.started_at, 'moved', 'accepted', pg_temp.demo_at(pg_temp.demo_today() - 6, TIME '08:00') FROM job_card jc WHERE jc.booking_id = ANY (v_old);
 
-    SELECT ms.id INTO v_block FROM machine_schedule ms JOIN machine m ON m.id = ms.machine_id WHERE m.code = 'TR-14' AND ms.kind = 'breakdown';
-    INSERT INTO replan (cause, machine_id, starts_at, ends_at, note, created_by, created_at, machine_block_id, maintenance_event_id)
-    SELECT 'breakdown', m.id, ms.starts_at, ms.ends_at, 'Hydraulic hose burst', pg_temp.demo_user('9000000021'), ms.starts_at + interval '10 minutes', ms.id, (SELECT max(id) FROM maintenance_event WHERE machine_id = m.id)
-    FROM machine m JOIN machine_schedule ms ON ms.machine_id = m.id WHERE ms.id = v_block RETURNING id INTO v_plan;
-    FOR s IN SELECT id, n FROM unnest(v_jobs[1:5]) WITH ORDINALITY AS j(id, n) LOOP
+    -- The tractor was working again the same evening. One farmer had already been given another day.
+    INSERT INTO replan (cause, machine_id, starts_at, ends_at, note, created_by, created_at, machine_block_id, maintenance_event_id, ended_at)
+    SELECT 'breakdown', ms.machine_id, ms.starts_at, ms.ends_at, ms.note, pg_temp.demo_user('9000000021'), ms.starts_at + interval '10 minutes', ms.id,
+           (SELECT max(id) FROM maintenance_event WHERE machine_id = ms.machine_id AND kind = 'breakdown'), ms.ends_at
+    FROM machine_schedule ms JOIN machine m ON m.id = ms.machine_id WHERE m.code = 'TR-05' AND ms.kind = 'breakdown' ORDER BY ms.starts_at DESC LIMIT 1 RETURNING id INTO v_plan;
+    INSERT INTO replan_item (replan_id, booking_id, old_starts_at, new_starts_at, result, answer, answered_at)
+    SELECT v_plan, j.id, pg_temp.demo_at(pg_temp.demo_today() - 1, TIME '17:00'), t.start, 'moved', 'accepted', pg_temp.demo_at(pg_temp.demo_today() - 1, TIME '17:40')
+    FROM unnest(v_jobs[1:1]) AS j(id), LATERAL (SELECT min(starts_at + make_interval(mins => travel_minutes::int)) AS start FROM machine_schedule WHERE booking_id = j.id AND NOT is_cancelled) t;
+
+    -- Kailash sows his own field for three days, so TR-05's jobs were moved. Some farmers have not answered yet.
+    INSERT INTO replan (cause, operator_id, starts_at, ends_at, note, created_by, created_at, operator_block_id)
+    SELECT 'leave', operator_id, starts_at, ends_at, note, pg_temp.demo_user('9000000022'), now() - interval '3 hours', id FROM operator_schedule
+    WHERE operator_id = pg_temp.demo_user('9000000034') AND kind = 'leave' AND NOT is_cancelled ORDER BY starts_at DESC LIMIT 1 RETURNING id INTO v_plan;
+    FOR s IN SELECT id, n FROM unnest(v_jobs[2:7]) WITH ORDINALITY AS j(id, n) LOOP
         INSERT INTO replan_item (replan_id, booking_id, old_starts_at, new_starts_at, result, answer, answered_at)
-        SELECT v_plan, s.id, start - interval '4 hours', start, 'moved', CASE WHEN s.n % 2 = 0 THEN 'accepted' ELSE 'waiting' END::replan_answer, CASE WHEN s.n % 2 = 0 THEN now() - interval '1 hour' END
+        SELECT v_plan, s.id, start - interval '1 day', start, 'moved', CASE WHEN s.n % 2 = 0 THEN 'accepted' ELSE 'waiting' END::replan_answer, CASE WHEN s.n % 2 = 0 THEN now() - interval '1 hour' END
         FROM (SELECT min(starts_at + make_interval(mins => travel_minutes::int)) AS start FROM machine_schedule WHERE booking_id = s.id AND NOT is_cancelled) t;
     END LOOP;
     INSERT INTO replan_item (replan_id, booking_id, old_starts_at, result, reason) SELECT v_plan, id, pg_temp.demo_at(pg_temp.demo_today() + 1, TIME '09:00'), 'queued', 'STAFF_CHOICE' FROM unnest(v_wait[1:1]) AS id;
     INSERT INTO replan_item (replan_id, booking_id, old_starts_at, new_starts_at, result, answer, answered_at)
     SELECT v_plan, id, pg_temp.demo_at(pg_temp.demo_today() + 1, TIME '12:00'), pg_temp.demo_at(pg_temp.demo_today() + 2, TIME '12:00'), 'moved', 'another_time', now() - interval '50 minutes' FROM unnest(v_wait[2:2]) AS id;
-
-    INSERT INTO operator_schedule (operator_id, kind, starts_at, ends_at, note)
-    VALUES (pg_temp.demo_user('9000000049'), 'leave', pg_temp.demo_at(pg_temp.demo_today() + 1, TIME '00:00'), pg_temp.demo_at(pg_temp.demo_today() + 3, TIME '00:00'), 'His daughter''s wedding') RETURNING id INTO v_block;
-    INSERT INTO replan (cause, operator_id, starts_at, ends_at, note, created_by, created_at, operator_block_id)
-    SELECT 'leave', operator_id, starts_at, ends_at, note, pg_temp.demo_user('9000000022'), now() - interval '3 hours', id FROM operator_schedule WHERE id = v_block RETURNING id INTO v_plan;
-    INSERT INTO replan_item (replan_id, booking_id, old_starts_at, new_starts_at, result, answer)
-    SELECT v_plan, j.id, t.start - interval '1 day', t.start, 'moved', 'waiting' FROM unnest(v_jobs[6:7]) AS j(id),
-           LATERAL (SELECT min(starts_at + make_interval(mins => travel_minutes::int)) AS start FROM machine_schedule WHERE booking_id = j.id AND NOT is_cancelled) t;
 END
 $$;
 
@@ -595,8 +566,8 @@ $$;
 DO $$
 DECLARE v_bill bigint; v_card bigint; v_at timestamptz;
 BEGIN
-    SELECT i.id, max(il.job_card_id), i.created_at INTO v_bill, v_card, v_at FROM invoice i JOIN invoice_line il ON il.invoice_id = i.id JOIN job_card jc ON jc.id = il.job_card_id JOIN machine m ON m.id = jc.machine_id
-    WHERE m.partner_equipment_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payment p WHERE p.farmer_id = i.farmer_id) GROUP BY i.id HAVING count(DISTINCT il.job_card_id) = 1 ORDER BY i.id LIMIT 1;
+    SELECT i.id, max(il.job_card_id), i.created_at INTO v_bill, v_card, v_at FROM invoice i JOIN invoice_line il ON il.invoice_id = i.id JOIN job_card jc ON jc.id = il.job_card_id JOIN more_job mj ON mj.booking_id = jc.booking_id
+    WHERE NOT EXISTS (SELECT 1 FROM payment p WHERE p.farmer_id = i.farmer_id) GROUP BY i.id HAVING count(DISTINCT il.job_card_id) = 1 ORDER BY i.id LIMIT 1;
     UPDATE invoice SET is_void = true, void_reason = 'The field name was wrong' WHERE id = v_bill;
     PERFORM pg_temp.more_bill(ARRAY[v_card], v_at + interval '20 minutes');
 END
@@ -605,9 +576,31 @@ $$;
 -- ---------- Costs of these days ----------
 INSERT INTO expense (machine_id, category, amount, spent_on, note, recorded_by)
 SELECT m.id, x.category::expense_category, x.amount, pg_temp.demo_today() - x.ago, x.note, pg_temp.demo_user('9000000022')
-FROM (VALUES ('TR-14', 'repair', 1850, 1, 'Hydraulic hose, advance to the mechanic'), ('SD-09', 'repair', 1200, 2, 'Drive chain ordered'), ('RV-10', 'repair', 2400, 6, 'Blades sharpened and four replaced'),
-             ('CH-03', 'other', 900, 4, 'Road permit'), (NULL, 'other', 1500, 3, 'Office electricity'), (NULL, 'other', 650, 7, 'Mobile recharge for operators')) AS x(code, category, amount, ago, note)
+FROM (VALUES ('TR-05', 'repair', 1250, 1, 'Hydraulic hose'), ('SD-05', 'repair', 1200, 1, 'Seed tubes ordered'), ('RV-02', 'repair', 2400, 6, 'Blades sharpened and four replaced'),
+             ('CH-02', 'other', 900, 4, 'Road permit'), (NULL, 'other', 1500, 3, 'Office electricity'), (NULL, 'other', 650, 7, 'Mobile recharge for operators')) AS x(code, category, amount, ago, note)
 LEFT JOIN machine m ON m.code = x.code;
+
+-- ---------- The meters, in the order of the days ----------
+-- The story's jobs were saved first, so on a tractor that has both the readings are put in order again. Each job keeps its own hours.
+DO $$
+DECLARE m record; j record; v_meter numeric; v_from constant timestamptz := pg_temp.demo_at(pg_temp.demo_today() - 10, TIME '00:00');
+BEGIN
+    FOR m IN SELECT DISTINCT jc.machine_id AS id FROM job_card jc JOIN more_job mj ON mj.booking_id = jc.booking_id LOOP
+        SELECT max(hour_meter_end) INTO v_meter FROM job_card WHERE machine_id = m.id AND started_at < v_from;
+        UPDATE machine SET engine_hours = v_meter WHERE id = m.id;
+        FOR j IN SELECT id, hour_meter_end - hour_meter_start AS hours FROM job_card WHERE machine_id = m.id AND started_at >= v_from ORDER BY started_at LOOP
+            UPDATE job_card SET hour_meter_start = v_meter, hour_meter_end = v_meter + j.hours WHERE id = j.id;
+            v_meter := v_meter + coalesce(j.hours, 0);
+        END LOOP;
+    END LOOP;
+    UPDATE fuel_log f SET engine_hours_at_fill = jc.hour_meter_end FROM job_card jc WHERE jc.id = f.job_card_id AND jc.started_at >= v_from;
+    UPDATE maintenance_event e SET engine_hours = jc.hour_meter_end FROM job_card jc WHERE jc.id = e.job_card_id AND jc.started_at >= v_from;
+END
+$$;
+
+-- TR-08 still takes far more than its usual on its last four fills, as in the story.
+UPDATE fuel_log SET litres = round(litres * 1.5, 1), amount = round(amount * 1.5, 2)
+WHERE id IN (SELECT f.id FROM fuel_log f JOIN machine m ON m.id = f.machine_id WHERE m.code = 'TR-08' ORDER BY f.filled_at DESC, f.id DESC LIMIT 4);
 
 -- ---------- What the farmers were told ----------
 -- Confirmations: most were sent, some wait for staff, and two failed. The farmer's link needs the app's secret, so these go without it.
@@ -618,11 +611,10 @@ SELECT 'whatsapp', f.phone, 'booking_confirmed', f.preferred_language,
            'date', to_char(os.starts_at AT TIME ZONE 'Asia/Kolkata', 'DD/MM/YYYY'), 'time', to_char((os.starts_at + interval '40 minutes') AT TIME ZONE 'Asia/Kolkata', 'HH24:MI'),
            'field_label', fl.label, 'acres', trim_scale(fl.area_acres), 'operator_name', u.full_name, 'operator_phone', u.phone)), '\s*(See your booking|अपनी बुकिंग देखें): \{link\}', ''),
        format('booking_confirmed:%s:slot:%s', b.id, os.id), st.status::outbox_status, st.at, CASE WHEN st.status = 'sent' THEN st.at + interval '3 minutes' END
-FROM booking b JOIN operator_schedule os ON os.booking_id = b.id AND NOT os.is_cancelled JOIN app_user u ON u.id = os.operator_id
+FROM booking b JOIN more_job mj ON mj.booking_id = b.id JOIN operator_schedule os ON os.booking_id = b.id AND NOT os.is_cancelled JOIN app_user u ON u.id = os.operator_id
 JOIN farmer f ON f.id = b.farmer_id JOIN field fl ON fl.id = b.field_id JOIN rental_service rs ON rs.id = b.rental_service_id
 CROSS JOIN LATERAL (SELECT least(b.created_at + interval '10 minutes', now() - interval '4 minutes') AS at,
                            CASE WHEN b.status <> 'scheduled' THEN 'sent' WHEN b.id % 31 = 0 THEN 'failed' WHEN b.id % 5 = 0 THEN 'queued' ELSE 'sent' END AS status) st
-WHERE u.phone BETWEEN '9000000040' AND '9000000049'
 ORDER BY b.id;
 
 COMMIT;
