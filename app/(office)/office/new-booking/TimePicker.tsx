@@ -48,7 +48,7 @@ function Caption({ children, ...props }: ComponentProps<"span">) {
   return <span {...props}>{month} <span className="font-normal text-muted-foreground">{year}</span></span>;
 }
 
-/** Laid out like cal.com: days that have a free time are filled, and the free times of the chosen day are listed beside them. */
+/** Days that have a free time are filled, and the free times of the chosen day are listed beside them. */
 export function TimePicker({ today, day, onDay, onMonth, times, stale, chosen, lost, onPick, onNext, tool }: {
   today: string; day: string; onDay: (day: string) => void; onMonth: (month: string) => void;
   /** Nothing yet while they load. */
