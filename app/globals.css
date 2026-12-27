@@ -524,22 +524,17 @@ dialog::backdrop {
   border: 2px solid var(--edge);
   border-radius: 0.875rem;
   background: var(--tint);
-  box-shadow: 0 6px 20px -10px #1f361b26;
+  box-shadow: 0 2px 4px #1f361b1f, 0 12px 24px -8px #1f361b4d;
 }
 .stats > div[data-tone="bad"] {
   --tint: var(--color-danger-50);
   --deep: var(--color-danger);
 }
-.stats > div[data-tone="good"] {
-  --tint: var(--color-brand-600);
-  --deep: #fff;
-  --edge: var(--color-brand-800);
-}
 .stats > div:has(button) {
   transition: box-shadow 0.12s;
 }
 .stats > div:has(button):hover {
-  box-shadow: 0 8px 24px -8px #1f361b59;
+  box-shadow: 0 3px 6px #1f361b26, 0 18px 32px -8px #1f361b73;
 }
 .stats > div:has(button[aria-pressed="true"]) {
   /* Every card has a border, so the chosen one is also filled. */
