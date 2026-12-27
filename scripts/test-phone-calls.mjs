@@ -94,12 +94,14 @@ async function free() {
 
   await report("t-first", NUMBERS.free);
   const { Sanwer: villageId } = Object.fromEntries((await q("SELECT id::int, name FROM village")).map((v) => [v.name, v.id]));
-  const told = { serviceCode: "small_tools", toolKind: "battery_sprayer", villageId, day: day(1), quantity: { amount: 2, unit: "day" }, machines: 2, time: "morning" };
+  const told = { serviceCode: "small_tools", toolKind: "battery_sprayer", villageId, day: day(1), quantity: { amount: 2, unit: "day" }, machines: 2, time: "morning", fullName: "मोहन पाटीदार" };
   const twice = [await endOf("t-free", NUMBERS.free, told), await endOf("t-free", NUMBERS.free, told), await report("t-free", NUMBERS.free)];
   const now = await callsOf(NUMBERS.free);
   check("ringing again answers the missed call, and nothing is saved twice", twice.every((status) => status === 200) && now.length === 1 && now[0].channel === "call", [twice, now]);
   const item = (await send("GET", `/api/requests?search=${NUMBERS.free}`)).data?.items?.[0];
   check("the office sees what was told, and that nobody said yes", item?.told?.villageName === "Sanwer" && item.told.confirmed === false && item.told.day === day(1) && item.told.machines === 2 && item.told.time === "morning" && item.hasVoiceNote && !("callId" in item.told), item);
+  const byName = (await send("GET", `/api/requests?search=${encodeURIComponent("पाटीदार")}`)).data?.items ?? [];
+  check("a new farmer is found by the name they gave", byName.some((each) => each.id === item?.id && each.told.fullName === "मोहन पाटीदार"), byName.length);
   await report("t-again", NUMBERS.free);
   const again = [await callsOf(NUMBERS.free), (await send("GET", `/api/requests?search=${NUMBERS.free}`)).data?.items?.[0]?.told?.machines];
   check("a second call without a word adds nothing, and hides nothing", again[0].length === 1 && again[1] === 2, again);

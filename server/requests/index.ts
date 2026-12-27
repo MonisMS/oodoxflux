@@ -178,6 +178,7 @@ export async function listRequests(db: Db, query: RequestListQuery): Promise<Req
     const text = `%${escapeLike(query.search)}%`;
     const digits = query.search.replace(/\D/g, "");
     filters.push(sql`(EXISTS (SELECT 1 FROM farmer s WHERE (s.id = br.farmer_id OR (br.farmer_id IS NULL AND s.phone = br.caller_phone)) AND s.full_name ILIKE ${text})
+      OR EXISTS (SELECT 1 FROM audit_log p WHERE p.entity = 'booking_request' AND p.entity_id = br.id AND p.action = 'request.from_phone' AND p.details ->> 'fullName' ILIKE ${text})
       ${digits ? sql`OR br.caller_phone LIKE ${`%${digits}%`}` : sql``})`);
   }
   const where = sql.join(filters, sql` AND `);

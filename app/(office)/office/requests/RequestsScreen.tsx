@@ -45,7 +45,8 @@ const TALL = "h-10! bg-surface pointer-coarse:h-11!";
 type Open = { kind: "called" | "decline" | "voice"; item: RequestItem } | { kind: "missed" | "group" };
 type Done = { text: string; /** This request has a new sound. */ voice?: number; undo?: { id: number; logId: number } };
 
-const nameOf = (item: RequestItem) => item.farmerName ?? item.callerPhone;
+/** A new farmer is shown by the name they gave on the phone. */
+const nameOf = (item: RequestItem) => item.farmerName ?? item.told?.fullName ?? item.callerPhone;
 const bookLink = (item: RequestItem) => (item.channel === "group" ? `/office/groups?book=${item.farmerGroupId ?? ""}&request=${item.id}` : `/office/new-booking?request=${item.id}`);
 
 export function RequestsScreen({ first, initialStatus, initialSearch, services, groups }: {
@@ -245,7 +246,8 @@ function RequestDetails({ item, sound, onOpen }: { item: RequestItem; sound: num
     ["requests.work", work ? <>{work}{asked?.machines && <> · {t("ask.part", { machine: asked.machine, machines: asked.machines })}</>}</> : <span className="font-normal text-muted-foreground">{t("requests.askWork")}</span>],
     ["requests.toolKind", (asked ?? told)?.toolKind && t(`board.tool.${(asked ?? told)!.toolKind}`)],
     [told?.toolKind ? "desk.tools" : "desk.machines", told?.machines],
-    ["requests.toldName", told?.fullName],
+    // For a new farmer it is the title already.
+    ["requests.toldName", item.farmerName && told?.fullName],
     ["requests.toldVillage", toldVillage ? told.villageId !== item.farmerVillageId && toldVillage : told?.villageSaid && t("requests.unknownVillage", { name: told.villageSaid })],
     ["requests.toldSize", told?.quantity && t(`requests.sizes.${told.quantity.unit}`, { count: told.quantity.amount })],
     ["requests.field", asked && !asked.toolKind && (item.fields.find((field) => field.id === asked.fieldId)?.label ?? t("requests.askField"))],
@@ -271,7 +273,7 @@ function RequestDetails({ item, sound, onOpen }: { item: RequestItem; sound: num
       <CardContent className="px-5 py-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-sans text-xl font-semibold">{item.farmerName ? <Link href={`/office/farmers/${item.farmerId}`} className="hover:underline">{item.farmerName}</Link> : item.callerPhone}</h2>
+            <h2 className="font-sans text-xl font-semibold">{item.farmerName ? <Link href={`/office/farmers/${item.farmerId}`} className="hover:underline">{item.farmerName}</Link> : nameOf(item)}</h2>
             {!item.farmerName && <p className="text-sm text-muted-foreground">{t("requests.newNumber")}</p>}
           </div>
           <Badge variant="secondary">{t(`requests.channels.${asked ? "link" : told ? "phone_line" : item.channel}`)}</Badge>
