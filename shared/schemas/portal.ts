@@ -47,6 +47,10 @@ export interface PortalBooking {
   status: PortalBookingStatus;
   startsAt: string | null;
   endsAt: string | null;
+  /** When the first machine sets off, by the plan. */
+  leavesAt: string | null;
+  /** When the operator pressed Start. */
+  startedAt: string | null;
   machines: string[];
   operatorName: string | null;
   operatorPhone: string | null;
